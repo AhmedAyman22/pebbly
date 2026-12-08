@@ -294,14 +294,21 @@ fn main() -> Result<()> {
     let mut queue = liked.clone();
     let rows = [("When Morning Comes", "Night Riders"), ("GEM DELÍRIO (Slowed)", "ZXVRF"), ("Even as the city lights went out, our hands never parted", "A Long Artist Name, Another One"), ("Midnight City", "M83"), ("A podcast episode", "A Show"), ("Sixth", "On scroll")];
     let rows = rows.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
-    queue.page = MediaPage::Queue(Box::new(QueuePage { subtitle: "Spotify · HEAVENLY JUMPSTYLE".into(), rows, status: None, scroll: 0 }));
+    queue.page = MediaPage::Queue(Box::new(QueuePage { subtitle: "Spotify · HEAVENLY JUMPSTYLE".into(), rows, status: None, scroll: 0, search: None }));
     let mut queue_empty = liked.clone();
     queue_empty.page = MediaPage::Queue(Box::new(QueuePage {
         subtitle: "No Spotify link copied".into(),
         rows: vec![],
         status: Some("Nothing in the queue. Copy a song's link in Spotify, then press Add link.".into()),
         scroll: 0,
+        search: None,
     }));
+    // The queue page searching: what's typed with the caret, and the songs found.
+    let mut found = liked.clone();
+    let rows = [("Midnight City", "M83"), ("Midnight Train", "Dana Kay"), ("Midnight Rain", "Taylor Swift"), ("After Midnight", "Eric Clapton"), ("Midnight Sky", "Miley Cyrus"), ("Midnight Blue", "ELO")];
+    found.page = MediaPage::Queue(Box::new(QueuePage { subtitle: String::new(), rows: rows.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), status: None, scroll: 0, search: Some(("midnight".into(), true)) }));
+    let mut search_empty = liked.clone();
+    search_empty.page = MediaPage::Queue(Box::new(QueuePage { subtitle: String::new(), rows: vec![], status: Some("Type a song or an artist, then press Enter.".into()), scroll: 0, search: Some((String::new(), true)) }));
     let hour =|h: &str, s: &str, t: &str| (h.to_string(), s.to_string(), t.to_string());
     let weather = WeatherCard {
         city: "İstanbul".into(),
@@ -362,6 +369,8 @@ fn main() -> Result<()> {
         CardContent::Media(Box::new(liked)),
         CardContent::Media(Box::new(queue)),
         CardContent::Media(Box::new(queue_empty)),
+        CardContent::Media(Box::new(found)),
+        CardContent::Media(Box::new(search_empty)),
         CardContent::Buds(buds_cards[0].clone()),
         CardContent::Buds(buds_cards[1].clone()),
         CardContent::Buds(buds_cards[2].clone()),

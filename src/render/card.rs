@@ -132,13 +132,15 @@ pub enum MediaPage {
 }
 
 /// Spotify's queue: what plays next (title, artist), a line in place of the list while it loads
-/// or when something's wrong, and the scroll.
+/// or when something's wrong, and the scroll. With `search` the page searches Spotify instead:
+/// the box (what's typed, the caret) and the songs found as its rows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueuePage {
     pub subtitle: String,
     pub rows: Vec<(String, String)>,
     pub status: Option<String>,
     pub scroll: usize,
+    pub search: Option<(String, bool)>,
 }
 
 /// Queue rows shown at once; more scroll with the wheel.
@@ -741,6 +743,10 @@ pub enum CardAction {
     QueuePlay(usize),
     /// The queue page's "Add link": the Spotify link on the clipboard joins the queue.
     QueueAdd,
+    /// The queue page's search button: the search box.
+    QueueSearch,
+    /// A song the search found: it joins the queue.
+    SearchAdd(usize),
     /// A row of the output page (0 = the current device).
     OutputPick(usize),
     OutputMute,
@@ -2045,6 +2051,34 @@ impl Painter<'_, '_> {
         Ok(())
     }
 
+    /// A text box: what's typed (its end when it runs long) or the placeholder, and the caret.
+    /// `pad` is the text's inset from the box's left (and right).
+    fn field(&mut self, field: D2D_RECT_F, pad: f32, text: &str, placeholder: &str, caret: bool, caret_colour: [f32; 4]) -> Result<()> {
+        let d = |v: f32| v * self.s.0;
+        let fh = field.bottom - field.top;
+        self.ink.rrect(field, fh / 2.0, white(0.08))?;
+        let (left, right) = (field.left + pad, field.right - d(16.0));
+        let typed = TextStyle::new(Face::Text, Weight::Regular, d(14.0), white(1.0));
+        // Empty, the caret stands just before the placeholder's first letter.
+        let mut caret_x = left - d(4.0);
+        if text.is_empty() {
+            self.ink.text(placeholder, D2D_RECT_F { left, right, ..field }, &TextStyle::new(Face::Text, Weight::Regular, d(14.0), white(0.45)))?;
+        } else {
+            let tw = self.ink.measure(text, &typed)?;
+            let x = if tw > right - left { right - tw } else { left };
+            unsafe { self.ink.dc.PushAxisAlignedClip(&D2D_RECT_F { left, right: right + d(2.0), ..field }, windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED) };
+            let drawn = self.ink.text(text, rect(x, field.top, tw + d(2.0), fh), &typed);
+            unsafe { self.ink.dc.PopAxisAlignedClip() };
+            drawn?;
+            caret_x = (x + tw).min(right);
+        }
+        if caret {
+            let caret_h = d(18.0).round();
+            self.ink.rrect(rect(caret_x + d(1.0), (field.top + (fh - caret_h) / 2.0).round(), d(2.0).round(), caret_h), d(1.0), caret_colour)?;
+        }
+        Ok(())
+    }
+
     /// Claude's mark and "Ask Claude"; the field with what's typed (its end when it runs long)
     /// and the caret; then the answer, scrolled to its end while it's written (`answer`: how far
     /// it runs past its area), and "Copy" once it's whole.
@@ -2063,28 +2097,7 @@ impl Painter<'_, '_> {
         }
 
         let field = rect(d(12.0), d(QUESTION_HEADER), self.w - d(24.0), d(QUESTION_FIELD));
-        let fh = field.bottom - field.top;
-        self.ink.rrect(field, fh / 2.0, white(0.08))?;
-        let (left, right) = (field.left + d(16.0), field.right - d(16.0));
-        let typed = TextStyle::new(Face::Text, Weight::Regular, d(14.0), white(1.0));
-        // Empty, the caret stands just before the placeholder's first letter.
-        let mut caret_x = left - d(4.0);
-        if c.question.is_empty() {
-            self.ink.text("Ask something…", D2D_RECT_F { left, right, ..field }, &TextStyle::new(Face::Text, Weight::Regular, d(14.0), white(0.45)))?;
-        } else {
-            // A long question shows its end, where the caret is.
-            let tw = self.ink.measure(&c.question, &typed)?;
-            let x = if tw > right - left { right - tw } else { left };
-            unsafe { self.ink.dc.PushAxisAlignedClip(&D2D_RECT_F { left, right: right + d(2.0), ..field }, windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED) };
-            let drawn = self.ink.text(&c.question, rect(x, field.top, tw + d(2.0), fh), &typed);
-            unsafe { self.ink.dc.PopAxisAlignedClip() };
-            drawn?;
-            caret_x = (x + tw).min(right);
-        }
-        if c.caret {
-            let caret_h = d(18.0).round();
-            self.ink.rrect(rect(caret_x + d(1.0), (field.top + (fh - caret_h) / 2.0).round(), d(2.0).round(), caret_h), d(1.0), rgba(r, g, b, 1.0))?;
-        }
+        self.field(field, d(16.0), &c.question, "Ask something…", c.caret, rgba(r, g, b, 1.0))?;
         if c.show == QuestionShow::Idle {
             return Ok(());
         }
@@ -2312,8 +2325,9 @@ impl Painter<'_, '_> {
         Ok(())
     }
 
-    /// "Up next": back, title and what's playing, "Add link"; then what plays next (five
-    /// at a time, the rest scroll), or a line saying why there's no list.
+    /// "Up next": back, title and what's playing, search and "Add link"; then what plays next
+    /// (five at a time, the rest scroll), or a line saying why there's no list. Searching, the
+    /// header is the search box and the rows are the songs found.
     fn queue(&mut self, card: &MediaCard, page: &QueuePage) -> Result<()> {
         let d = |v: f32| v * self.s.0;
         let icon_st = |size: f32| TextStyle::new(Face::Icons, Weight::Regular, d(size), white(1.0)).centered();
@@ -2322,20 +2336,30 @@ impl Painter<'_, '_> {
         self.ink.text(&glyph(Icon::Back).to_string(), back, &icon_st(15.0))?;
         self.hits.push((back, CardAction::OutputBack));
 
-        let label = "Add link";
-        let chip_text = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0));
-        let add_w = self.ink.measure(label, &chip_text)? + d(44.0);
-        let add = rect(self.w - d(16.0) - add_w, d(20.0), add_w, d(28.0));
-        self.ink.rrect(add, d(14.0), white(0.14))?;
-        self.ink.text(&glyph(Icon::Add).to_string(), rect(add.left + d(10.0), add.top, d(16.0), d(28.0)), &icon_st(12.0))?;
-        self.ink.text(label, rect(add.left + d(30.0), add.top, add_w - d(40.0), d(28.0)), &chip_text)?;
-        self.hits.push((add, CardAction::QueueAdd));
+        if let Some((typed, caret)) = &page.search {
+            let field = rect(d(62.0), d(16.0), self.w - d(62.0 + 16.0), d(36.0));
+            self.ink.text(&glyph(Icon::Search).to_string(), rect(field.left + d(8.0), field.top, d(20.0), d(36.0)), &icon_st(13.0))?;
+            self.field(field, d(34.0), typed, "Search Spotify", *caret, rgba(0x1E, 0xD7, 0x60, 1.0))?;
+        } else {
+            let label = "Add link";
+            let chip_text = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0));
+            let add_w = self.ink.measure(label, &chip_text)? + d(44.0);
+            let add = rect(self.w - d(16.0) - add_w, d(20.0), add_w, d(28.0));
+            self.ink.rrect(add, d(14.0), white(0.14))?;
+            self.ink.text(&glyph(Icon::Add).to_string(), rect(add.left + d(10.0), add.top, d(16.0), d(28.0)), &icon_st(12.0))?;
+            self.ink.text(label, rect(add.left + d(30.0), add.top, add_w - d(40.0), d(28.0)), &chip_text)?;
+            self.hits.push((add, CardAction::QueueAdd));
+            let find = rect(add.left - d(8.0 + 28.0), d(20.0), d(28.0), d(28.0));
+            self.ink.rrect(find, d(14.0), white(0.14))?;
+            self.ink.text(&glyph(Icon::Search).to_string(), find, &icon_st(12.0))?;
+            self.hits.push((find, CardAction::QueueSearch));
 
-        let head_w = add.left - d(62.0 + 8.0);
-        let title = TextStyle::new(Face::Text, Weight::SemiBold, d(17.0), white(1.0)).top().ellipsis();
-        self.ink.text("Up next", rect(d(62.0), d(14.0), head_w, d(22.0)), &title)?;
-        let sub = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.65)).top().ellipsis();
-        self.ink.text(&page.subtitle, rect(d(62.0), d(37.0), head_w, d(16.0)), &sub)?;
+            let head_w = find.left - d(62.0 + 8.0);
+            let title = TextStyle::new(Face::Text, Weight::SemiBold, d(17.0), white(1.0)).top().ellipsis();
+            self.ink.text("Up next", rect(d(62.0), d(14.0), head_w, d(22.0)), &title)?;
+            let sub = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.65)).top().ellipsis();
+            self.ink.text(&page.subtitle, rect(d(62.0), d(37.0), head_w, d(16.0)), &sub)?;
+        }
 
         if let Some(status) = &page.status {
             let st = TextStyle::new(Face::Text, Weight::Regular, d(13.0), white(0.7)).centered().wrap();
@@ -2349,13 +2373,20 @@ impl Painter<'_, '_> {
             let y = d(64.0) + (i - page.scroll) as f32 * d(54.0);
             let row = rect(d(12.0), y, self.w - d(24.0), d(52.0));
             self.ink.rrect(row, d(20.0), white(0.05))?;
-            // The first is next: in the cover's colour.
             let badge = rect(d(20.0), y + d(8.0), d(36.0), d(36.0));
-            self.ink.rrect(badge, d(18.0), if i == 0 { rgba(ar, ag, ab, 0.9) } else { white(0.12) })?;
-            self.ink.text(&(i + 1).to_string(), badge, &number)?;
+            if page.search.is_some() {
+                // A song found: + puts it in the queue.
+                self.ink.rrect(badge, d(18.0), white(0.12))?;
+                self.ink.text(&glyph(Icon::Add).to_string(), badge, &icon_st(13.0))?;
+                self.hits.push((row, CardAction::SearchAdd(i)));
+            } else {
+                // The first is next: in the cover's colour.
+                self.ink.rrect(badge, d(18.0), if i == 0 { rgba(ar, ag, ab, 0.9) } else { white(0.12) })?;
+                self.ink.text(&(i + 1).to_string(), badge, &number)?;
+                self.hits.push((row, CardAction::QueuePlay(i)));
+            }
             self.ink.text(song, rect(d(66.0), y + d(8.0), row.right - d(66.0 + 12.0), d(19.0)), &name)?;
             self.ink.text(artist, rect(d(66.0), y + d(28.0), row.right - d(66.0 + 12.0), d(16.0)), &line)?;
-            self.hits.push((row, CardAction::QueuePlay(i)));
         }
         let hidden = page.rows.len().saturating_sub(page.scroll + QUEUE_VISIBLE_ROWS);
         if hidden > 0 {

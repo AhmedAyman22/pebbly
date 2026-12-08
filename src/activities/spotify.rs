@@ -112,11 +112,22 @@ pub enum QueueNote {
     NoLink,
 }
 
+/// The queue page's search: what was asked, the songs found, whether it's looking, and whether
+/// Spotify failed to answer.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Search {
+    pub query: String,
+    pub items: Vec<Track>,
+    pub loading: bool,
+    pub failed: bool,
+}
+
 /// The last state seen or set, for the card's two buttons (the media session doesn't tell).
 static PLAYER: Mutex<Option<Player>> = Mutex::new(None);
 /// The heart: the playing track's name (as the card's title shows it) and whether it's liked.
 static LIKED: Mutex<Option<(String, bool)>> = Mutex::new(None);
 static QUEUE: Mutex<Queue> = Mutex::new(Queue { items: Vec::new(), loading: false, note: None });
+static SEARCH: Mutex<Search> = Mutex::new(Search { query: String::new(), items: Vec::new(), loading: false, failed: false });
 /// The access token, when it runs out, and the scopes it was given.
 static TOKEN: Mutex<Option<(String, Instant, String)>> = Mutex::new(None);
 static CONNECTING: AtomicBool = AtomicBool::new(false);
@@ -232,6 +243,47 @@ pub fn add_to_queue(uri: String) -> Result<(), String> {
     let token = access_token(true, "")?;
     call("POST", &token, &format!("/v1/me/player/queue?uri={}", pct(&uri)))?;
     load_queue()
+}
+
+pub fn search_results() -> Search {
+    SEARCH.lock().map(|s| s.clone()).unwrap_or_default()
+}
+
+/// Forgets the last search, for a fresh search box.
+pub fn clear_search() {
+    if let Ok(mut s) = SEARCH.lock() {
+        *s = Search::default();
+    }
+}
+
+/// Searches Spotify's songs for `query`. An answer to an older query than the last is dropped.
+pub fn search(query: String) -> Result<(), String> {
+    let edit = |f: &dyn Fn(&mut Search)| {
+        if let Ok(mut s) = SEARCH.lock() {
+            f(&mut s);
+        }
+        crate::platform::windows::post_media();
+    };
+    edit(&|s| *s = Search { query: query.clone(), loading: true, ..Search::default() });
+    let got = (|| {
+        let token = access_token(true, "")?;
+        // Apps in Spotify's development mode get 10 results at most.
+        let (status, body) = get(&token, &format!("/v1/search?type=track&limit=10&q={}", pct(&query)))?;
+        match status {
+            200 => parse_search(&body).ok_or_else(|| "search unreadable".to_string()),
+            s => Err(api_error(s, &body)),
+        }
+    })();
+    edit(&|s| {
+        if s.query == query {
+            s.loading = false;
+            match &got {
+                Ok(items) => s.items = items.clone(),
+                Err(_) => s.failed = true,
+            }
+        }
+    });
+    got.map(|_| ())
 }
 
 /// The Spotify URI in a copied song link (Spotify's Share → Copy link) or URI; `None` otherwise.
@@ -396,6 +448,11 @@ fn parse_track(item: &serde_json::Value) -> Option<Track> {
 fn parse_queue(body: &[u8]) -> Option<Vec<Track>> {
     let v: serde_json::Value = serde_json::from_slice(body).ok()?;
     Some(v["queue"].as_array()?.iter().filter_map(parse_track).collect())
+}
+
+fn parse_search(body: &[u8]) -> Option<Vec<Track>> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    Some(v["tracks"]["items"].as_array()?.iter().filter_map(parse_track).collect())
 }
 
 // ---- Login ----
@@ -761,6 +818,14 @@ mod tests {
             Track { uri: "spotify:episode:b".into(), name: "Episode B".into(), artist: "The Show".into() },
         ]);
         assert!(parse_queue(b"{}").is_none());
+    }
+
+    #[test]
+    fn search_answers_read_their_tracks() {
+        let body = br#"{"tracks":{"items":[{"uri":"spotify:track:c","name":"Song C","artists":[{"name":"Z"}]}],"total":1}}"#;
+        assert_eq!(parse_search(body), Some(vec![Track { uri: "spotify:track:c".into(), name: "Song C".into(), artist: "Z".into() }]));
+        assert_eq!(parse_search(br#"{"tracks":{"items":[]}}"#), Some(vec![]));
+        assert!(parse_search(b"{}").is_none());
     }
 
     #[test]

@@ -571,8 +571,22 @@ fn visible_outputs() -> Vec<OutputDevice> {
 }
 
 /// The queue page from what Spotify last said: a problem in the subtitle (the list stays), and a
-/// line in place of an empty list.
-fn queue_page_content(m: &MediaSnapshot, scroll: usize) -> QueuePage {
+/// line in place of an empty list. With `search` (what's typed, the caret) the songs found instead.
+fn queue_page_content(m: &MediaSnapshot, scroll: usize, search: Option<(String, bool)>) -> QueuePage {
+    if search.is_some() {
+        let s = spotify::search_results();
+        let status = s.items.is_empty().then(|| {
+            match (s.query.is_empty(), s.loading, s.failed) {
+                (true, ..) => "Type a song or an artist, then press Enter.",
+                (_, true, _) => "Searching…",
+                (_, _, true) => "Couldn't search Spotify.",
+                _ => "Nothing found.",
+            }
+            .to_string()
+        });
+        let rows: Vec<(String, String)> = s.items.into_iter().map(|t| (t.name, t.artist)).collect();
+        return QueuePage { subtitle: String::new(), scroll: clamp_queue_scroll(scroll as i32, rows.len()), rows, status, search };
+    }
     let q = spotify::queue();
     let subtitle = match q.note {
         Some(spotify::QueueNote::NoLink) => "No Spotify link copied".to_string(),
@@ -590,7 +604,7 @@ fn queue_page_content(m: &MediaSnapshot, scroll: usize) -> QueuePage {
         .to_string()
     });
     let rows: Vec<(String, String)> = q.items.into_iter().map(|t| (t.name, t.artist)).collect();
-    QueuePage { subtitle, scroll: clamp_queue_scroll(scroll as i32, rows.len()), rows, status }
+    QueuePage { subtitle, scroll: clamp_queue_scroll(scroll as i32, rows.len()), rows, status, search: None }
 }
 
 /// The pill's size setting as a factor on its 32 DIP design (28 / 32 / 36 DIP tall).
@@ -862,6 +876,8 @@ pub struct App {
     output_page: Option<OutputUi>,
     /// Spotify's queue page of the open media card, if it shows: its scroll.
     queue_page: Option<usize>,
+    /// The queue page's search box while it's out (the card takes the keyboard then).
+    queue_search: Option<Field>,
     /// The page to show once the content has faded out.
     page_pending: Option<SubPage>,
     /// A card switch halfway: the activity whose card comes in when the old one has slid out.
@@ -1144,6 +1160,7 @@ impl App {
             output_watch,
             output_page: None,
             queue_page: None,
+            queue_search: None,
             page_pending: None,
             switch_pending: None,
             outputs: Vec::new(),
@@ -1982,7 +1999,8 @@ impl App {
                 if let Some(page) = self.output_page_content(&card.m, now) {
                     card.page = MediaPage::Output(Box::new(page));
                 } else if let Some(scroll) = self.queue_page.filter(|_| card.spotify) {
-                    card.page = MediaPage::Queue(Box::new(queue_page_content(&card.m, scroll)));
+                    let search = self.queue_search.as_ref().map(|f| (f.text.clone(), self.question_caret));
+                    card.page = MediaPage::Queue(Box::new(queue_page_content(&card.m, scroll, search)));
                 }
                 CardContent::Media(Box::new(card))
             }),
@@ -3073,6 +3091,10 @@ impl App {
             CardAction::Shuffle => return self.media_command(MediaCommand::ToggleShuffle),
             CardAction::Repeat => return self.media_command(MediaCommand::CycleRepeat),
             CardAction::OutputDevice => return self.turn_page(SubPage::Output),
+            CardAction::OutputBack if self.queue_search.is_some() => {
+                self.leave_search();
+                return self.refresh();
+            }
             CardAction::OutputBack => return self.turn_page(SubPage::Player),
             CardAction::Queue => return self.turn_page(SubPage::Queue),
             CardAction::Like => {
@@ -3088,6 +3110,15 @@ impl App {
                     *scroll = 0;
                 }
                 return Ok(());
+            }
+            CardAction::QueueSearch => return self.start_search(),
+            CardAction::SearchAdd(i) => {
+                if let Some(t) = spotify::search_results().items.get(i) {
+                    let uri = t.uri.clone();
+                    spotify::run(move || spotify::add_to_queue(uri));
+                }
+                self.leave_search();
+                return self.refresh();
             }
             CardAction::QueueAdd => {
                 let copied = crate::platform::clipboard::get_text(self.main.hwnd).unwrap_or_default();
@@ -3517,13 +3548,67 @@ impl App {
             Some(SubPage::Player) => {
                 self.output_page = None;
                 self.queue_page = None;
+                self.leave_search();
             }
             None => return Ok(()),
         }
         self.refresh()
     }
 
+    /// The queue page's search box comes out, empty, and the card takes the keyboard.
+    fn start_search(&mut self) -> Result<()> {
+        spotify::clear_search();
+        self.queue_search = Some(Field::default());
+        self.queue_page = Some(0);
+        self.disarm_leave();
+        self.ui.card_window.set_focusable(true);
+        self.question_caret = true;
+        unsafe { SetTimer(Some(self.main.hwnd), TIMER_CARET, CARET_BLINK_MS, None) };
+        self.refresh()
+    }
+
+    /// A character typed into the queue page's search box: Enter searches, Esc puts it away.
+    fn search_key(&mut self, unit: u16) -> Result<()> {
+        let Some(field) = self.queue_search.as_mut() else { return Ok(()) };
+        match field.key(unit) {
+            FieldEdit::Changed => {}
+            FieldEdit::Submit => {
+                let query = field.text.trim().to_string();
+                if !query.is_empty() {
+                    self.queue_page = Some(0);
+                    spotify::run(move || spotify::search(query));
+                }
+            }
+            FieldEdit::Close => {
+                self.leave_search();
+                return self.refresh();
+            }
+            FieldEdit::Paste => {
+                if let Some(text) = crate::platform::clipboard::get_text(self.main.hwnd) {
+                    field.insert(&text);
+                }
+            }
+            FieldEdit::None => return Ok(()),
+        }
+        self.question_caret = true;
+        unsafe { SetTimer(Some(self.main.hwnd), TIMER_CARET, CARET_BLINK_MS, None) };
+        self.refresh()
+    }
+
+    /// The search box goes back to the queue: the keyboard is let go, the caret stops.
+    fn leave_search(&mut self) {
+        if self.queue_search.take().is_none() {
+            return;
+        }
+        self.queue_page = self.queue_page.map(|_| 0);
+        self.ui.card_window.set_focusable(false);
+        unsafe {
+            let _ = KillTimer(Some(self.main.hwnd), TIMER_CARET);
+        }
+    }
+
     fn leave_output_page(&mut self) {
+        self.leave_search();
         self.output_page = None;
         self.queue_page = None;
         self.page_pending = None;
@@ -4683,9 +4768,10 @@ impl App {
             UiEvent::Transfer => self.take_transfer(),
             UiEvent::QuestionHotkey => self.open_question(),
             UiEvent::Char(unit) if self.open == Some(OpenCard::Question) => self.question_key(unit),
+            UiEvent::Char(unit) if self.queue_search.is_some() => self.search_key(unit),
             UiEvent::Question => self.take_question(),
             UiEvent::Timer(TIMER_CARET) => {
-                if self.open == Some(OpenCard::Question) && self.card_state != CardState::Closing {
+                if (self.open == Some(OpenCard::Question) || self.queue_search.is_some()) && self.card_state != CardState::Closing {
                     self.question_caret = !self.question_caret;
                     return self.refresh();
                 }
@@ -4721,7 +4807,7 @@ impl App {
                 }
                 if over {
                     self.disarm_leave();
-                } else if !self.open.is_some_and(OpenCard::takes_keys) {
+                } else if !self.open.is_some_and(OpenCard::takes_keys) && self.queue_search.is_none() {
                     self.arm_leave();
                 }
                 Ok(())
@@ -4819,7 +4905,8 @@ impl App {
                 // The queue page's wheel scrolls its list (never another activity).
                 if let Some(scroll) = self.queue_page {
                     let notches = if delta.abs() >= 120 { delta / 120 } else { delta.signum() };
-                    self.queue_page = Some(clamp_queue_scroll(scroll as i32 - notches, spotify::queue().items.len()));
+                    let rows = if self.queue_search.is_some() { spotify::search_results().items.len() } else { spotify::queue().items.len() };
+                    self.queue_page = Some(clamp_queue_scroll(scroll as i32 - notches, rows));
                     return self.refresh();
                 }
                 // On the output page the wheel turns the volume over the slider and scrolls the list
