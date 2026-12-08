@@ -532,6 +532,38 @@ fn connect_in_browser() -> Result<String, String> {
     done
 }
 
+/// The page the browser lands on after Spotify's login: a card saying how it went. Its script
+/// takes the one-time code out of the address bar.
+fn callback_page(ok: bool) -> String {
+    let (mark, colour, title, text) = if ok {
+        ("M7 12.5l3.2 3.2L17 9", "#1ED760", "Connected to Spotify", "Pebbly can now like songs and change your queue. You can close this tab.")
+    } else {
+        ("M8 8l8 8M16 8l-8 8", "#F15E5E", "Couldn't connect to Spotify", "Close this tab and try again from Pebbly.")
+    };
+    format!(
+        r##"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pebbly · Spotify</title>
+<style>
+:root{{color-scheme:dark;--bg:#151413;--card:#201E1C;--line:#2E2B28;--text:#F5F2EE;--dim:#A39E98}}
+@media (prefers-color-scheme:light){{:root{{color-scheme:light;--bg:#F4F2EF;--card:#FFF;--line:#E6E2DD;--text:#1C1A18;--dim:#6E6A65}}}}
+*{{box-sizing:border-box;margin:0}}
+body{{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--text);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}}
+main{{width:min(400px,100%);padding:40px 32px 32px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:28px;box-shadow:0 24px 60px rgb(0 0 0/.25)}}
+svg{{width:64px;height:64px;margin-bottom:20px}}
+h1{{font:600 22px/1.3 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;margin-bottom:8px}}
+p{{color:var(--dim)}}
+small{{display:block;margin-top:28px;color:var(--dim);font-size:12px;letter-spacing:.04em}}
+</style>
+<main>
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="{colour}"/><path d="{mark}" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<h1>{title}</h1>
+<p>{text}</p>
+<small>PEBBLY</small>
+</main>
+<script>history.replaceState(null,"","/")</script>
+</html>"##
+    )
+}
+
 fn login(id: &str) -> Result<String, String> {
     let verifier = b64url(&random(64)?);
     let challenge = b64url(&sha256(verifier.as_bytes())?);
@@ -556,11 +588,7 @@ fn login(id: &str) -> Result<String, String> {
                     continue;
                 }
                 let got = code_from_request(&head, &state);
-                let page = match &got {
-                    Ok(_) => "Pebbly is connected to Spotify. You can close this tab.",
-                    Err(_) => "Pebbly could not connect to Spotify. You can close this tab and try again.",
-                };
-                let html = format!("<!doctype html><meta charset=utf-8><title>Pebbly</title><body style=\"font:16px system-ui;margin:3em\">{page}");
+                let html = callback_page(got.is_ok());
                 let _ = stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}", html.len()).as_bytes());
                 break got?;
             }
@@ -818,6 +846,14 @@ mod tests {
             Track { uri: "spotify:episode:b".into(), name: "Episode B".into(), artist: "The Show".into() },
         ]);
         assert!(parse_queue(b"{}").is_none());
+    }
+
+    #[test]
+    fn the_callback_page_says_how_it_went() {
+        let ok = callback_page(true);
+        assert!(ok.starts_with("<!doctype html>") && ok.contains("<h1>Connected to Spotify</h1>") && ok.contains("#1ED760"));
+        assert!(callback_page(false).contains("<h1>Couldn't connect to Spotify</h1>"));
+        assert!(ok.contains("history.replaceState"), "the one-time code leaves the address bar");
     }
 
     #[test]
