@@ -186,7 +186,7 @@ pub fn toggle_like(title: String) -> Result<(), String> {
         let track = track.ok_or("Spotify's player has no track")?;
         let saved = is_saved(&token, &track.uri)?;
         call(if saved { "DELETE" } else { "PUT" }, &token, &format!("/v1/me/library?uris={}", pct(&track.uri)))?;
-        set_liked(&track.name, !saved);
+        set_liked(&title, !saved);
         Ok(())
     })();
     if done.is_err() {
@@ -320,21 +320,35 @@ pub fn cycle_repeat() -> Result<(), String> {
     Ok(())
 }
 
-/// Reads the player's state and the heart for the card, if the user has connected already (never
-/// opens the browser) and Spotify has a player going.
-pub fn sync() -> Result<(), String> {
+/// Reads the player's state and the heart for the card showing `title`, if the user has connected
+/// already (never opens the browser) and Spotify has a player going.
+pub fn sync(title: String) -> Result<(), String> {
     if load_refresh().is_none() {
         return Ok(());
     }
     let token = access_token(false, "")?;
-    if let Some((now, track)) = active_player(&token)? {
+    // Windows names a new song a moment before the Web API does: wait for the API to name the
+    // card's song, so the heart isn't the previous one's. After that, trust what it says.
+    for attempt in 0..5 {
+        let Some((now, track)) = active_player(&token)? else { return Ok(()) };
         set_player(now);
-        // A login from before the heart can't read it: the heart shows empty until it's pressed.
-        if let (Some(t), true) = (track, granted(LIBRARY_SCOPE)) {
-            set_liked(&t.name, is_saved(&token, &t.uri)?);
+        let Some(t) = track else { return Ok(()) };
+        if !same_title(&t.name, &title) && attempt < 4 {
+            std::thread::sleep(Duration::from_millis(600));
+            continue;
         }
+        // A login from before the heart can't read it: the heart shows empty until it's pressed.
+        if granted(LIBRARY_SCOPE) {
+            set_liked(&title, is_saved(&token, &t.uri)?);
+        }
+        break;
     }
     Ok(())
+}
+
+/// Whether the Web API's track name and the card's title are the same song's.
+fn same_title(api: &str, card: &str) -> bool {
+    api.trim().to_lowercase() == card.trim().to_lowercase()
 }
 
 fn is_saved(token: &str, uri: &str) -> Result<bool, String> {
@@ -846,6 +860,12 @@ mod tests {
             Track { uri: "spotify:episode:b".into(), name: "Episode B".into(), artist: "The Show".into() },
         ]);
         assert!(parse_queue(b"{}").is_none());
+    }
+
+    #[test]
+    fn titles_match_whatever_their_case_and_spaces() {
+        assert!(same_title("Midnight City", " midnight city "));
+        assert!(!same_title("Midnight City", "Midnight Train"));
     }
 
     #[test]

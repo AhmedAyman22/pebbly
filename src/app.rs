@@ -3729,7 +3729,9 @@ impl App {
             self.media = live;
             // A new Spotify track under an open card: its heart, and the queue moved on.
             if track_changed && self.media_is_spotify() && matches!(self.open, Some(OpenCard::Activity(ActivityKind::Media(_)))) {
-                spotify::run(spotify::sync);
+                if let Some(title) = spotify_title(&self.media) {
+                    spotify::run(move || spotify::sync(title));
+                }
                 if self.queue_page.is_some() {
                     spotify::run(spotify::load_queue);
                 }
@@ -4264,8 +4266,11 @@ impl App {
         let Some(content) = self.card_content(which, now_ms()) else { return Ok(()) };
         // Spotify's shuffle and repeat, as they are now (nothing happens until the user has
         // connected; the card follows when the answer comes).
-        if matches!(&content, CardContent::Media(c) if spotify::is_spotify(&c.m.app_id)) {
-            spotify::run(spotify::sync);
+        if let CardContent::Media(c) = &content {
+            if spotify::is_spotify(&c.m.app_id) {
+                let title = c.m.title.clone();
+                spotify::run(move || spotify::sync(title));
+            }
         }
         let s = self.ui.card_scale;
         let pill = self.pill_screen();
