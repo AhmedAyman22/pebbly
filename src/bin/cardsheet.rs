@@ -8,7 +8,7 @@ use pebbly::activities::buds_nearby::Offer;
 use pebbly::activities::media::{Caps, MediaSnapshot, Timeline};
 use pebbly::platform::audio::{list_outputs, output_volume, picker_order, OutputBus, OutputKind};
 use pebbly::activities::live::{AppIcon, LiveState};
-use pebbly::render::card::{card_size_dip, card_tint, output_subline, paint_card, AppCard, BudsCard, BudsPage, AwayCard, AwayRow, BriefCard, MusicCard, MusicRow, QuestionCard, QuestionShow, BriefMatchRow, BriefMusic, BriefWeather, CardContent, CardTeam, ClaudeAsk, ClaudeCard, LiveCard, LyricsView, MediaCard, MediaPage, OutputPage, OutputRow, ShelfCard, ShelfTile, SubTone, WeatherCard, GameCard, WellbeingApp, WellbeingCard, GAME_COVER_DIP};
+use pebbly::render::card::{card_size_dip, card_tint, output_subline, paint_card, AppCard, BudsCard, BudsPage, AwayCard, AwayRow, BriefCard, MusicCard, MusicRow, QuestionCard, QuestionShow, BriefMatchRow, BriefMusic, BriefWeather, CardContent, CardTeam, ClaudeAsk, ClaudeCard, LiveCard, LyricsView, MediaCard, MediaPage, OutputPage, OutputRow, QueuePage, ShelfCard, ShelfTile, SubTone, WeatherCard, GameCard, WellbeingApp, WellbeingCard, GAME_COVER_DIP};
 use pebbly::activities::games::Store;
 use pebbly::activities::shelf::{file_kind, op_label, ops, ShelfItem, ShelfOp};
 use pebbly::activities::claude::StepKind;
@@ -289,7 +289,24 @@ fn main() -> Result<()> {
         progress: 0.4,
     });
     moving.show_lyrics = true;
-    let hour = |h: &str, s: &str, t: &str| (h.to_string(), s.to_string(), t.to_string());
+    // Spotify: the heart (full) and the queue button, with the lyrics chip moved in; its queue.
+    let mut liked = MediaCard::new(media([0x1E, 0x9E, 0x50]), 0, Some("SteelSeries Sonar - Gaming".into()), None, (0, 2), None);
+    liked.m.app_name = "Spotify".into();
+    liked.spotify = true;
+    liked.liked = true;
+    liked.lyrics = Some(LyricsView { before: None, prev: None, current: None, next: None, progress: 1.0 });
+    let mut queue = liked.clone();
+    let rows = [("Sabah olunca", "Gece Yolcuları"), ("GEM DELÍRIO (Slowed)", "ZXVRF"), ("Şehrin ışıkları sönerken bile ellerimiz hiç ayrılmadı", "Uzun Bir Sanatçı Adı, Bir Başkası"), ("Midnight City", "M83"), ("Bir podcast bölümü", "Bir Program"), ("Altıncı", "Kaydırınca")];
+    let rows = rows.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+    queue.page = MediaPage::Queue(Box::new(QueuePage { subtitle: "Spotify · HEAVENLY JUMPSTYLE".into(), rows, status: None, scroll: 0 }));
+    let mut queue_empty = liked.clone();
+    queue_empty.page = MediaPage::Queue(Box::new(QueuePage {
+        subtitle: pebbly::i18n::tr("Panoda Spotify bağlantısı yok").into(),
+        rows: vec![],
+        status: Some(pebbly::i18n::tr("Sırada bir şey yok. Spotify'da bir şarkının bağlantısını kopyalayıp Bağlantı ekle'ye basın.").into()),
+        scroll: 0,
+    }));
+    let hour =|h: &str, s: &str, t: &str| (h.to_string(), s.to_string(), t.to_string());
     let weather = WeatherCard {
         city: "İstanbul".into(),
         symbol: "🌙".into(),
@@ -346,6 +363,9 @@ fn main() -> Result<()> {
         CardContent::Media(Box::new(lyrics)),
         CardContent::Media(Box::new(moving)),
         CardContent::Media(Box::new(output)),
+        CardContent::Media(Box::new(liked)),
+        CardContent::Media(Box::new(queue)),
+        CardContent::Media(Box::new(queue_empty)),
         CardContent::Buds(buds_cards[0].clone()),
         CardContent::Buds(buds_cards[1].clone()),
         CardContent::Buds(buds_cards[2].clone()),

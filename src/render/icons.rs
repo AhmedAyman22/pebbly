@@ -57,10 +57,16 @@ pub enum Icon {
     Touch,
     Info,
     Bolt,
+    /// Spotify's liked songs: empty, and full when the track is in them.
+    Heart,
+    HeartFill,
+    /// The media card's queue button; the queue page's "Bağlantı ekle".
+    Queue,
+    Add,
 }
 
 impl Icon {
-    pub const ALL: [Icon; 48] = [
+    pub const ALL: [Icon; 52] = [
         Icon::Play,
         Icon::Pause,
         Icon::Prev,
@@ -109,6 +115,10 @@ impl Icon {
         Icon::Touch,
         Icon::Info,
         Icon::Bolt,
+        Icon::Heart,
+        Icon::HeartFill,
+        Icon::Queue,
+        Icon::Add,
     ];
 }
 
@@ -165,6 +175,11 @@ pub fn glyph(i: Icon) -> char {
         Icon::Touch => '\u{E815}',
         Icon::Info => '\u{E946}',
         Icon::Bolt => '\u{E945}',
+        Icon::Heart => '\u{EB51}',
+        Icon::HeartFill => '\u{EB52}',
+        // BulletedList.
+        Icon::Queue => '\u{E8FD}',
+        Icon::Add => '\u{E710}',
     }
 }
 

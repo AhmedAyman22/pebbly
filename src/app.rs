@@ -110,7 +110,7 @@ use crate::platform::tray::{MENU_MUSIC, MENU_QUESTION, MENU_WELLBEING,
 use crate::platform::windows::{post_buds, post_effects_changed, post_matches, post_media, watch_foreground, CardEvent, CardWindow, MainWindow, PillEvent, PillWindow, UiEvent};
 use crate::render::card::{
     card_accent, card_glow_at, card_radius_dip, card_size_dip, card_tint, clamp_scroll, output_subline, CardAction, CardContent, CardVisual, LyricsView, MediaCard,
-    MediaPage,
+    MediaPage, QueuePage, clamp_queue_scroll,
     OutputPage, OutputRow, PickerState, StopwatchCard, SubTone, TimerCard,
 };
 use crate::render::morph::PAGE_OUT_MS;
@@ -570,6 +570,29 @@ fn visible_outputs() -> Vec<OutputDevice> {
     list_outputs().into_iter().filter(|d| d.default || !hidden.contains(&d.id)).collect()
 }
 
+/// The queue page from what Spotify last said: a problem in the subtitle (the list stays), and a
+/// line in place of an empty list.
+fn queue_page_content(m: &MediaSnapshot, scroll: usize) -> QueuePage {
+    let q = spotify::queue();
+    let subtitle = match q.note {
+        Some(spotify::QueueNote::NoLink) => tr("Panoda Spotify bağlantısı yok").to_string(),
+        Some(spotify::QueueNote::Failed) => tr("Sıra okunamadı").to_string(),
+        None => format!("{} · {}", m.app_name, m.title),
+    };
+    let status = q.items.is_empty().then(|| {
+        if q.loading {
+            tr("Sıra okunuyor…")
+        } else if q.note == Some(spotify::QueueNote::Failed) {
+            tr("Spotify'ın sırası okunamadı. Spotify'da bir şey çalıyor mu?")
+        } else {
+            tr("Sırada bir şey yok. Spotify'da bir şarkının bağlantısını kopyalayıp Bağlantı ekle'ye basın.")
+        }
+        .to_string()
+    });
+    let rows: Vec<(String, String)> = q.items.into_iter().map(|t| (t.name, t.artist)).collect();
+    QueuePage { subtitle, scroll: clamp_queue_scroll(scroll as i32, rows.len()), rows, status }
+}
+
 /// The pill's size setting as a factor on its 32 DIP design (28 / 32 / 36 DIP tall).
 fn pill_size_factor(size: PillSize) -> f32 {
     match size {
@@ -725,6 +748,14 @@ impl Ui {
     }
 }
 
+/// The media card's pages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SubPage {
+    Player,
+    Output,
+    Queue,
+}
+
 /// The output picker while it shows: the device order frozen when it opened (rows don't jump
 /// under the mouse), its scroll, and a switch in progress or just failed.
 struct OutputUi {
@@ -829,8 +860,10 @@ pub struct App {
     output_watch: Option<OutputWatch>,
     /// The output page of the open media card, if it shows.
     output_page: Option<OutputUi>,
-    /// The page to show once the content has faded out (`Some(true)` = output).
-    page_pending: Option<bool>,
+    /// Spotify's queue page of the open media card, if it shows: its scroll.
+    queue_page: Option<usize>,
+    /// The page to show once the content has faded out.
+    page_pending: Option<SubPage>,
     /// A card switch halfway: the activity whose card comes in when the old one has slid out.
     switch_pending: Option<ActivityKind>,
     outputs: Vec<OutputDevice>,
@@ -1110,6 +1143,7 @@ impl App {
             output_name: default_output_name(),
             output_watch,
             output_page: None,
+            queue_page: None,
             page_pending: None,
             switch_pending: None,
             outputs: Vec::new(),
@@ -1940,11 +1974,15 @@ impl App {
                     card.m.repeat = Some(p.repeat != spotify::Repeat::Off);
                     card.repeat_one = p.repeat == spotify::Repeat::One;
                 }
+                card.spotify = spotify::is_spotify(&card.m.app_id);
+                card.liked = card.spotify && spotify::liked(&card.m.title) == Some(true);
                 card.lyrics = self.lyrics_view(&card);
                 card.show_lyrics = self.show_lyrics;
                 card.pinned = self.card_pinned;
                 if let Some(page) = self.output_page_content(&card.m, now) {
                     card.page = MediaPage::Output(Box::new(page));
+                } else if let Some(scroll) = self.queue_page.filter(|_| card.spotify) {
+                    card.page = MediaPage::Queue(Box::new(queue_page_content(&card.m, scroll)));
                 }
                 CardContent::Media(Box::new(card))
             }),
@@ -2220,7 +2258,7 @@ impl App {
     /// front (the player, Claude Code's terminal) and the card closes. False when it has none.
     fn focus_card_app(&mut self) -> Result<bool> {
         let focused = match self.open {
-            Some(OpenCard::Activity(ActivityKind::Media(id))) if self.output_page.is_none() => {
+            Some(OpenCard::Activity(ActivityKind::Media(id))) if self.sub_page() == SubPage::Player => {
                 let Some(m) = self.media_of(id) else { return Ok(false) };
                 let done = crate::platform::app_window::focus_app(&m.app_id, &m.title);
                 log(&format!("media: card click, {} to the front {done}", m.app_id));
@@ -3034,8 +3072,31 @@ impl App {
             }
             CardAction::Shuffle => return self.media_command(MediaCommand::ToggleShuffle),
             CardAction::Repeat => return self.media_command(MediaCommand::CycleRepeat),
-            CardAction::OutputDevice => return self.turn_page(true),
-            CardAction::OutputBack => return self.turn_page(false),
+            CardAction::OutputDevice => return self.turn_page(SubPage::Output),
+            CardAction::OutputBack => return self.turn_page(SubPage::Player),
+            CardAction::Queue => return self.turn_page(SubPage::Queue),
+            CardAction::Like => {
+                if let Some(m) = self.media_target().and_then(|id| self.media_of(id)) {
+                    let title = m.title.clone();
+                    spotify::run(move || spotify::toggle_like(title));
+                }
+                return Ok(());
+            }
+            CardAction::QueuePlay(i) => {
+                spotify::run(move || spotify::play_queued(i));
+                if let Some(scroll) = self.queue_page.as_mut() {
+                    *scroll = 0;
+                }
+                return Ok(());
+            }
+            CardAction::QueueAdd => {
+                let copied = crate::platform::clipboard::get_text(self.main.hwnd).unwrap_or_default();
+                match spotify::uri_from_link(&copied) {
+                    Some(uri) => spotify::run(move || spotify::add_to_queue(uri)),
+                    None => spotify::note_no_link(),
+                }
+                return Ok(());
+            }
             CardAction::OutputPick(row) => return self.pick_output(row),
             CardAction::OutputMute => {
                 if let Some(d) = self.current_output() {
@@ -3422,25 +3483,41 @@ impl App {
     // ---- output picker ------------------------------------------------------------------------
 
     /// Fades the media card's content out and, `PAGE_OUT_MS` later, shows the other page.
-    fn turn_page(&mut self, to_output: bool) -> Result<()> {
-        if self.output_page.is_some() == to_output || self.page_pending.is_some() {
+    fn sub_page(&self) -> SubPage {
+        match (&self.output_page, self.queue_page) {
+            (Some(_), _) => SubPage::Output,
+            (None, Some(_)) => SubPage::Queue,
+            (None, None) => SubPage::Player,
+        }
+    }
+
+    fn turn_page(&mut self, to: SubPage) -> Result<()> {
+        if self.sub_page() == to || self.page_pending.is_some() {
             return Ok(());
         }
-        let slide = self.ui.card_scale.0 * PAGE_SLIDE_DIP * if to_output { -1.0 } else { 1.0 };
+        // Spotify reads the queue while the page turns.
+        if to == SubPage::Queue {
+            spotify::run(spotify::load_queue);
+        }
+        let slide = self.ui.card_scale.0 * PAGE_SLIDE_DIP * if to == SubPage::Player { 1.0 } else { -1.0 };
         self.ui.morph.page_turn(slide)?;
-        self.page_pending = Some(to_output);
+        self.page_pending = Some(to);
         unsafe { SetTimer(Some(self.ui.card_window.timer_owner()), TIMER_PAGE, PAGE_OUT_MS as u32, None) };
         Ok(())
     }
 
     fn apply_page(&mut self) -> Result<()> {
         match self.page_pending.take() {
-            Some(true) => {
+            Some(SubPage::Output) => {
                 self.outputs = visible_outputs();
                 let order = picker_order(&self.outputs).into_iter().map(|i| self.outputs[i].id.clone()).collect();
                 self.output_page = Some(OutputUi { order, scroll: 0, switching: None, failed: None });
             }
-            Some(false) => self.output_page = None,
+            Some(SubPage::Queue) => self.queue_page = Some(0),
+            Some(SubPage::Player) => {
+                self.output_page = None;
+                self.queue_page = None;
+            }
             None => return Ok(()),
         }
         self.refresh()
@@ -3448,6 +3525,7 @@ impl App {
 
     fn leave_output_page(&mut self) {
         self.output_page = None;
+        self.queue_page = None;
         self.page_pending = None;
         self.switch_pending = None;
         self.volume_drag = false;
@@ -3561,7 +3639,16 @@ impl App {
             for came in live.iter().filter(|n| !self.media.iter().any(|m| m.app_id == n.app_id)) {
                 log(&format!("media: {} came ({})", came.app_id, if came.playing { "playing" } else { "paused" }));
             }
+            let spotify_title = |media: &[MediaSnapshot]| media.iter().find(|m| spotify::is_spotify(&m.app_id)).map(|m| m.title.clone());
+            let track_changed = spotify_title(&self.media) != spotify_title(&live);
             self.media = live;
+            // A new Spotify track under an open card: its heart, and the queue moved on.
+            if track_changed && self.media_is_spotify() && matches!(self.open, Some(OpenCard::Activity(ActivityKind::Media(_)))) {
+                spotify::run(spotify::sync);
+                if self.queue_page.is_some() {
+                    spotify::run(spotify::load_queue);
+                }
+            }
             if let Ok(mut playing) = crate::activities::wellbeing_worker::PLAYING.lock() {
                 *playing = self.media.iter().filter(|m| m.playing).map(|m| m.app_id.clone()).collect();
             }
@@ -4728,6 +4815,12 @@ impl App {
                     self.picker.wheel(field, notches);
                     self.ui.card.set(&self.gfx, &CardContent::Picker(self.picker), &self.ui.card_scale)?;
                     return Ok(());
+                }
+                // The queue page's wheel scrolls its list (never another activity).
+                if let Some(scroll) = self.queue_page {
+                    let notches = if delta.abs() >= 120 { delta / 120 } else { delta.signum() };
+                    self.queue_page = Some(clamp_queue_scroll(scroll as i32 - notches, spotify::queue().items.len()));
+                    return self.refresh();
                 }
                 // On the output page the wheel turns the volume over the slider and scrolls the list
                 // elsewhere; it never swipes to another activity.

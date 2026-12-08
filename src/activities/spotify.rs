@@ -1,5 +1,9 @@
-//! Spotify's shuffle and repeat. The desktop app answers Windows' media-session commands for
-//! them with "ok" and does nothing, so these two go through Spotify's Web API instead.
+//! Spotify's shuffle and repeat, the heart (liked songs) and the queue. The desktop app answers
+//! Windows' media-session commands for shuffle and repeat with "ok" and does nothing, and Windows
+//! has nothing for the other two, so all of these go through Spotify's Web API instead.
+//!
+//! The queue can only be read, added to and skipped through: Spotify's API has no call to
+//! remove or move an item in it.
 //!
 //! The user connects once: the first press of either button opens Spotify's login in the
 //! browser (PKCE, so the app holds no secret), and the refresh token is kept encrypted for their
@@ -22,7 +26,11 @@ use crate::platform::log::log;
 /// The app's redirect URI there must be exactly `http://127.0.0.1:20035/callback`.
 const CLIENT_ID: &str = "6814067747154022a12fc5d49f080b5b";
 const PORT: u16 = 20035;
-const SCOPE: &str = "user-read-playback-state user-modify-playback-state";
+const SCOPE: &str = "user-read-playback-state user-modify-playback-state user-read-currently-playing user-library-read user-library-modify";
+/// What the heart needs. A login from before the heart lacks it: pressing it asks again, once.
+const LIBRARY_SCOPE: &str = "user-library-read user-library-modify";
+/// What reading the queue needs (adding and skipping need only the playback scopes).
+const QUEUE_SCOPE: &str = "user-read-playback-state user-read-currently-playing";
 /// How long the login waits for the user in the browser.
 const CONNECT_WAIT: Duration = Duration::from_secs(180);
 
@@ -80,18 +88,72 @@ pub struct Player {
     pub repeat: Repeat,
 }
 
+/// A track (or podcast episode) as Spotify names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Track {
+    pub uri: String,
+    pub name: String,
+    pub artist: String,
+}
+
+/// The queue page's list: what plays next, whether it's being read, and a problem to show.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Queue {
+    pub items: Vec<Track>,
+    pub loading: bool,
+    pub note: Option<QueueNote>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QueueNote {
+    /// Spotify didn't answer (or said no); the log says why.
+    Failed,
+    /// "Bağlantı ekle" found no Spotify song link on the clipboard.
+    NoLink,
+}
+
 /// The last state seen or set, for the card's two buttons (the media session doesn't tell).
 static PLAYER: Mutex<Option<Player>> = Mutex::new(None);
-/// The access token and when it runs out.
-static TOKEN: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+/// The heart: the playing track's name (as the card's title shows it) and whether it's liked.
+static LIKED: Mutex<Option<(String, bool)>> = Mutex::new(None);
+static QUEUE: Mutex<Queue> = Mutex::new(Queue { items: Vec::new(), loading: false, note: None });
+/// The access token, when it runs out, and the scopes it was given.
+static TOKEN: Mutex<Option<(String, Instant, String)>> = Mutex::new(None);
 static CONNECTING: AtomicBool = AtomicBool::new(false);
 
 pub fn player() -> Option<Player> {
     PLAYER.lock().ok().and_then(|p| *p)
 }
 
+/// Whether the track called `title` is in the user's liked songs; `None` when not known.
+pub fn liked(title: &str) -> Option<bool> {
+    LIKED.lock().ok().and_then(|l| l.clone()).filter(|(name, _)| name == title).map(|(_, on)| on)
+}
+
+fn set_liked(title: &str, on: bool) {
+    if let Ok(mut slot) = LIKED.lock() {
+        *slot = Some((title.to_string(), on));
+    }
+}
+
+pub fn queue() -> Queue {
+    QUEUE.lock().map(|q| q.clone()).unwrap_or_default()
+}
+
+fn edit_queue(f: impl FnOnce(&mut Queue)) {
+    if let Ok(mut q) = QUEUE.lock() {
+        f(&mut q);
+    }
+    crate::platform::windows::post_media();
+}
+
+/// Says on the queue page that the clipboard held no Spotify link.
+pub fn note_no_link() {
+    edit_queue(|q| q.note = Some(QueueNote::NoLink));
+}
+
 /// Runs `job` on its own thread, logs how it went and wakes the UI.
-pub fn run(job: fn() -> Result<(), String>) {
+pub fn run(job: impl FnOnce() -> Result<(), String> + Send + 'static) {
     std::thread::spawn(move || {
         if let Err(e) = job() {
             log(&format!("spotify: {e}"));
@@ -100,9 +162,95 @@ pub fn run(job: fn() -> Result<(), String>) {
     });
 }
 
+/// The heart. `title` is the card's: the heart turns at once and turns back if Spotify says no.
+pub fn toggle_like(title: String) -> Result<(), String> {
+    let shown = liked(&title);
+    if let Some(on) = shown {
+        set_liked(&title, !on);
+        crate::platform::windows::post_media();
+    }
+    let done = (|| {
+        let token = access_token(true, LIBRARY_SCOPE)?;
+        let (_, track) = active_player(&token)?.ok_or("Spotify has nothing playing")?;
+        let track = track.ok_or("Spotify's player has no track")?;
+        let saved = is_saved(&token, &track.uri)?;
+        call(if saved { "DELETE" } else { "PUT" }, &token, &format!("/v1/me/library?uris={}", pct(&track.uri)))?;
+        set_liked(&track.name, !saved);
+        Ok(())
+    })();
+    if done.is_err() {
+        if let Some(on) = shown {
+            set_liked(&title, on);
+        }
+    }
+    done
+}
+
+/// Reads what plays next, for the queue page.
+pub fn load_queue() -> Result<(), String> {
+    edit_queue(|q| {
+        q.loading = true;
+        q.note = None;
+    });
+    let got = (|| {
+        let token = access_token(true, QUEUE_SCOPE)?;
+        let (status, body) = get(&token, "/v1/me/player/queue")?;
+        match status {
+            200 => parse_queue(&body).ok_or_else(|| "queue unreadable".to_string()),
+            s => Err(api_error(s, &body)),
+        }
+    })();
+    edit_queue(|q| {
+        q.loading = false;
+        match &got {
+            Ok(items) => q.items = items.clone(),
+            Err(_) => q.note = Some(QueueNote::Failed),
+        }
+    });
+    got.map(|_| ())
+}
+
+/// Plays the queue's item `index` now: Spotify can't jump in the queue, so this skips to it (the
+/// items before it go, as they do when you pick one in Spotify's own queue).
+pub fn play_queued(index: usize) -> Result<(), String> {
+    let token = access_token(true, "")?;
+    edit_queue(|q| {
+        q.items.drain(..(index + 1).min(q.items.len()));
+    });
+    for i in 0..=index {
+        if i > 0 {
+            // ponytail: fixed pause so Spotify takes each skip; ~6 s at the queue's 20 items.
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        call("POST", &token, "/v1/me/player/next")?;
+    }
+    load_queue()
+}
+
+/// Puts a track or episode (`spotify:track:…`) at the end of the user's queue.
+pub fn add_to_queue(uri: String) -> Result<(), String> {
+    let token = access_token(true, "")?;
+    call("POST", &token, &format!("/v1/me/player/queue?uri={}", pct(&uri)))?;
+    load_queue()
+}
+
+/// The Spotify URI in a copied song link (Spotify's Share → Copy link) or URI; `None` otherwise.
+pub fn uri_from_link(text: &str) -> Option<String> {
+    let text = text.trim();
+    let (kind, id) = if let Some(rest) = text.strip_prefix("spotify:") {
+        rest.split_once(':')?
+    } else {
+        let path = text.split_once("open.spotify.com/")?.1;
+        let mut parts = path.split(['/', '?', '#']).filter(|p| !p.is_empty() && !p.starts_with("intl-"));
+        (parts.next()?, parts.next()?)
+    };
+    let ok = matches!(kind, "track" | "episode") && !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric());
+    ok.then(|| format!("spotify:{kind}:{id}"))
+}
+
 /// The shuffle button.
 pub fn toggle_shuffle() -> Result<(), String> {
-    let token = access_token(true)?;
+    let token = access_token(true, "")?;
     let now = target(&token)?;
     let want = !now.player.shuffle;
     put(&token, &format!("/v1/me/player/shuffle?state={want}"), &now.device)?;
@@ -112,7 +260,7 @@ pub fn toggle_shuffle() -> Result<(), String> {
 
 /// The repeat button.
 pub fn cycle_repeat() -> Result<(), String> {
-    let token = access_token(true)?;
+    let token = access_token(true, "")?;
     let now = target(&token)?;
     let want = now.player.repeat.next();
     put(&token, &format!("/v1/me/player/repeat?state={}", want.api()), &now.device)?;
@@ -120,17 +268,30 @@ pub fn cycle_repeat() -> Result<(), String> {
     Ok(())
 }
 
-/// Reads the player's state for the card, if the user has connected already (never opens the
-/// browser) and Spotify has a player going.
+/// Reads the player's state and the heart for the card, if the user has connected already (never
+/// opens the browser) and Spotify has a player going.
 pub fn sync() -> Result<(), String> {
     if load_refresh().is_none() {
         return Ok(());
     }
-    let token = access_token(false)?;
-    if let Some(now) = active_player(&token)? {
+    let token = access_token(false, "")?;
+    if let Some((now, track)) = active_player(&token)? {
         set_player(now);
+        // A login from before the heart can't read it: the heart shows empty until it's pressed.
+        if let (Some(t), true) = (track, granted(LIBRARY_SCOPE)) {
+            set_liked(&t.name, is_saved(&token, &t.uri)?);
+        }
     }
     Ok(())
+}
+
+fn is_saved(token: &str, uri: &str) -> Result<bool, String> {
+    let (status, body) = get(token, &format!("/v1/me/library/contains?uris={}", pct(uri)))?;
+    if status != 200 {
+        return Err(api_error(status, &body));
+    }
+    let v: serde_json::Value = serde_json::from_slice(&body).map_err(|e| format!("library answer unreadable: {e}"))?;
+    v[0].as_bool().ok_or_else(|| "library answer unreadable".into())
 }
 
 /// Where a command goes: the state to start from, and the device to name when none is active.
@@ -151,7 +312,7 @@ fn get(token: &str, path: &str) -> Result<(u32, Vec<u8>), String> {
 
 /// The state of Spotify's active player; `None` when nothing is active (Spotify forgets its
 /// device after a while paused).
-fn active_player(token: &str) -> Result<Option<Player>, String> {
+fn active_player(token: &str) -> Result<Option<(Player, Option<Track>)>, String> {
     let (status, body) = get(token, "/v1/me/player")?;
     match status {
         200 => {
@@ -161,7 +322,8 @@ fn active_player(token: &str) -> Result<Option<Player>, String> {
             if !off.is_empty() {
                 log(&format!("spotify: Spotify disallows right now: {}", off.join(", ")));
             }
-            Ok(Some(parse_player(&body).ok_or("player state unreadable")?))
+            let player = parse_player(&body).ok_or("player state unreadable")?;
+            Ok(Some((player, parse_track(&v["item"]))))
         }
         204 => Ok(None),
         s => Err(api_error(s, &body)),
@@ -171,7 +333,7 @@ fn active_player(token: &str) -> Result<Option<Player>, String> {
 /// The player to act on: the active one, or, with none, the desktop app's own device (named in
 /// the command, which Spotify takes for an inactive device too).
 fn target(token: &str) -> Result<Target, String> {
-    if let Some(player) = active_player(token)? {
+    if let Some((player, _)) = active_player(token)? {
         return Ok(Target { player, device: None });
     }
     let (status, body) = get(token, "/v1/me/player/devices")?;
@@ -199,6 +361,15 @@ fn put(token: &str, path: &str, device: &Option<String>) -> Result<(), String> {
     }
 }
 
+/// A command with no body (save, remove, skip, add to queue).
+fn call(method: &str, token: &str, path: &str) -> Result<(), String> {
+    let (status, body) = request(method, &format!("https://api.spotify.com{path}"), &[("Authorization", &format!("Bearer {token}")), ("Content-Length", "0")], &[])?;
+    match status {
+        200..=204 => Ok(()),
+        s => Err(api_error(s, &body)),
+    }
+}
+
 fn api_error(status: u32, body: &[u8]) -> String {
     let v: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
     let said = v["error"]["message"].as_str().unwrap_or_default();
@@ -215,22 +386,47 @@ fn parse_player(body: &[u8]) -> Option<Player> {
     Some(Player { shuffle: v["shuffle_state"].as_bool()?, repeat: Repeat::from_api(v["repeat_state"].as_str().unwrap_or("off")) })
 }
 
+/// A track or episode object; the artist of an episode is its show.
+fn parse_track(item: &serde_json::Value) -> Option<Track> {
+    let artists: Vec<&str> = item["artists"].as_array().map(|a| a.iter().filter_map(|x| x["name"].as_str()).collect()).unwrap_or_default();
+    let artist = if artists.is_empty() { item["show"]["name"].as_str().unwrap_or_default().to_string() } else { artists.join(", ") };
+    Some(Track { uri: item["uri"].as_str()?.to_string(), name: item["name"].as_str()?.to_string(), artist })
+}
+
+fn parse_queue(body: &[u8]) -> Option<Vec<Track>> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    Some(v["queue"].as_array()?.iter().filter_map(parse_track).collect())
+}
+
 // ---- Login ----
 
-/// A valid access token: the cached one, a refreshed one, or (with `connect`) one from a fresh
-/// login in the browser.
-fn access_token(connect: bool) -> Result<String, String> {
-    if let Some((token, until)) = TOKEN.lock().ok().and_then(|t| t.clone()) {
-        if Instant::now() < until {
+/// Whether every scope in `need` (space-separated) is in `scope`.
+fn has_scopes(scope: &str, need: &str) -> bool {
+    need.split_whitespace().all(|n| scope.split_whitespace().any(|s| s == n))
+}
+
+/// Whether the current access token was given `need`.
+fn granted(need: &str) -> bool {
+    TOKEN.lock().ok().and_then(|t| t.clone()).is_some_and(|(_, _, scope)| has_scopes(&scope, need))
+}
+
+/// A valid access token with the scopes in `need`: the cached one, a refreshed one, or (with
+/// `connect`) one from a fresh login in the browser. A login that predates a scope is asked again.
+fn access_token(connect: bool, need: &str) -> Result<String, String> {
+    if let Some((token, until, scope)) = TOKEN.lock().ok().and_then(|t| t.clone()) {
+        if Instant::now() < until && has_scopes(&scope, need) {
             return Ok(token);
         }
     }
     if let Some(refresh) = load_refresh() {
         let body = form(&[("grant_type", "refresh_token"), ("refresh_token", &refresh), ("client_id", &client_id())]);
         match token_call(&body) {
-            Ok((access, new_refresh, life)) => {
-                remember(&access, new_refresh, life);
-                return Ok(access);
+            Ok((access, new_refresh, life, scope)) => {
+                remember(&access, new_refresh, life, &scope);
+                if has_scopes(&scope, need) {
+                    return Ok(access);
+                }
+                log(&format!("spotify: the login predates \"{need}\", asking again"));
             }
             Err(e) => {
                 // Revoked or expired for good: forget it, and ask again if we may.
@@ -245,23 +441,24 @@ fn access_token(connect: bool) -> Result<String, String> {
     connect_in_browser()
 }
 
-fn remember(access: &str, refresh: Option<String>, life_s: u64) {
+fn remember(access: &str, refresh: Option<String>, life_s: u64, scope: &str) {
     if let Ok(mut slot) = TOKEN.lock() {
-        *slot = Some((access.to_string(), Instant::now() + Duration::from_secs(life_s.saturating_sub(60))));
+        *slot = Some((access.to_string(), Instant::now() + Duration::from_secs(life_s.saturating_sub(60)), scope.to_string()));
     }
     if let Some(r) = refresh {
         save_refresh(&r);
     }
 }
 
-fn token_call(body: &str) -> Result<(String, Option<String>, u64), String> {
+/// The access token, a new refresh token if Spotify sent one, the seconds it lasts, its scopes.
+fn token_call(body: &str) -> Result<(String, Option<String>, u64, String), String> {
     let (status, resp) = request("POST", "https://accounts.spotify.com/api/token", &[("Content-Type", "application/x-www-form-urlencoded")], body.as_bytes())?;
     let v: serde_json::Value = serde_json::from_slice(&resp).map_err(|e| format!("token reply unreadable: {e}"))?;
     if status != 200 {
         return Err(format!("HTTP {status} {}", v["error_description"].as_str().or(v["error"].as_str()).unwrap_or("")));
     }
     let access = v["access_token"].as_str().ok_or("no access token in the reply")?.to_string();
-    Ok((access, v["refresh_token"].as_str().map(String::from), v["expires_in"].as_u64().unwrap_or(3600)))
+    Ok((access, v["refresh_token"].as_str().map(String::from), v["expires_in"].as_u64().unwrap_or(3600), v["scope"].as_str().unwrap_or_default().to_string()))
 }
 
 /// The browser login: Spotify's page, then back to a one-shot listener on this machine.
@@ -320,8 +517,8 @@ fn login(id: &str) -> Result<String, String> {
         }
     };
     let body = form(&[("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", &redirect()), ("client_id", id), ("code_verifier", &verifier)]);
-    let (access, refresh, life) = token_call(&body)?;
-    remember(&access, refresh, life);
+    let (access, refresh, life, scope) = token_call(&body)?;
+    remember(&access, refresh, life, &scope);
     log("spotify: connected");
     Ok(access)
 }
@@ -521,12 +718,49 @@ mod tests {
     }
 
     #[test]
-    fn the_login_url_asks_for_pkce_and_the_two_scopes() {
+    fn the_login_url_asks_for_pkce_and_the_scopes() {
         let url = authorize_url("abc", "chal", "st");
         assert!(url.starts_with("https://accounts.spotify.com/authorize?client_id=abc&response_type=code"));
         assert!(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A20035%2Fcallback"));
         assert!(url.contains("code_challenge_method=S256&code_challenge=chal&state=st"));
-        assert!(url.contains("scope=user-read-playback-state%20user-modify-playback-state"));
+        assert!(url.contains("scope=user-read-playback-state%20user-modify-playback-state%20user-read-currently-playing%20user-library-read%20user-library-modify"));
+        assert!(has_scopes(SCOPE, LIBRARY_SCOPE) && has_scopes(SCOPE, QUEUE_SCOPE), "the login asks for what the calls need");
+    }
+
+    #[test]
+    fn an_old_login_lacks_the_hearts_scopes() {
+        let old = "user-modify-playback-state user-read-playback-state";
+        assert!(has_scopes(old, ""));
+        assert!(has_scopes(old, "user-read-playback-state"));
+        assert!(!has_scopes(old, LIBRARY_SCOPE));
+        assert!(!has_scopes("", LIBRARY_SCOPE), "a reply without scopes");
+    }
+
+    #[test]
+    fn copied_links_become_uris() {
+        assert_eq!(uri_from_link("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=abc123").as_deref(), Some("spotify:track:4uLU6hMCjMI75M1A2tKUQC"));
+        assert_eq!(uri_from_link("  https://open.spotify.com/intl-tr/track/4uLU6hMCjMI75M1A2tKUQC\r\n").as_deref(), Some("spotify:track:4uLU6hMCjMI75M1A2tKUQC"));
+        assert_eq!(uri_from_link("https://open.spotify.com/episode/512ojhOuo1ktJprKbVcKyQ").as_deref(), Some("spotify:episode:512ojhOuo1ktJprKbVcKyQ"));
+        assert_eq!(uri_from_link("spotify:track:4uLU6hMCjMI75M1A2tKUQC").as_deref(), Some("spotify:track:4uLU6hMCjMI75M1A2tKUQC"));
+        assert_eq!(uri_from_link("https://open.spotify.com/album/1DFixLWuPkv3KT3TnV35m3"), None, "an album can't be queued");
+        assert_eq!(uri_from_link("https://open.spotify.com/track/"), None);
+        assert_eq!(uri_from_link("spotify:track:bad&id=1"), None);
+        assert_eq!(uri_from_link("hello"), None);
+    }
+
+    #[test]
+    fn the_queue_reads_tracks_and_episodes() {
+        let body = br#"{"currently_playing":{"uri":"spotify:track:now","name":"Now","artists":[]},"queue":[
+            {"uri":"spotify:track:a","name":"Song A","artists":[{"name":"X"},{"name":"Y"}]},
+            {"uri":"spotify:episode:b","name":"Episode B","show":{"name":"The Show"}},
+            {"name":"no uri"}
+        ]}"#;
+        let q = parse_queue(body).unwrap();
+        assert_eq!(q, vec![
+            Track { uri: "spotify:track:a".into(), name: "Song A".into(), artist: "X, Y".into() },
+            Track { uri: "spotify:episode:b".into(), name: "Episode B".into(), artist: "The Show".into() },
+        ]);
+        assert!(parse_queue(b"{}").is_none());
     }
 
     #[test]

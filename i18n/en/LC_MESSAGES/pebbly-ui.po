@@ -805,6 +805,34 @@ msgid "Sözler"
 msgstr "Lyrics"
 
 #: src/render/card.rs
+msgid "Sıradakiler"
+msgstr "Up next"
+
+#: src/render/card.rs
+msgid "Bağlantı ekle"
+msgstr "Add link"
+
+#: src/app.rs
+msgid "Panoda Spotify bağlantısı yok"
+msgstr "No Spotify link copied"
+
+#: src/app.rs
+msgid "Sıra okunamadı"
+msgstr "Couldn't read the queue"
+
+#: src/app.rs
+msgid "Sıra okunuyor…"
+msgstr "Reading the queue…"
+
+#: src/app.rs
+msgid "Spotify'ın sırası okunamadı. Spotify'da bir şey çalıyor mu?"
+msgstr "Couldn't read Spotify's queue. Is something playing in Spotify?"
+
+#: src/app.rs
+msgid "Sırada bir şey yok. Spotify'da bir şarkının bağlantısını kopyalayıp Bağlantı ekle'ye basın."
+msgstr "Nothing in the queue. Copy a song's link in Spotify, then press Add link."
+
+#: src/render/card.rs
 msgid "Kronometre"
 msgstr "Stopwatch"
 

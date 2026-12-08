@@ -102,6 +102,10 @@ pub struct MediaCard {
     pub pinned: bool,
     /// Repeat is on for the one track, not the list (drawn with its own icon).
     pub repeat_one: bool,
+    /// The Spotify app: the card has the heart and the queue button.
+    pub spotify: bool,
+    /// The heart is full: the track is in the user's liked songs.
+    pub liked: bool,
 }
 
 /// The lyric lines around the position: the one before (dim), the one on, the next (dim), and
@@ -125,6 +129,24 @@ pub const LYRIC_MOVE_MS: u64 = 420;
 pub enum MediaPage {
     Player,
     Output(Box<OutputPage>),
+    Queue(Box<QueuePage>),
+}
+
+/// Spotify's queue: what plays next (title, artist), a line in place of the list while it loads
+/// or when something's wrong, and the scroll.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QueuePage {
+    pub subtitle: String,
+    pub rows: Vec<(String, String)>,
+    pub status: Option<String>,
+    pub scroll: usize,
+}
+
+/// Queue rows shown at once; more scroll with the wheel.
+pub const QUEUE_VISIBLE_ROWS: usize = 5;
+
+pub fn clamp_queue_scroll(scroll: i32, rows: usize) -> usize {
+    scroll.clamp(0, rows.saturating_sub(QUEUE_VISIBLE_ROWS) as i32) as usize
 }
 
 /// How a device row's second line reads.
@@ -194,7 +216,7 @@ fn output_icon(kind: OutputKind, earbuds: bool) -> Icon {
 impl MediaCard {
     pub fn new(m: MediaSnapshot, now_filetime: i64, output: Option<String>, seeking: Option<f32>, pages: (usize, usize), hold: Option<SeekHold>) -> Self {
         let position = m.timeline.as_ref().and_then(|t| shown_position(t, hold, now_filetime));
-        MediaCard { m, position, output, seeking, pages, page: MediaPage::Player, lyrics: None, show_lyrics: false, pinned: false, repeat_one: false }
+        MediaCard { m, position, output, seeking, pages, page: MediaPage::Player, lyrics: None, show_lyrics: false, pinned: false, repeat_one: false, spotify: false, liked: false }
     }
 }
 
@@ -710,7 +732,16 @@ pub enum CardAction {
     Shuffle,
     Repeat,
     OutputDevice,
+    /// A page's back chevron (the output page's, the queue's): the player again.
     OutputBack,
+    /// Spotify's heart: the track into or out of the liked songs.
+    Like,
+    /// Spotify's queue button: the queue page.
+    Queue,
+    /// A queue row: play it now (skipping to it).
+    QueuePlay(usize),
+    /// The queue page's "Bağlantı ekle": the Spotify link on the clipboard joins the queue.
+    QueueAdd,
     /// A row of the output page (0 = the current device).
     OutputPick(usize),
     OutputMute,
@@ -802,7 +833,7 @@ pub fn card_size_dip(c: &CardContent) -> (f32, f32) {
         CardContent::Media(t) => match t.page {
             MediaPage::Player => (MEDIA_W_DIP, 350.0 - (MEDIA_BAND_TALL_DIP - MEDIA_BAND_H_DIP)),
             // The output list keeps its own, narrower layout.
-            MediaPage::Output(_) => (340.0, 350.0),
+            MediaPage::Output(_) | MediaPage::Queue(_) => (340.0, 350.0),
         },
         CardContent::Buds(c) => (370.0, buds::buds_height_dip(c)),
         CardContent::Weather(w) if w.alert.is_some() => (370.0, 196.0 + WEATHER_ALERT_ROW),
@@ -1022,6 +1053,7 @@ pub fn paint_card(ink: &Ink, c: &CardContent, s: &Scale, w: f32, h: f32) -> Resu
         CardContent::Media(t) => match &t.page {
             MediaPage::Player => p.media(t),
             MediaPage::Output(o) => p.output(t, o),
+            MediaPage::Queue(q) => p.queue(t, q),
         },
         CardContent::Buds(c) => p.buds(c),
         CardContent::Weather(w) => p.weather(w),
@@ -2282,6 +2314,62 @@ impl Painter<'_, '_> {
         Ok(())
     }
 
+    /// "Sıradakiler": back, title and what's playing, "Bağlantı ekle"; then what plays next (five
+    /// at a time, the rest scroll), or a line saying why there's no list.
+    fn queue(&mut self, card: &MediaCard, page: &QueuePage) -> Result<()> {
+        let d = |v: f32| v * self.s.0;
+        let icon_st = |size: f32| TextStyle::new(Face::Icons, Weight::Regular, d(size), white(1.0)).centered();
+        let back = rect(d(16.0), d(16.0), d(36.0), d(36.0));
+        self.ink.rrect(back, d(18.0), white(0.12))?;
+        self.ink.text(&glyph(Icon::Back).to_string(), back, &icon_st(15.0))?;
+        self.hits.push((back, CardAction::OutputBack));
+
+        let label = tr("Bağlantı ekle");
+        let chip_text = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0));
+        let add_w = self.ink.measure(label, &chip_text)? + d(44.0);
+        let add = rect(self.w - d(16.0) - add_w, d(20.0), add_w, d(28.0));
+        self.ink.rrect(add, d(14.0), white(0.14))?;
+        self.ink.text(&glyph(Icon::Add).to_string(), rect(add.left + d(10.0), add.top, d(16.0), d(28.0)), &icon_st(12.0))?;
+        self.ink.text(label, rect(add.left + d(30.0), add.top, add_w - d(40.0), d(28.0)), &chip_text)?;
+        self.hits.push((add, CardAction::QueueAdd));
+
+        let head_w = add.left - d(62.0 + 8.0);
+        let title = TextStyle::new(Face::Text, Weight::SemiBold, d(17.0), white(1.0)).top().ellipsis();
+        self.ink.text(tr("Sıradakiler"), rect(d(62.0), d(14.0), head_w, d(22.0)), &title)?;
+        let sub = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.65)).top().ellipsis();
+        self.ink.text(&page.subtitle, rect(d(62.0), d(37.0), head_w, d(16.0)), &sub)?;
+
+        if let Some(status) = &page.status {
+            let st = TextStyle::new(Face::Text, Weight::Regular, d(13.0), white(0.7)).centered().wrap();
+            self.ink.text(status, rect(d(28.0), d(150.0), self.w - d(56.0), d(48.0)), &st)?;
+        }
+        let [ar, ag, ab] = card.m.accent;
+        let name = TextStyle::new(Face::Text, Weight::Medium, d(14.5), white(1.0)).top().ellipsis();
+        let line = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.6)).top().ellipsis();
+        let number = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(0.9)).centered().tabular();
+        for (i, (song, artist)) in page.rows.iter().enumerate().skip(page.scroll).take(QUEUE_VISIBLE_ROWS) {
+            let y = d(64.0) + (i - page.scroll) as f32 * d(54.0);
+            let row = rect(d(12.0), y, self.w - d(24.0), d(52.0));
+            self.ink.rrect(row, d(20.0), white(0.05))?;
+            // The first is next: in the cover's colour.
+            let badge = rect(d(20.0), y + d(8.0), d(36.0), d(36.0));
+            self.ink.rrect(badge, d(18.0), if i == 0 { rgba(ar, ag, ab, 0.9) } else { white(0.12) })?;
+            self.ink.text(&(i + 1).to_string(), badge, &number)?;
+            self.ink.text(song, rect(d(66.0), y + d(8.0), row.right - d(66.0 + 12.0), d(19.0)), &name)?;
+            self.ink.text(artist, rect(d(66.0), y + d(28.0), row.right - d(66.0 + 12.0), d(16.0)), &line)?;
+            self.hits.push((row, CardAction::QueuePlay(i)));
+        }
+        let hidden = page.rows.len().saturating_sub(page.scroll + QUEUE_VISIBLE_ROWS);
+        if hidden > 0 {
+            let y = d(64.0) + (QUEUE_VISIBLE_ROWS - 1) as f32 * d(54.0) + d(15.0);
+            let capsule = rect(self.w - d(24.0) - d(36.0), y, d(36.0), d(22.0));
+            self.ink.rrect(capsule, d(11.0), white(0.14))?;
+            let more = TextStyle::new(Face::Text, Weight::SemiBold, d(11.5), white(0.85)).centered();
+            self.ink.text(&format!("+{hidden}"), capsule, &more)?;
+        }
+        Ok(())
+    }
+
     /// The cover band as a lyrics view: darkened, the line on in the middle (up to two lines),
     /// the one before above and the next below, dim.
     /// The lines over the dimmed cover. When a new line starts they all move up one place: the
@@ -2362,11 +2450,20 @@ impl Painter<'_, '_> {
         let pin_st = TextStyle::new(Face::Icons, Weight::Regular, d(13.0), if card.pinned { rgba(0x12, 0x12, 0x12, 1.0) } else { white(1.0) }).centered();
         self.ink.text(pin_glyph, pin, &pin_st)?;
         self.hits.push((pin, CardAction::Pin));
+        // Spotify's queue, in the corner across from the pin (the lyrics chip moves in for it).
+        let mut chips_right = band.right - d(12.0);
+        if card.spotify {
+            let queue = rect(chips_right - d(28.0), band.top + d(12.0), d(28.0), d(28.0));
+            self.ink.rrect(queue, d(14.0), [0.0, 0.0, 0.0, 0.45])?;
+            self.ink.text(&glyph(Icon::Queue).to_string(), queue, &TextStyle::new(Face::Icons, Weight::Regular, d(13.0), white(1.0)).centered())?;
+            self.hits.push((queue, CardAction::Queue));
+            chips_right = queue.left - d(8.0);
+        }
         if card.lyrics.is_some() {
             let label = if card.show_lyrics { tr("Kapak") } else { tr("Sözler") };
             let st = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0));
             let chip_w = self.ink.measure(label, &st)? + d(24.0);
-            let chip = rect(band.right - d(12.0) - chip_w, band.top + d(12.0), chip_w, d(28.0));
+            let chip = rect(chips_right - chip_w, band.top + d(12.0), chip_w, d(28.0));
             self.ink.rrect(chip, d(14.0), [0.0, 0.0, 0.0, 0.45])?;
             self.ink.text(label, chip, &st.centered())?;
             self.hits.push((chip, CardAction::Lyrics));
@@ -2383,13 +2480,22 @@ impl Painter<'_, '_> {
                 self.ink.rrect(rect(x0 + i as f32 * (dot + gap), y, dot, dot), dot / 2.0, white(if i == page { 1.0 } else { 0.4 }))?;
             }
         }
+        // Spotify's heart sits at the end of the title and artist, which give it room.
+        let heart = card.spotify && lyrics.is_none();
+        let text_w = bw - 32.0 - if heart { 44.0 } else { 0.0 };
         let title = TextStyle::new(Face::Text, Weight::SemiBold, d(18.0), white(1.0)).ellipsis();
         if lyrics.is_none() {
-            self.ink.text(&m.title, rect(d(28.0), d(12.0 + bh - 58.0), d(bw - 32.0), d(26.0)), &title)?;
+            self.ink.text(&m.title, rect(d(28.0), d(12.0 + bh - 58.0), d(text_w), d(26.0)), &title)?;
         }
         if !m.artist.is_empty() && lyrics.is_none() {
             let artist = TextStyle::new(Face::Text, Weight::Regular, d(14.0), white(0.75)).ellipsis();
-            self.ink.text(&m.artist, rect(d(28.0), d(12.0 + bh - 33.0), d(bw - 32.0), d(20.0)), &artist)?;
+            self.ink.text(&m.artist, rect(d(28.0), d(12.0 + bh - 33.0), d(text_w), d(20.0)), &artist)?;
+        }
+        if heart {
+            let area = rect(band.right - d(12.0 + 36.0), d(12.0 + bh - 50.0), d(36.0), d(36.0));
+            let (icon, tint) = if card.liked { (Icon::HeartFill, rgba(0x1E, 0xD7, 0x60, 1.0)) } else { (Icon::Heart, white(0.95)) };
+            self.ink.text(&glyph(icon).to_string(), area, &TextStyle::new(Face::Icons, Weight::Regular, d(20.0), tint).centered())?;
+            self.hits.push((area, CardAction::Like));
         }
 
         // App badge and output chip.
