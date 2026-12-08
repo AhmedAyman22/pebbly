@@ -47,7 +47,7 @@ fn list<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
 /// Premultiplied BGRA (Direct2D's) as premultiplied RGBA (Slint's).
 fn image(f: &Frame) -> Image {
     let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(f.w, f.h);
-    for (dst, src) in buf.make_mut_slice().iter_mut().zip(f.px.chunks_exact(4)) {
+    for (dst, src) in buf.make_mut_slice().iter_mut().zip(f.px.as_chunks::<4>().0) {
         *dst = Rgba8Pixel { r: src[2], g: src[1], b: src[0], a: src[3] };
     }
     Image::from_rgba8_premultiplied(buf)

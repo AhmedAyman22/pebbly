@@ -147,7 +147,7 @@ impl MusicLog {
                 None => all.push((name, t.secs)),
             }
         }
-        all.sort_by(|a, b| b.1.cmp(&a.1));
+        all.sort_by_key(|a| std::cmp::Reverse(a.1));
         all.truncate(n);
         all
     }

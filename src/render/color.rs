@@ -109,7 +109,7 @@ pub fn wallpaper_accent(px: &[u8], w: usize, h: usize) -> Option<[u8; 3]> {
         return None;
     }
     let (mut weight, mut sums, mut seen) = ([0.0f32; 36], [[0.0f32; 3]; 36], 0.0f32);
-    for p in px[..w * h * 4].chunks_exact(4) {
+    for p in px[..w * h * 4].as_chunks::<4>().0 {
         if p[3] == 0 {
             continue;
         }

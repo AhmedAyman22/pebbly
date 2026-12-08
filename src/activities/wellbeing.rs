@@ -69,7 +69,7 @@ impl Usage {
     /// The `n` apps used longest on `day`, longest first.
     pub fn top(&self, day: i64, n: usize) -> Vec<(String, u64)> {
         let mut apps = self.day(day).map(|d| d.apps.clone()).unwrap_or_default();
-        apps.sort_by(|a, b| b.1.cmp(&a.1));
+        apps.sort_by_key(|a| std::cmp::Reverse(a.1));
         apps.truncate(n);
         apps
     }

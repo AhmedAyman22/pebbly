@@ -44,7 +44,7 @@ pub fn shrink_size(w: u32, h: u32, max: u32) -> (u32, u32) {
 
 /// Premultiplied BGRA laid on white, as JPEG's BGR.
 pub fn flatten_on_white(bgra: &[u8]) -> Vec<u8> {
-    bgra.chunks_exact(4).flat_map(|p| {
+    bgra.as_chunks::<4>().0.iter().flat_map(|p| {
         let clear = 255 - p[3];
         [p[0].saturating_add(clear), p[1].saturating_add(clear), p[2].saturating_add(clear)]
     }).collect()
