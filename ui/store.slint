@@ -60,7 +60,7 @@ export struct Hit {
     /// Row key the page scrolls to and flashes.
     row: string,
     title: string,
-    /// "Görünüm › Pil".
+    /// "Appearance › Pill".
     path: string,
     desc: string,
     /// Matched part of the title, in characters.
@@ -70,7 +70,7 @@ export struct Hit {
 
 export global Store {
     in-out property <bool> enabled: true;
-    // Görünüm
+    // Appearance
     in-out property <int> pill-size: 1;
     in-out property <float> pill-offset: 0;
     in-out property <float> pill-opacity: 92;
@@ -95,15 +95,12 @@ export global Store {
     /// 0 on change and hover, 1 hover only, 2 off.
     in-out property <int> marquee: 0;
     in-out property <float> marquee-speed: 30;
-    // Genel
+    // General
     in-out property <bool> autostart: true;
     /// 0 Win+Alt+N, 1 Win+Alt+T, 2 Ctrl+Alt+N, 3 Win+Shift+N, 4 off.
     in-out property <int> hotkey: 0;
     /// The question card's: Win+Alt+C, Win+Shift+C, off.
     in-out property <int> question-hotkey: 0;
-    /// 0 Otomatik (Windows'unki), 1 Türkçe, 2 English.
-    in-out property <int> language: 0;
-    callback language-picked(int);
     /// 0 picker, 1 settings.
     in-out property <int> tray-click: 0;
     in-out property <bool> close-on-leave: true;
@@ -112,9 +109,9 @@ export global Store {
     in-out property <bool> keep-user-front: true;
     /// 0 system, 1 dark, 2 light.
     in-out property <int> theme: 0;
-    // Medya
+    // Media
     in-out property <bool> media-on: true;
-    /// An app (not hidden) has a media session now: the list panel marks Medya.
+    /// An app (not hidden) has a media session now: the list panel marks Media.
     in-out property <bool> media-live;
     /// 0 all three, 1 play only, 2 none.
     in-out property <int> pill-buttons: 0;
@@ -131,7 +128,7 @@ export global Store {
     in-out property <int> paused-keep: 2;
     in-out property <[Item]> apps;
     in-out property <[Item]> devices;
-    // Zamanlayıcı ve kronometre
+    // Timer and stopwatch
     in-out property <bool> timer-on: true;
     in-out property <bool> stopwatch-on: true;
     in-out property <[string]> sounds;
@@ -158,7 +155,7 @@ export global Store {
     in-out property <[string]> buds-devices: ["Otomatik"];
     in-out property <int> buds-device: 0;
     callback buds-device-picked(int);
-    // Canlı maç
+    // Live match
     in-out property <bool> match-on: true;
     in-out property <[Team]> teams;
     in-out property <[Team]> team-results;
@@ -167,7 +164,7 @@ export global Store {
     in-out property <float> show-before: 60;
     in-out property <float> keep-after: 30;
     in-out property <bool> opponent-moment: true;
-    // Sistem
+    // System
     in-out property <bool> volume-moment: true;
     in-out property <bool> power-moment: true;
     /// Percent, 5–50.
@@ -205,7 +202,7 @@ export global Store {
     /// 0 idle, 1 searching, 2 done, 3 failed.
     in-out property <int> city-search-state: 0;
     /// Without a city, the weather where the PC is; Pebbly's last look ("Kadıköy · Türkiye",
-    /// "Windows'ta konum kapalı") and the place's name once found.
+    /// "Location is off in Windows") and the place's name once found.
     in-out property <bool> weather-locate: true;
     in-out property <string> located;
     in-out property <string> located-name;
@@ -236,17 +233,17 @@ export global Store {
     in-out property <[string]> exceptions;
     /// Visible apps' exe names, for exception suggestions.
     in-out property <[Item]> running-apps;
-    // Hakkında
+    // About
     in-out property <string> version: "";
     in-out property <bool> update-check: true;
-    /// "0.3.0 hazır · şimdiki 0.2.0", "0.2.0 · güncel".
+    /// "0.3.0 ready · current 0.2.0", "0.2.0 · up to date".
     in-out property <string> update-line: "";
     /// A newer release is out: the row installs it (else it asks GitHub).
     in-out property <bool> update-ready: false;
     /// The row is asking GitHub or installing: no click until it's done.
     in-out property <bool> update-busy: false;
     // Window state (remembered in settings.json, not settings of Pebbly itself)
-    /// 0 Görünüm, 1 Genel, 2 Medya, 3 Zamanlayıcı, 4 Galaxy Buds, 5 Canlı maç, 6 Tam ekran, 7 Hakkında, 8 Sistem.
+    /// 0 Appearance, 1 General, 2 Media, 3 Timer, 4 Galaxy Buds, 5 Live match, 6 Fullscreen, 7 About, 8 System.
     in-out property <int> page: 0;
     in-out property <bool> preview-collapsed: false;
     /// Windows' own mode (the preview taskbar follows it).

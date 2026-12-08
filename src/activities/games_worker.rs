@@ -435,10 +435,10 @@ impl Scanner {
 /// "3 oyun · THE FINALS, Feign, Fortnite…": the settings window's line for a store.
 fn summary(names: &[String]) -> String {
     match names.len() {
-        0 => crate::i18n::tr("kurulu oyun yok").to_string(),
+        0 => "no games installed".to_string(),
         n => {
             let shown = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
-            crate::i18n::trf("{} oyun · {}{}", &[&n, &shown, &if n > 3 { "…" } else { "" }])
+            crate::text::fill("{} games · {}{}", &[&n, &shown, &if n > 3 { "…" } else { "" }])
         }
     }
 }
@@ -584,9 +584,9 @@ mod tests {
     #[test]
     fn a_store_line_names_the_first_three() {
         let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(summary(&[]), "kurulu oyun yok");
-        assert_eq!(summary(&names(&["Fortnite", "Rocket League"])), "2 oyun · Fortnite, Rocket League");
-        assert_eq!(summary(&names(&["A", "B", "C", "D"])), "4 oyun · A, B, C…");
+        assert_eq!(summary(&[]), "no games installed");
+        assert_eq!(summary(&names(&["Fortnite", "Rocket League"])), "2 games · Fortnite, Rocket League");
+        assert_eq!(summary(&names(&["A", "B", "C", "D"])), "4 games · A, B, C…");
     }
 
     #[test]

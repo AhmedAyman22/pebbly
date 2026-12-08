@@ -18,7 +18,6 @@ use pebbly::settings::{
     self, AnimationSpeed, CardSize, FollowedTeam, Hotkey, Marquee, PillButtons, PillSize, QuestionHotkey, Settings, Theme as Look, TrayClick, WeatherCity,
 };
 use pebbly::activities::buds::Paired;
-use pebbly::i18n::{self, Language, LanguagePick};
 use pebbly::settings_ui::{app_badge, at_arg, badge_letter, buds_choices, exception_name, page_arg, search, stand_in_colour, team_code, tidy_presets};
 use pebbly::update::{about_row, follow, restart_due, Asking, Outcome, UpdateState};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -42,7 +41,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use pebbly::platform::frame::{adopt, frame_from_creation, style_frame};
 use pebbly_ui::*;
 
-const TITLE: PCWSTR = w!("Pebbly Ayarları");
+const TITLE: PCWSTR = w!("Pebbly Settings");
 const HOTKEYS: [Hotkey; 5] = [Hotkey::WinAltN, Hotkey::WinAltT, Hotkey::CtrlAltN, Hotkey::WinShiftN, Hotkey::Off];
 const QUESTION_HOTKEYS: [QuestionHotkey; 3] = [QuestionHotkey::WinAltC, QuestionHotkey::WinShiftC, QuestionHotkey::Off];
 const KEEP_MIN: [u32; 5] = [1, 5, 10, 30, 0];
@@ -54,14 +53,14 @@ const SEARCH_AFTER: Duration = Duration::from_millis(300);
 /// A city search shows this many places.
 const CITY_RESULTS: usize = 5;
 /// The timer sound list shows this for "none".
-/// "Sessiz" in the window's language: the sound lists' "none".
+/// "Muted": the sound lists' "none".
 fn silent() -> &'static str {
-    i18n::tr("Sessiz")
+    "Muted"
 }
 
-/// A sound list's "none", in either language (the window may have switched since).
+/// A sound list's "none".
 fn is_silent(name: &str) -> bool {
-    name == "Sessiz" || name == silent()
+    name == silent()
 }
 /// The window's preferred and minimum sizes in logical px (ui/settings.slint's SettingsWindow).
 const PREFERRED_SIZE: (f64, f64) = (1240.0, 760.0);
@@ -113,7 +112,7 @@ fn dark_for(theme: Look) -> bool {
     }
 }
 
-/// Short sounds Windows ships, for a goal, plus "Sessiz".
+/// Short sounds Windows ships, for a goal, plus "Muted".
 fn goal_sounds() -> Vec<SharedString> {
     let mut names: Vec<SharedString> = ["tada", "chimes", "Windows Notify Calendar", "Windows Proximity Notification", "Windows Ding"]
         .into_iter()
@@ -124,7 +123,7 @@ fn goal_sounds() -> Vec<SharedString> {
     names
 }
 
-/// The alarm sounds Windows ships (Alarm01…, Ring01…), plus "Sessiz".
+/// The alarm sounds Windows ships (Alarm01…, Ring01…), plus "Muted".
 fn sounds() -> Vec<SharedString> {
     let mut names: Vec<String> = std::fs::read_dir(media_dir())
         .map(|dir| {
@@ -164,7 +163,7 @@ fn media_apps(s: &Settings, live: &[String]) -> Vec<Item> {
         .map(|id| {
             let hidden = s.media_hidden_apps.iter().any(|x| x.eq_ignore_ascii_case(id));
             let playing = live.iter().any(|x| x.eq_ignore_ascii_case(id));
-            let sub = if playing && !hidden { i18n::tr("Şu an çalıyor") } else if hidden { i18n::tr("Gizli") } else { i18n::tr("Gösteriliyor") };
+            let sub = if playing && !hidden { "Playing now" } else if hidden { "Hidden" } else { "Shown" };
             item(id, &app_name(id), sub, !hidden, playing)
         })
         .collect()
@@ -295,7 +294,7 @@ thread_local! {
     static WALLPAPER: Cell<Option<(u8, u8, u8)>> = const { Cell::new(None) };
 }
 
-/// The accent the previews use, as Pebbly does: the wallpaper's while "Duvar kâğıdından" is
+/// The accent the previews use, as Pebbly does: the wallpaper's while "From wallpaper" is
 /// on and it has one, else the chosen hex.
 fn show_accent(st: &Store) {
     let chosen = settings::parse_hex(&st.get_accent());
@@ -348,7 +347,7 @@ fn show_usage(st: &Store, s: &Settings) {
             UsageRow {
                 exe: exe.as_str().into(),
                 name: b.apps.get(&exe.to_ascii_lowercase()).map_or_else(|| app_name(exe, None), |(n, _)| n.clone()).into(),
-                time: if *secs == 0 { i18n::trf("{} dk", &[&0]).into() } else { played_text(*secs as i64).into() },
+                time: if *secs == 0 { pebbly::text::fill("{} min", &[&0]).into() } else { played_text(*secs as i64).into() },
                 share: *secs as f32 / longest as f32,
                 limit: LIMITS.iter().position(|m| *m == limit).unwrap_or(0) as i32,
             }
@@ -399,24 +398,13 @@ fn show_buds(st: &Store, b: &Bridge) {
     if b.buds.is_none() {
         // Not listed yet: the chosen pair isn't "unpaired", just not asked about.
         for label in &mut c.labels {
-            if let Some(name) = label.strip_suffix(&i18n::trf("{} · eşleşmemiş", &[&""])) {
+            if let Some(name) = label.strip_suffix(&pebbly::text::fill("{} · not paired", &[&""])) {
                 *label = name.to_string();
             }
         }
     }
     st.set_buds_devices(model(c.labels.into_iter().map(SharedString::from).collect()));
     st.set_buds_device(c.current as i32);
-}
-
-/// The Dil choice's order.
-const LANGUAGES: [LanguagePick; 3] = [LanguagePick::Auto, LanguagePick::Turkish, LanguagePick::English];
-
-/// Speaks `p`'s language: the Rust side's strings, and the Slint ones (bundled; "" is the Turkish
-/// they're written in).
-fn speak(p: LanguagePick) {
-    let l = i18n::chosen(p);
-    i18n::set_language(l);
-    let _ = slint::select_bundled_translation(if l == Language::English { "en" } else { "" });
 }
 
 /// Puts every setting into the window.
@@ -442,7 +430,6 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_autostart(s.autostart);
     st.set_hotkey(index_of(&HOTKEYS, &s.hotkey_picker, 0));
     st.set_question_hotkey(index_of(&QUESTION_HOTKEYS, &s.hotkey_question, 0));
-    st.set_language(index_of(&LANGUAGES, &s.language, 0));
     st.set_tray_click(if s.tray_left_click == TrayClick::Settings { 1 } else { 0 });
     st.set_close_on_leave(s.card_close_on_leave);
     st.set_leave_ms(s.card_leave_close_ms as f32);
@@ -470,7 +457,7 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_presets(model(s.timer_presets_min.iter().map(|m| *m as i32).collect()));
     st.set_tenths(s.stopwatch_tenths);
     st.set_buds_on(s.buds_enabled);
-    st.set_buds_status(i18n::tr("Kulaklığın pili; bağlanınca ve pil azalınca pilde").into());
+    st.set_buds_status("Earbuds' battery; in the pill on connect and when low".into());
     st.set_buds_low(s.buds_low_battery_pct as f32);
     st.set_buds_front(index_of(&BUDS_FRONT_S, &s.buds_front_on_connect_s, 1));
     st.set_buds_case(s.buds_show_case);
@@ -524,7 +511,7 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_fullscreen_hide(s.fullscreen_hide);
     st.set_exceptions(model(exception_rows(s)));
     st.set_running_apps(model(running_rows(s)));
-    st.set_version(i18n::trf("Sürüm {}", &[&env!("CARGO_PKG_VERSION")]).into());
+    st.set_version(pebbly::text::fill("Version {}", &[&env!("CARGO_PKG_VERSION")]).into());
     st.set_update_check(s.update_check);
     show_update(&st, &pebbly::platform::updater::state(), ASKING.with(Cell::get));
     st.set_page(s.settings_page as i32);
@@ -557,7 +544,6 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         autostart: st.get_autostart(),
         hotkey_picker: pick(&HOTKEYS, st.get_hotkey(), Hotkey::WinAltN),
         hotkey_question: pick(&QUESTION_HOTKEYS, st.get_question_hotkey(), QuestionHotkey::WinAltC),
-        language: pick(&LANGUAGES, st.get_language(), LanguagePick::Auto),
         tray_left_click: if st.get_tray_click() == 1 { TrayClick::Settings } else { TrayClick::Picker },
         card_close_on_leave: st.get_close_on_leave(),
         card_leave_close_ms: st.get_leave_ms().round() as u32,
@@ -846,8 +832,7 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(page) = page_arg(&std::env::args().collect::<Vec<_>>()) {
                 let _ = std::fs::write(page_request_path(), page.to_string());
             }
-            // Its title is in its own language.
-            if let Ok(hwnd) = FindWindowW(None, TITLE).or_else(|_| FindWindowW(None, w!("Pebbly Settings"))) {
+            if let Ok(hwnd) = FindWindowW(None, TITLE) {
                 let _ = ShowWindow(hwnd, SW_RESTORE);
                 let _ = SetForegroundWindow(hwnd);
             }
@@ -861,7 +846,6 @@ fn main() -> Result<(), slint::PlatformError> {
     // Windows 10 has no Segoe Fluent Icons: every glyph was a box.
     pebbly::set_slint_faces!(ui.global::<Theme>());
     let loaded = settings::load();
-    speak(loaded.language);
     let bridge = Rc::new(RefCell::new(Bridge { settings: loaded.clone(), saved: loaded, hits: Vec::new(), search_gen: 0, city_gen: 0, removed: None, playing: None, buds: None }));
     BRIDGE.with(|b| *b.borrow_mut() = Some(bridge.clone()));
     let live_apps = live_media_apps();
@@ -883,7 +867,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
-    // The Hakkında row follows update.json: Pebbly's daily check, and how an install it was
+    // The About row follows update.json: Pebbly's daily check, and how an install it was
     // asked for went.
     let update_poll = slint::Timer::default();
     {
@@ -971,7 +955,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     target.push(id);
                 }
             }
-            // The app list shows "Gösteriliyor" / "Gizli" from the model: put the new state in.
+            // The app list shows "Shown" / "Hidden" from the model: put the new state in.
             if list == "apps" {
                 if let Some(ui) = ui_weak.upgrade() {
                     let b = bridge.borrow();
@@ -1215,20 +1199,6 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         let (ui_weak, bridge, schedule_save) = (ui.as_weak(), bridge.clone(), schedule_save.clone());
-        st.on_language_picked({
-            let (ui_weak, bridge, schedule_save) = (ui_weak.clone(), bridge.clone(), schedule_save.clone());
-            move |i| {
-                let p = LANGUAGES.get(i.max(0) as usize).copied().unwrap_or_default();
-                speak(p);
-                // The lists the Rust side words, in the new language.
-                if let Some(ui) = ui_weak.upgrade() {
-                    let st = ui.global::<Store>();
-                    show_buds(&st, &bridge.borrow());
-                    show_located(&st);
-                }
-                schedule_save();
-            }
-        });
         st.on_buds_device_picked({
             let (ui_weak, bridge, schedule_save) = (ui_weak.clone(), bridge.clone(), schedule_save.clone());
             move |i| {
@@ -1523,7 +1493,7 @@ fn shoot_pages(ui: &SettingsWindow, dir: &str) -> Result<(), slint::PlatformErro
 thread_local! {
     /// The window's bridge, for answers that come back from worker threads (an `Rc` can't go there).
     static BRIDGE: RefCell<Option<Rc<RefCell<Bridge>>>> = const { RefCell::new(None) };
-    /// What the Hakkında row is doing.
+    /// What the About row is doing.
     static ASKING: Cell<Asking> = const { Cell::new(Asking::Idle) };
     /// An update's restart, asked for: main opens the new window once the loop is over.
     static REOPEN: Cell<Option<Reopen>> = const { Cell::new(None) };
@@ -1533,7 +1503,7 @@ fn unix_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-/// The Hakkında row, by update.json and what the row is doing.
+/// The About row, by update.json and what the row is doing.
 fn show_update(st: &Store, state: &Option<UpdateState>, asking: Asking) {
     let row = about_row(state.as_ref(), env!("CARGO_PKG_VERSION"), asking);
     st.set_update_line(row.line.into());
@@ -1546,7 +1516,7 @@ fn set_asking(st: &Store, asking: Asking) {
     show_update(st, &pebbly::platform::updater::state(), asking);
 }
 
-/// The Hakkında row's click: installs the newer release found, else asks GitHub now.
+/// The About row's click: installs the newer release found, else asks GitHub now.
 fn update_clicked(ui: &SettingsWindow) {
     let st = ui.global::<Store>();
     // Enter reaches a busy row too.

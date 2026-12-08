@@ -3,7 +3,7 @@
 
 use super::games::{played_text, Store};
 use super::weather_alert::AlertKind;
-use crate::i18n::{percent, tr, trc, trf};
+use crate::text::percent;
 
 /// The unlock's moment stays in front this long.
 pub const AWAY_MOMENT_MS: u64 = 8000;
@@ -91,12 +91,12 @@ impl AwayLog {
     }
 }
 
-/// "4 şey", "1 şey".
+/// "4 things", "1 thing".
 pub fn count_text(n: usize) -> String {
     if n == 1 {
-        tr("1 şey").to_string()
+        "1 thing".to_string()
     } else {
-        trf("{} şey", &[&n])
+        crate::text::fill("{} things", &[&n])
     }
 }
 
@@ -113,12 +113,12 @@ pub fn hhmm(local: i64) -> String {
 
 /// "Claude bitti · pebbly"
 pub fn claude_done(project: &str) -> String {
-    trf("Claude bitti · {}", &[&project])
+    crate::text::fill("Claude finished · {}", &[&project])
 }
 
 /// "cargo build bitti"
 pub fn live_done(title: &str) -> String {
-    trf("{} bitti", &[&title])
+    crate::text::fill("{} finished", &[&title])
 }
 
 /// "GS 1–0 FB · 67′": the match as it stands after a goal.
@@ -129,26 +129,26 @@ pub fn goal_text(home: &str, away: &str, score: (u8, u8), minute: &str) -> Strin
 
 /// "GS 2–1 FB · Bitti"
 pub fn full_time_text(home: &str, away: &str, score: (u8, u8)) -> String {
-    goal_text(home, away, score, trc("maç", "Bitti"))
+    goal_text(home, away, score, "Final")
 }
 
-/// "Yağmur başladı", "Kar başladı"
+/// "Rain started", "Snow started"
 pub fn rain_text(snow: bool) -> &'static str {
-    if snow { tr("Kar başladı") } else { tr("Yağmur başladı") }
+    if snow { "Snow started" } else { "Rain started" }
 }
 
-/// "Rocket League indirmesi bitti"
+/// "Rocket League finished downloading"
 pub fn download_done(title: &str) -> String {
-    trf("{} indirmesi bitti", &[&title])
+    crate::text::fill("{} finished downloading", &[&title])
 }
 
 pub fn timer_done() -> &'static str {
-    tr("Zamanlayıcı bitti")
+    "Timer finished"
 }
 
-/// "Pil %15 kaldı" (the battery ran low).
+/// "Battery 15% left" (the battery ran low).
 pub fn battery_text(pct: u8) -> String {
-    trf("Pil {} kaldı", &[&percent(pct)])
+    crate::text::fill("Battery at {}", &[&percent(pct)])
 }
 
 /// "Discord · Yeni mesaj"
@@ -227,29 +227,29 @@ mod tests {
 
     #[test]
     fn words() {
-        assert_eq!((count_text(1), count_text(4)), ("1 şey".to_string(), "4 şey".to_string()));
+        assert_eq!((count_text(1), count_text(4)), ("1 thing".to_string(), "4 things".to_string()));
         // 14:02 to 17:14 local.
-        assert_eq!(span_text(14 * 3600 + 120, 17 * 3600 + 14 * 60), "14:02 – 17:14 · 3 sa 12 dk");
+        assert_eq!(span_text(14 * 3600 + 120, 17 * 3600 + 14 * 60), "14:02 – 17:14 · 3 h 12 min");
         assert_eq!(hhmm(86_400 + 9 * 3600 + 5 * 60), "09:05");
-        assert_eq!(claude_done("pebbly"), "Claude bitti · pebbly");
-        assert_eq!(live_done("cargo build"), "cargo build bitti");
+        assert_eq!(claude_done("pebbly"), "Claude finished · pebbly");
+        assert_eq!(live_done("cargo build"), "cargo build finished");
         assert_eq!(goal_text("GS", "FB", (1, 0), "67′"), "GS 1–0 FB · 67′");
         assert_eq!(goal_text("GS", "FB", (1, 0), ""), "GS 1–0 FB");
-        assert_eq!(full_time_text("GS", "FB", (2, 1)), "GS 2–1 FB · Bitti");
-        assert_eq!((rain_text(false), rain_text(true)), ("Yağmur başladı", "Kar başladı"));
-        assert_eq!(download_done("Rocket League"), "Rocket League indirmesi bitti");
-        assert_eq!(battery_text(15), "Pil %15 kaldı");
+        assert_eq!(full_time_text("GS", "FB", (2, 1)), "GS 2–1 FB · Final");
+        assert_eq!((rain_text(false), rain_text(true)), ("Rain started", "Snow started"));
+        assert_eq!(download_done("Rocket League"), "Rocket League finished downloading");
+        assert_eq!(battery_text(15), "Battery at 15%");
         assert_eq!(app_text("Discord", "Yeni mesaj"), "Discord · Yeni mesaj");
         assert_eq!(app_text("Discord", ""), "Discord");
     }
 
     #[test]
     fn words_in_english() {
-        crate::i18n::in_language(crate::i18n::Language::English, || {
+        {
             assert_eq!((count_text(1), count_text(4)), ("1 thing".to_string(), "4 things".to_string()));
             assert_eq!(claude_done("pebbly"), "Claude finished · pebbly");
             assert_eq!(battery_text(15), "Battery at 15%");
             assert_eq!(download_done("Rocket League"), "Rocket League finished downloading");
-        });
+        };
     }
 }

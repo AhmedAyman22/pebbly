@@ -262,13 +262,13 @@ pub fn app_name(app_id: &str) -> String {
         ("msedge", "Edge"),
         ("308046b0af4a39cb", "Firefox"),
         ("firefox", "Firefox"),
-        ("zunemusic", crate::i18n::n_("Medya Oynatıcı")),
+        ("zunemusic", "Media Player"),
         ("discord", "Discord"),
         ("youtube-music", "YouTube Music"),
         ("youtubemusic", "YouTube Music"),
     ];
     if let Some((_, name)) = known.iter().find(|(key, _)| lower.contains(key)) {
-        return crate::i18n::tr(name).to_string();
+        return name.to_string();
     }
     // Packaged apps: "Publisher.App_hash!Entry" → "App".
     if let Some((family, _)) = app_id.split_once('!') {
@@ -483,7 +483,7 @@ mod tests {
         assert_eq!(app_name("Spotify.exe"), "Spotify");
         assert_eq!(app_name("Brave.Q2ZK4XWM7H3PNA6TBV5RCE4YDU"), "Brave");
         assert_eq!(app_name("308046B0AF4A39CB"), "Firefox");
-        assert_eq!(app_name("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"), "Medya Oynatıcı");
+        assert_eq!(app_name("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"), "Media Player");
         assert_eq!(app_name("vlc.exe"), "vlc");
         assert_eq!(app_name("com.github.th-ch.youtube-music"), "YouTube Music");
         assert_eq!(app_name("org.example.cool-player"), "Cool Player");

@@ -3,7 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::i18n::{tr, trf};
 
 use crate::activities::api::Button;
 use crate::activities::claude::{ask_detail, error_text, file_of, step_label, step_of, summary_of, task_change, Ask, Call, ClaudeInfo, ClaudeNote};
@@ -110,7 +109,7 @@ pub fn live_key(id: &str) -> u32 {
     id.bytes().fold(0x811C_9DC5u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193))
 }
 
-/// `s` at most `n` characters: cut ones end with "…" (by characters: Turkish letters are two bytes).
+/// `s` at most `n` characters: cut ones end with "…" (by characters: non-ASCII letters are several bytes).
 pub(crate) fn cut(s: &str, n: usize) -> String {
     if s.chars().count() <= n {
         return s.to_string();
@@ -301,7 +300,7 @@ impl LiveSet {
     pub fn answered(&mut self, key: u32, allow: bool, now_ms: u64) {
         if let Some(i) = self.items.iter_mut().find(|i| i.key == key) {
             i.info.ask = None;
-            i.text = if allow { tr("İzin verildi") } else { tr("Reddedildi") }.to_string();
+            i.text = if allow { "Allowed" } else { "Denied" }.to_string();
             if i.state != LiveState::Run {
                 (i.state, i.changed_ms) = (LiveState::Run, now_ms);
             }
@@ -351,7 +350,7 @@ pub fn claude_msg(hook: &serde_json::Value) -> Option<LiveMsg> {
         "UserPromptSubmit" => {
             note.new_prompt = true;
             note.window = hook["pebbly_window"].as_i64();
-            (LiveState::Run, tr("Düşünüyor").to_string())
+            (LiveState::Run, "Thinking".to_string())
         }
         // Only PreToolUse moves the task list and counts the file: a move must not apply twice.
         "PreToolUse" => {
@@ -368,24 +367,24 @@ pub fn claude_msg(hook: &serde_json::Value) -> Option<LiveMsg> {
         }
         "PermissionDenied" => {
             note.denied = call();
-            (LiveState::Run, tr("Reddedildi").to_string())
+            (LiveState::Run, "Denied".to_string())
         }
         "PermissionRequest" => {
             let (id, nonce) = (hook["pebbly_ask_id"].as_str().unwrap_or(""), hook["pebbly_ask_nonce"].as_str().unwrap_or(""));
             note.ask = Some(Ask { id: id.to_string(), tool: tool.to_string(), detail: ask_detail(tool, input), nonce: nonce.to_string(), agent });
             match tool {
-                "" => (LiveState::Wait, tr("İzin istiyor").to_string()),
-                "AskUserQuestion" => (LiveState::Wait, tr("Soru soruyor").to_string()),
-                "ExitPlanMode" => (LiveState::Wait, tr("Plan onayı bekliyor").to_string()),
-                tool => (LiveState::Wait, trf("İzin istiyor: {}", &[&tool])),
+                "" => (LiveState::Wait, "Asking permission".to_string()),
+                "AskUserQuestion" => (LiveState::Wait, "Asking a question".to_string()),
+                "ExitPlanMode" => (LiveState::Wait, "Waiting for plan approval".to_string()),
+                tool => (LiveState::Wait, crate::text::fill("Asking permission: {}", &[&tool])),
             }
         }
         // permission_prompt comes ~6 s after PermissionRequest (and without the tool), idle_prompt a
         // minute after Stop: only an MCP server's question is news here.
-        "Notification" if hook["notification_type"] == "elicitation_dialog" => (LiveState::Wait, tr("Yanıtını bekliyor").to_string()),
+        "Notification" if hook["notification_type"] == "elicitation_dialog" => (LiveState::Wait, "Waiting for your answer".to_string()),
         "Stop" => {
             note.summary = summary_of(hook["last_assistant_message"].as_str().unwrap_or(""));
-            (LiveState::Done, tr("Bitti").to_string())
+            (LiveState::Done, "Done".to_string())
         }
         "StopFailure" => (LiveState::Done, error_text(hook["error"].as_str().unwrap_or("")).to_string()),
         "SessionEnd" => (LiveState::Clear, String::new()),
@@ -402,7 +401,7 @@ pub fn claude_msg(hook: &serde_json::Value) -> Option<LiveMsg> {
 pub fn pill_status(item: &LiveItem, now_ms: u64) -> String {
     match item.state {
         LiveState::Run => match item.progress {
-            Some(p) => crate::i18n::percent(p),
+            Some(p) => crate::text::percent(p),
             None => {
                 let s = now_ms.saturating_sub(item.started_ms) / 1000;
                 match s / 3600 {
@@ -411,12 +410,12 @@ pub fn pill_status(item: &LiveItem, now_ms: u64) -> String {
                 }
             }
         },
-        // "İzin istiyor: Bash" → "İzin istiyor": the tool's name is the card's.
+        // "Asking permission: Bash" → "Asking permission": the tool's name is the card's.
         LiveState::Wait => match item.text.split(':').next().map(str::trim) {
             Some(short) if !short.is_empty() => short.to_string(),
-            _ => tr("Bekliyor").to_string(),
+            _ => "Waiting".to_string(),
         },
-        LiveState::Done | LiveState::Clear => tr("Bitti").to_string(),
+        LiveState::Done | LiveState::Clear => "Done".to_string(),
     }
 }
 
@@ -474,8 +473,8 @@ mod tests {
 
     #[test]
     fn push_ids_cannot_take_app_ids() {
-        assert!(push_id_ok("yedek") && push_id_ok("claude:s1"));
-        assert!(!push_id_ok("app:0123:yedek") && !push_id_ok("ask:0123"));
+        assert!(push_id_ok("backup") && push_id_ok("claude:s1"));
+        assert!(!push_id_ok("app:0123:backup") && !push_id_ok("ask:0123"));
     }
 
     #[test]
@@ -507,9 +506,9 @@ mod tests {
         assert_eq!(set.items().len(), 1);
         let key = live_key("b");
         assert_eq!(set.get(key).map(|i| (i.started_ms, i.changed_ms, i.state)), Some((1_000, 1_000, LiveState::Run)));
-        set.apply(LiveMsg { text: "İzin istiyor: Bash".into(), ..msg("b", LiveState::Wait) }, 3_000);
+        set.apply(LiveMsg { text: "Asking permission: Bash".into(), ..msg("b", LiveState::Wait) }, 3_000);
         let i = set.get(key).unwrap();
-        assert_eq!((i.state, i.started_ms, i.changed_ms, i.text.as_str()), (LiveState::Wait, 1_000, 3_000, "İzin istiyor: Bash"));
+        assert_eq!((i.state, i.started_ms, i.changed_ms, i.text.as_str()), (LiveState::Wait, 1_000, 3_000, "Asking permission: Bash"));
         set.apply(msg("b", LiveState::Done), 4_000);
         set.apply(msg("b", LiveState::Run), 9_000);
         assert_eq!(set.get(key).map(|i| i.started_ms), Some(9_000), "a new run after done counts from zero");
@@ -535,11 +534,11 @@ mod tests {
 
         let prompt = hook(serde_json::json!({"hook_event_name": "UserPromptSubmit", "pebbly_window": 4242}));
         assert_eq!(prompt.as_ref().map(|m| (m.id.as_str(), m.title.as_str())), Some(("claude:s1", "pebbly")));
-        assert_eq!(text(prompt.clone()), Some((LiveState::Run, "Düşünüyor".into())));
+        assert_eq!(text(prompt.clone()), Some((LiveState::Run, "Thinking".into())));
         assert_eq!(note(prompt), ClaudeNote { new_prompt: true, window: Some(4242), ..Default::default() });
 
         let edit = serde_json::json!({"hook_event_name": "PreToolUse", "tool_name": "Edit", "tool_input": {"file_path": "C:\\x\\app.rs"}});
-        assert_eq!(text(hook(edit.clone())), Some((LiveState::Run, "Düzenliyor: app.rs".into())));
+        assert_eq!(text(hook(edit.clone())), Some((LiveState::Run, "Editing: app.rs".into())));
         let n = note(hook(edit));
         assert!(n.step.is_some() && n.file.as_deref() == Some("C:\\x\\app.rs"));
         let plan = hook(serde_json::json!({"hook_event_name": "PreToolUse", "tool_name": "TodoWrite", "tool_input": {"todos": [{"content": "A", "status": "in_progress"}]}}));
@@ -557,19 +556,19 @@ mod tests {
         let ask = hook(serde_json::json!({"hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"command": "cargo build"}, "pebbly_ask_id": "77", "pebbly_ask_nonce": "s3cr3t"}));
         assert_eq!(note(ask).ask, Some(Ask { id: "77".into(), tool: "Bash".into(), detail: "cargo build".into(), nonce: "s3cr3t".into(), agent: String::new() }));
         let question = hook(serde_json::json!({"hook_event_name": "PermissionRequest", "tool_name": "AskUserQuestion", "tool_input": {"questions": [{"question": "Hangisi?"}]}}));
-        assert_eq!(text(question), Some((LiveState::Wait, "Soru soruyor".into())));
-        let stop = hook(serde_json::json!({"hook_event_name": "Stop", "last_assistant_message": "## Özet\nRaf hazır."}));
-        assert_eq!(note(stop).summary.as_deref(), Some("Raf hazır."));
-        assert_eq!(text(hook(serde_json::json!({"hook_event_name": "StopFailure", "error": "rate_limit"}))), Some((LiveState::Done, "Kota doldu".into())));
-        assert_eq!(text(hook(serde_json::json!({"hook_event_name": "PermissionRequest", "tool_name": "Bash"}))), Some((LiveState::Wait, "İzin istiyor: Bash".into())));
-        assert_eq!(text(event("PermissionRequest")), Some((LiveState::Wait, "İzin istiyor".into())));
+        assert_eq!(text(question), Some((LiveState::Wait, "Asking a question".into())));
+        let stop = hook(serde_json::json!({"hook_event_name": "Stop", "last_assistant_message": "## Summary\nThe shelf is ready."}));
+        assert_eq!(note(stop).summary.as_deref(), Some("The shelf is ready."));
+        assert_eq!(text(hook(serde_json::json!({"hook_event_name": "StopFailure", "error": "rate_limit"}))), Some((LiveState::Done, "Usage limit reached".into())));
+        assert_eq!(text(hook(serde_json::json!({"hook_event_name": "PermissionRequest", "tool_name": "Bash"}))), Some((LiveState::Wait, "Asking permission: Bash".into())));
+        assert_eq!(text(event("PermissionRequest")), Some((LiveState::Wait, "Asking permission".into())));
         let notice = |kind: &str| hook(serde_json::json!({"hook_event_name": "Notification", "notification_type": kind, "message": "Claude needs your permission"}));
-        assert_eq!(text(notice("elicitation_dialog")), Some((LiveState::Wait, "Yanıtını bekliyor".into())));
+        assert_eq!(text(notice("elicitation_dialog")), Some((LiveState::Wait, "Waiting for your answer".into())));
         assert_eq!(notice("permission_prompt"), None, "PermissionRequest said it 6 s earlier, with the tool");
         assert_eq!(notice("idle_prompt"), None, "a minute after Stop: it would bring the pill back");
         assert_eq!(notice("auth_success"), None);
-        assert_eq!(text(event("Stop")), Some((LiveState::Done, "Bitti".into())));
-        assert_eq!(text(event("StopFailure")), Some((LiveState::Done, "Bir hata oldu".into())));
+        assert_eq!(text(event("Stop")), Some((LiveState::Done, "Done".into())));
+        assert_eq!(text(event("StopFailure")), Some((LiveState::Done, "Something went wrong".into())));
         assert_eq!(event("SessionEnd").map(|m| m.state), Some(LiveState::Clear));
         assert_eq!(event("SessionStart"), None);
         assert_eq!(event("Whatever"), None);
@@ -581,9 +580,9 @@ mod tests {
         let mut set = LiveSet::default();
         let step = ClaudeNote { step: Some(crate::activities::claude::step_of("Read", &serde_json::json!({"file_path": "a.rs"}))), ..Default::default() };
         set.apply(LiveMsg { claude: Some(step), ..msg("claude:s1", LiveState::Run) }, 0);
-        set.apply(LiveMsg { claude: Some(ClaudeNote { summary: Some("Bitti".into()), ..Default::default() }), ..msg("claude:s1", LiveState::Done) }, 10);
+        set.apply(LiveMsg { claude: Some(ClaudeNote { summary: Some("Done".into()), ..Default::default() }), ..msg("claude:s1", LiveState::Done) }, 10);
         let info = &set.get(live_key("claude:s1")).unwrap().info;
-        assert_eq!((info.steps.len(), info.summary.as_deref()), (1, Some("Bitti")));
+        assert_eq!((info.steps.len(), info.summary.as_deref()), (1, Some("Done")));
     }
 
     #[test]
@@ -595,9 +594,9 @@ mod tests {
         assert_eq!(set.ask_id(live_key("claude:a")).as_deref(), Some("1-1"));
         set.answered(live_key("claude:a"), true, 50);
         let a = set.get(live_key("claude:a")).unwrap();
-        assert_eq!((a.info.ask.is_none(), a.state, a.text.as_str()), (true, LiveState::Run, "İzin verildi"));
+        assert_eq!((a.info.ask.is_none(), a.state, a.text.as_str()), (true, LiveState::Run, "Allowed"));
         set.answered(live_key("claude:b"), false, 60);
-        assert_eq!(set.get(live_key("claude:b")).unwrap().text, "Reddedildi");
+        assert_eq!(set.get(live_key("claude:b")).unwrap().text, "Denied");
         set.apply(LiveMsg { claude: Some(ask("3-3")), ..msg("claude:a", LiveState::Wait) }, 70);
         set.drop_ask("9-9");
         assert!(set.get(live_key("claude:a")).unwrap().info.ask.is_some(), "another id: not this one");
@@ -611,11 +610,11 @@ mod tests {
         let mut set = LiveSet::default();
         let ask = |id: &str| ClaudeNote { ask: Some(Ask { id: id.into(), tool: "Bash".into(), detail: "ls".into(), nonce: "n".into(), agent: String::new() }), ..Default::default() };
         let step = ClaudeNote { step: Some(crate::activities::claude::step_of("Read", &serde_json::json!({"file_path": "a.rs"}))), agent: "sub-1".into(), ..Default::default() };
-        set.apply(LiveMsg { claude: Some(ask("1-1")), text: "İzin istiyor: Bash".into(), ..msg("claude:a", LiveState::Wait) }, 100);
+        set.apply(LiveMsg { claude: Some(ask("1-1")), text: "Asking permission: Bash".into(), ..msg("claude:a", LiveState::Wait) }, 100);
         set.apply(LiveMsg { claude: Some(step), text: "Okuyor: a.rs".into(), ..msg("claude:a", LiveState::Run) }, 200);
         let a = set.get(live_key("claude:a")).unwrap();
         assert_eq!((a.state, a.info.ask.is_some()), (LiveState::Wait, true), "a subagent's step doesn't hide the ask");
-        assert_eq!((a.text.as_str(), a.changed_ms), ("İzin istiyor: Bash", 100), "nor says its step in the wait, nor comes forward again");
+        assert_eq!((a.text.as_str(), a.changed_ms), ("Asking permission: Bash", 100), "nor says its step in the wait, nor comes forward again");
         set.apply(LiveMsg { claude: Some(ask("2-2")), ..msg("claude:a", LiveState::Wait) }, 300);
         assert_eq!(set.get(live_key("claude:a")).unwrap().changed_ms, 300, "a new ask is news: it comes forward again");
     }
@@ -653,7 +652,7 @@ mod tests {
     fn claude_title_is_the_project_folder() {
         let title = |cwd: &str| claude_msg(&serde_json::json!({"session_id": "s", "hook_event_name": "Stop", "cwd": cwd})).map(|m| m.title);
         assert_eq!(title("/home/k/proj/").as_deref(), Some("proj"));
-        assert_eq!(title("C:\\Users\\Ekin\\Masaüstü\\çalışma").as_deref(), Some("çalışma"));
+        assert_eq!(title("C:\\Users\\Ekin\\Desktop\\café").as_deref(), Some("café"));
         assert_eq!(title("").as_deref(), Some("Claude"));
     }
 
@@ -666,11 +665,11 @@ mod tests {
         };
         assert_eq!(pill_status(&item(LiveState::Run, "", None), 252_000), "4:12");
         assert_eq!(pill_status(&item(LiveState::Run, "", None), 3_725_000), "1:02:05");
-        assert_eq!(pill_status(&item(LiveState::Run, "", Some(40)), 252_000), "%40");
-        assert_eq!(pill_status(&item(LiveState::Wait, "İzin istiyor: Bash", None), 0), "İzin istiyor");
-        assert_eq!(pill_status(&item(LiveState::Wait, "Yanıtını bekliyor", None), 0), "Yanıtını bekliyor");
-        assert_eq!(pill_status(&item(LiveState::Wait, "", None), 0), "Bekliyor");
-        assert_eq!(pill_status(&item(LiveState::Done, "Bitti", None), 0), "Bitti");
+        assert_eq!(pill_status(&item(LiveState::Run, "", Some(40)), 252_000), "40%");
+        assert_eq!(pill_status(&item(LiveState::Wait, "Asking permission: Bash", None), 0), "Asking permission");
+        assert_eq!(pill_status(&item(LiveState::Wait, "Waiting for your answer", None), 0), "Waiting for your answer");
+        assert_eq!(pill_status(&item(LiveState::Wait, "", None), 0), "Waiting");
+        assert_eq!(pill_status(&item(LiveState::Done, "Done", None), 0), "Done");
     }
 
     #[test]
@@ -731,15 +730,15 @@ mod tests {
     fn limits_cut_by_characters() {
         let mut set = LiveSet::default();
         let long_id: String = "x".repeat(70);
-        set.apply(LiveMsg { title: "ü".repeat(50), text: "ş".repeat(130), ..msg(&long_id, LiveState::Run) }, 0);
+        set.apply(LiveMsg { title: "ü".repeat(50), text: "é".repeat(130), ..msg(&long_id, LiveState::Run) }, 0);
         let i = &set.items()[0];
         assert_eq!(i.title.chars().count(), 40);
         assert!(i.title.ends_with('…'));
         assert_eq!(i.text.chars().count(), 120);
         assert_eq!(i.id.chars().count(), 64);
         assert_eq!(i.key, live_key(&i.id));
-        set.apply(LiveMsg { title: "Masaüstü".into(), ..msg("short", LiveState::Run) }, 0);
-        assert_eq!(set.get(live_key("short")).map(|i| i.title.as_str()), Some("Masaüstü"), "short ones stay whole");
+        set.apply(LiveMsg { title: "Café é".into(), ..msg("short", LiveState::Run) }, 0);
+        assert_eq!(set.get(live_key("short")).map(|i| i.title.as_str()), Some("Café é"), "short ones stay whole");
     }
 
     fn args(v: &[&str]) -> Vec<String> {

@@ -127,7 +127,7 @@ mod tests {
     #[test]
     fn command_round_trips() {
         assert_eq!(Command::from_json(&Command::Update.to_json()), Some(Command::Update));
-        let live = Command::Live(Box::new(LiveMsg { id: "b".into(), title: "çalışma".into(), text: "x".into(), progress: Some(40), state: LiveState::Wait, claude: None, app: None }));
+        let live = Command::Live(Box::new(LiveMsg { id: "b".into(), title: "café".into(), text: "x".into(), progress: Some(40), state: LiveState::Wait, claude: None, app: None }));
         assert_eq!(Command::from_json(&live.to_json()), Some(live));
         assert_eq!(Command::from_json("{}"), None);
         assert_eq!(Command::from_json("not json"), None);
@@ -143,15 +143,15 @@ mod tests {
     #[test]
     fn a_long_task_list_is_dropped_to_fit() {
         use crate::activities::claude::{ClaudeNote, Task, TaskChange, TaskStatus};
-        let tasks = (0..200).map(|i| Task { content: format!("görev {i} ").repeat(6), status: TaskStatus::Pending }).collect();
-        let note = ClaudeNote { tasks: Some(TaskChange::Replace(tasks)), summary: Some("özet".into()), ..Default::default() };
+        let tasks = (0..200).map(|i| Task { content: format!("task {i} ").repeat(6), status: TaskStatus::Pending }).collect();
+        let note = ClaudeNote { tasks: Some(TaskChange::Replace(tasks)), summary: Some("summary é".into()), ..Default::default() };
         let big = Command::Live(Box::new(LiveMsg { id: "claude:s".into(), title: "x".into(), text: String::new(), progress: None, state: LiveState::Run, claude: Some(note), app: None }));
         assert!(big.to_json().len() > MAX_BYTES);
         let small = fitted(big);
         assert!(small.to_json().len() <= MAX_BYTES);
         let Command::Live(m) = small else { panic!("still a live message") };
         let n = m.claude.unwrap();
-        assert!(n.tasks.is_none() && n.summary.as_deref() == Some("özet"), "only the list goes");
+        assert!(n.tasks.is_none() && n.summary.as_deref() == Some("summary é"), "only the list goes");
         assert_eq!(fitted(Command::Update), Command::Update);
     }
 

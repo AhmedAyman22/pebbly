@@ -67,16 +67,16 @@ pub fn newer(latest: &str, current: &str) -> bool {
     matches!((parse_version(latest), parse_version(current)), (Some(l), Some(c)) if l > c)
 }
 
-/// The Hakkında page's update line, and whether its row installs.
+/// The About page's update line, and whether its row installs.
 pub fn update_line(state: Option<&UpdateState>, current: &str) -> (String, bool) {
     match state {
-        None => (crate::i18n::trf("{} · denetlenmedi", &[&current]), false),
-        Some(s) if newer(&s.latest, current) => (crate::i18n::trf("{} hazır · şimdiki {}", &[&s.latest, &current]), true),
-        Some(_) => (crate::i18n::trf("{} · güncel", &[&current]), false),
+        None => (crate::text::fill("{} · not checked", &[&current]), false),
+        Some(s) if newer(&s.latest, current) => (crate::text::fill("{} ready · now {}", &[&s.latest, &current]), true),
+        Some(_) => (crate::text::fill("{} · up to date", &[&current]), false),
     }
 }
 
-/// What the Hakkında row is doing.
+/// What the About row is doing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Asking {
     /// Nothing: the row says what update.json says.
@@ -90,7 +90,7 @@ pub enum Asking {
     Ended(Outcome),
 }
 
-/// The Hakkında row.
+/// The About row.
 #[derive(Debug, PartialEq, Eq)]
 pub struct AboutRow {
     pub line: String,
@@ -100,25 +100,24 @@ pub struct AboutRow {
     pub clickable: bool,
 }
 
-/// The Hakkında row: where it stands, what is under way or how the last ask went.
+/// The About row: where it stands, what is under way or how the last ask went.
 pub fn about_row(state: Option<&UpdateState>, current: &str, asking: Asking) -> AboutRow {
-    use crate::i18n::{tr, trf};
     let (line, installs) = update_line(state, current);
     let latest = state.map_or(current, |s| s.latest.as_str());
     let (line, clickable) = match asking {
         Asking::Idle | Asking::Ended(Outcome::Current) => (line, true),
-        Asking::Checking => (tr("Denetleniyor…").to_string(), false),
-        Asking::Installing(_) => (trf("{} indiriliyor…", &[&latest]), false),
-        Asking::Ended(Outcome::Installed) => (trf("{} kuruldu · yeniden başlıyor", &[&latest]), false),
+        Asking::Checking => ("Checking…".to_string(), false),
+        Asking::Installing(_) => (crate::text::fill("Downloading {}…", &[&latest]), false),
+        Asking::Ended(Outcome::Installed) => (crate::text::fill("{} installed · restarting", &[&latest]), false),
         Asking::Ended(failed) => {
             let line = match failed {
-                Outcome::Download => trf("{} indirilemedi", &[&latest]),
-                Outcome::Checksum => trf("{} doğrulanamadı", &[&latest]),
-                Outcome::Swap => trf("{} kurulamadı", &[&latest]),
-                Outcome::Reverted => trf("{} açılamadı · eski sürüm geri kondu", &[&latest]),
-                Outcome::NotRunning => tr("Pebbly çalışmıyor").to_string(),
-                Outcome::Silent => tr("Pebbly yanıt vermedi").to_string(),
-                _ => tr("GitHub'a ulaşılamadı").to_string(),
+                Outcome::Download => crate::text::fill("Couldn't download {}", &[&latest]),
+                Outcome::Checksum => crate::text::fill("Couldn't verify {}", &[&latest]),
+                Outcome::Swap => crate::text::fill("Couldn't install {}", &[&latest]),
+                Outcome::Reverted => crate::text::fill("{} didn't start · the old version is back", &[&latest]),
+                Outcome::NotRunning => "Pebbly isn't running".to_string(),
+                Outcome::Silent => "Pebbly didn't answer".to_string(),
+                _ => "Couldn't reach GitHub".to_string(),
             };
             (line, true)
         }
@@ -271,9 +270,9 @@ mod tests {
     #[test]
     fn the_about_line_says_where_it_stands() {
         let state = |latest: &str| UpdateState { latest: latest.into(), checked: 1, ..UpdateState::default() };
-        assert_eq!(update_line(None, "0.2.0"), ("0.2.0 · denetlenmedi".to_string(), false));
-        assert_eq!(update_line(Some(&state("0.2.0")), "0.2.0"), ("0.2.0 · güncel".to_string(), false));
-        assert_eq!(update_line(Some(&state("0.3.0")), "0.2.0"), ("0.3.0 hazır · şimdiki 0.2.0".to_string(), true));
+        assert_eq!(update_line(None, "0.2.0"), ("0.2.0 · not checked".to_string(), false));
+        assert_eq!(update_line(Some(&state("0.2.0")), "0.2.0"), ("0.2.0 · up to date".to_string(), false));
+        assert_eq!(update_line(Some(&state("0.3.0")), "0.2.0"), ("0.3.0 ready · now 0.2.0".to_string(), true));
     }
 
     fn ended(latest: &str, at: i64, outcome: Outcome) -> UpdateState {
@@ -286,27 +285,27 @@ mod tests {
         let row_of = |line: &str, installs, clickable| AboutRow { line: line.into(), installs, clickable };
         let (current, newer) = (ended("0.4.1", 0, Outcome::Current), ended("0.4.2", 0, Outcome::Current));
         // Nothing asked: a click asks GitHub, or installs what it found.
-        assert_eq!(row(None, Asking::Idle), row_of("0.4.1 · denetlenmedi", false, true));
-        assert_eq!(row(Some(&current), Asking::Idle), row_of("0.4.1 · güncel", false, true));
-        assert_eq!(row(Some(&newer), Asking::Idle), row_of("0.4.2 hazır · şimdiki 0.4.1", true, true));
+        assert_eq!(row(None, Asking::Idle), row_of("0.4.1 · not checked", false, true));
+        assert_eq!(row(Some(&current), Asking::Idle), row_of("0.4.1 · up to date", false, true));
+        assert_eq!(row(Some(&newer), Asking::Idle), row_of("0.4.2 ready · now 0.4.1", true, true));
         // Under way: no second click.
-        assert_eq!(row(None, Asking::Checking), row_of("Denetleniyor…", false, false));
-        assert_eq!(row(Some(&newer), Asking::Installing(5)), row_of("0.4.2 indiriliyor…", true, false));
-        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::Installed)), row_of("0.4.2 kuruldu · yeniden başlıyor", true, false));
+        assert_eq!(row(None, Asking::Checking), row_of("Checking…", false, false));
+        assert_eq!(row(Some(&newer), Asking::Installing(5)), row_of("Downloading 0.4.2…", true, false));
+        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::Installed)), row_of("0.4.2 installed · restarting", true, false));
         // Nothing newer after all: where it stands.
-        assert_eq!(row(Some(&current), Asking::Ended(Outcome::Current)), row_of("0.4.1 · güncel", false, true));
+        assert_eq!(row(Some(&current), Asking::Ended(Outcome::Current)), row_of("0.4.1 · up to date", false, true));
         // Failed: what went wrong, and a click tries again.
-        assert_eq!(row(None, Asking::Ended(Outcome::Unreachable)), row_of("GitHub'a ulaşılamadı", false, true));
-        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::Download)), row_of("0.4.2 indirilemedi", true, true));
-        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::Checksum)), row_of("0.4.2 doğrulanamadı", true, true));
-        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::Swap)), row_of("0.4.2 kurulamadı", true, true));
-        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::Reverted)), row_of("0.4.2 açılamadı · eski sürüm geri kondu", true, true));
-        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::NotRunning)), row_of("Pebbly çalışmıyor", true, true));
-        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::Silent)), row_of("Pebbly yanıt vermedi", true, true));
-        crate::i18n::in_language(crate::i18n::Language::English, || {
+        assert_eq!(row(None, Asking::Ended(Outcome::Unreachable)), row_of("Couldn't reach GitHub", false, true));
+        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::Download)), row_of("Couldn't download 0.4.2", true, true));
+        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::Checksum)), row_of("Couldn't verify 0.4.2", true, true));
+        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::Swap)), row_of("Couldn't install 0.4.2", true, true));
+        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::Reverted)), row_of("0.4.2 didn't start · the old version is back", true, true));
+        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::NotRunning)), row_of("Pebbly isn't running", true, true));
+        assert_eq!(row(Some(&newer), Asking::Ended(Outcome::Silent)), row_of("Pebbly didn't answer", true, true));
+        {
             assert_eq!(row(Some(&newer), Asking::Installing(5)).line, "Downloading 0.4.2…");
             assert_eq!(row(None, Asking::Ended(Outcome::Unreachable)).line, "Couldn't reach GitHub");
-        });
+        };
     }
 
     #[test]

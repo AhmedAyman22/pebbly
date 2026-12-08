@@ -4,7 +4,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::i18n::{n_, tr, trf};
 
 /// Days kept: One UI's week.
 pub const DAYS: usize = 7;
@@ -102,7 +101,7 @@ pub fn crossed(before_secs: u64, after_secs: u64, limit_min: u32) -> bool {
     limit > 0 && before_secs < limit && after_secs >= limit
 }
 
-/// "dünden 25 dk az", "dünden 1 sa 5 dk fazla", "dünle aynı" (within five minutes); "" without a
+/// "25 min less than yesterday", "1 h 5 min more than yesterday", "same as yesterday" (within five minutes); "" without a
 /// yesterday.
 pub fn compare_text(today: u64, yesterday: u64) -> String {
     if yesterday == 0 {
@@ -110,27 +109,27 @@ pub fn compare_text(today: u64, yesterday: u64) -> String {
     }
     let diff = today as i64 - yesterday as i64;
     match diff {
-        d if d.abs() < 300 => tr("dünle aynı").to_string(),
-        d if d < 0 => trf("dünden {} az", &[&super::games::played_text(-d)]),
-        d => trf("dünden {} fazla", &[&super::games::played_text(d)]),
+        d if d.abs() < 300 => "same as yesterday".to_string(),
+        d if d < 0 => crate::text::fill("{} less than yesterday", &[&super::games::played_text(-d)]),
+        d => crate::text::fill("{} more than yesterday", &[&super::games::played_text(d)]),
     }
 }
 
-/// The limit moment's words: "2 saati geçtin", "30 dakikayı geçtin".
+/// The limit moment's words: "You passed 2 hours", "You passed 30 minutes".
 pub fn limit_text(minutes: u32) -> String {
     match (minutes / 60, minutes % 60) {
-        (h, 0) => trf("{} saati geçtin", &[&h]),
-        (0, m) => trf("{} dakikayı geçtin", &[&m]),
-        (h, m) => trf("{} saat {} dakikayı geçtin", &[&h, &m]),
+        (h, 0) => crate::text::fill("over {} h", &[&h]),
+        (0, m) => crate::text::fill("over {} min", &[&m]),
+        (h, m) => crate::text::fill("over {} h {} min", &[&h, &m]),
     }
 }
 
 /// The name an app goes by: a known one, else its file's description, else its file name.
 pub fn app_name(exe: &str, description: Option<&str>) -> String {
-    const KNOWN: [(&str, &str); 4] = [("code.exe", "VS Code"), ("explorer.exe", n_("Dosya Gezgini")), ("windowsterminal.exe", "Terminal"), ("msedge.exe", "Edge")];
+    const KNOWN: [(&str, &str); 4] = [("code.exe", "VS Code"), ("explorer.exe", "File Explorer"), ("windowsterminal.exe", "Terminal"), ("msedge.exe", "Edge")];
     let lower = exe.to_ascii_lowercase();
     if let Some((_, name)) = KNOWN.iter().find(|(e, _)| *e == lower) {
-        return tr(name).to_string();
+        return name.to_string();
     }
     match description.map(str::trim).filter(|d| !d.is_empty()) {
         Some(d) => d.to_string(),
@@ -143,11 +142,11 @@ pub fn local_day(unix: i64, offset_s: i64) -> i64 {
     (unix + offset_s).div_euclid(86_400)
 }
 
-/// The week chart's day: "Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz".
+/// The week chart's day: "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su".
 pub fn weekday(day: i64) -> &'static str {
-    const DAYS: [&str; 7] = [n_("Pt"), n_("Sa"), n_("Ça"), n_("Pe"), n_("Cu"), n_("Ct"), n_("Pz")];
+    const DAYS: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
     // 1 January 1970 was a Thursday (index 3).
-    tr(DAYS[(day + 3).rem_euclid(7) as usize])
+    DAYS[(day + 3).rem_euclid(7) as usize]
 }
 
 #[cfg(test)]
@@ -210,23 +209,23 @@ mod tests {
 
     #[test]
     fn today_against_yesterday() {
-        assert_eq!(compare_text(3 * 3600, 3 * 3600 + 25 * 60), "dünden 25 dk az");
-        assert_eq!(compare_text(4 * 3600 + 5 * 60, 3 * 3600), "dünden 1 sa 5 dk fazla");
-        assert_eq!(compare_text(3 * 3600, 3 * 3600 + 120), "dünle aynı");
+        assert_eq!(compare_text(3 * 3600, 3 * 3600 + 25 * 60), "25 min less than yesterday");
+        assert_eq!(compare_text(4 * 3600 + 5 * 60, 3 * 3600), "1 h 5 min more than yesterday");
+        assert_eq!(compare_text(3 * 3600, 3 * 3600 + 120), "same as yesterday");
         assert_eq!(compare_text(3 * 3600, 0), "");
     }
 
     #[test]
     fn a_limit_in_words() {
-        assert_eq!(limit_text(120), "2 saati geçtin");
-        assert_eq!(limit_text(30), "30 dakikayı geçtin");
-        assert_eq!(limit_text(90), "1 saat 30 dakikayı geçtin");
+        assert_eq!(limit_text(120), "over 2 h");
+        assert_eq!(limit_text(30), "over 30 min");
+        assert_eq!(limit_text(90), "over 1 h 30 min");
     }
 
     #[test]
     fn apps_by_their_names() {
         assert_eq!(app_name("Code.exe", Some("Visual Studio Code")), "VS Code");
-        assert_eq!(app_name("explorer.exe", None), "Dosya Gezgini");
+        assert_eq!(app_name("explorer.exe", None), "File Explorer");
         assert_eq!(app_name("Discord.exe", None), "Discord");
         assert_eq!(app_name("FortniteClient-Win64-Shipping.exe", Some("Fortnite")), "Fortnite");
         assert_eq!(app_name("obs64.exe", Some("")), "obs64", "an empty description");
@@ -237,7 +236,7 @@ mod tests {
     fn days_from_midnight_local() {
         // 21 Oct 2026 23:30 and 22 Oct 00:30 in İstanbul (UTC+3).
         assert_eq!(local_day(1_792_614_600, 10_800) + 1, local_day(1_792_618_200, 10_800));
-        assert_eq!(weekday(local_day(1_792_614_600, 10_800)), "Ça", "a Wednesday");
-        assert_eq!(weekday(0), "Pe", "1 January 1970 was a Thursday");
+        assert_eq!(weekday(local_day(1_792_614_600, 10_800)), "We", "a Wednesday");
+        assert_eq!(weekday(0), "Th", "1 January 1970 was a Thursday");
     }
 }

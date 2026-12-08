@@ -41,7 +41,7 @@ pub fn entry_names(items: &[PathBuf]) -> Vec<String> {
     items
         .iter()
         .map(|p| {
-            let name = p.file_name().map_or_else(|| "dosya".to_string(), |n| n.to_string_lossy().into_owned());
+            let name = p.file_name().map_or_else(|| "file".to_string(), |n| n.to_string_lossy().into_owned());
             let (stem, ext) = match name.rsplit_once('.') {
                 Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
                 _ => (name.clone(), String::new()),
@@ -222,17 +222,17 @@ mod tests {
     #[test]
     fn files_and_a_folder_round_trip_with_their_names() {
         let d = dir("round");
-        let text = "şarkı listesi\n".repeat(500);
-        std::fs::write(d.join("şarkı listesi.txt"), &text).unwrap();
-        std::fs::create_dir_all(d.join("Klasör").join("alt")).unwrap();
-        std::fs::write(d.join("Klasör").join("alt").join("iç.txt"), "iki").unwrap();
-        std::fs::write(d.join("ekran.png"), [0x89, b'P', b'N', b'G', 1, 2, 3]).unwrap();
+        let text = "playlist café\n".repeat(500);
+        std::fs::write(d.join("playlist café.txt"), &text).unwrap();
+        std::fs::create_dir_all(d.join("Folder é").join("sub")).unwrap();
+        std::fs::write(d.join("Folder é").join("sub").join("inner é.txt"), "two").unwrap();
+        std::fs::write(d.join("screen.png"), [0x89, b'P', b'N', b'G', 1, 2, 3]).unwrap();
         let out = d.join("out.zip");
-        write_zip(File::create(&out).unwrap(), &out, &[d.join("şarkı listesi.txt"), d.join("Klasör"), d.join("ekran.png")], 3 * 3600).unwrap();
+        write_zip(File::create(&out).unwrap(), &out, &[d.join("playlist café.txt"), d.join("Folder é"), d.join("screen.png")], 3 * 3600).unwrap();
         let bytes = std::fs::read(&out).unwrap();
         let entries = central(&bytes);
         let names: Vec<&str> = entries.iter().map(|e| e.0.as_str()).collect();
-        assert_eq!(names, ["şarkı listesi.txt", "Klasör/", "Klasör/alt/", "Klasör/alt/iç.txt", "ekran.png"]);
+        assert_eq!(names, ["playlist café.txt", "Folder é/", "Folder é/sub/", "Folder é/sub/inner é.txt", "screen.png"]);
         assert!(entries.iter().all(|e| e.1 & 0x0800 != 0), "every name flagged UTF-8");
         let text_entry = &entries[0];
         assert_eq!(text_entry.2, 8, "text deflates");
@@ -240,7 +240,7 @@ mod tests {
         assert_eq!(data(&bytes, text_entry.6, text_entry.2, text_entry.4), text.as_bytes());
         assert_eq!(text_entry.3, crc32fast::hash(text.as_bytes()));
         let inner = &entries[3];
-        assert_eq!(data(&bytes, inner.6, inner.2, inner.4), b"iki");
+        assert_eq!(data(&bytes, inner.6, inner.2, inner.4), b"two");
         assert_eq!(entries[4].2, 0, "a PNG is stored");
         assert_eq!(data(&bytes, entries[4].6, 0, entries[4].4), [0x89, b'P', b'N', b'G', 1, 2, 3]);
         let _ = std::fs::remove_dir_all(&d);
@@ -259,20 +259,20 @@ mod tests {
     #[test]
     fn a_zip_inside_a_folder_it_zips_leaves_itself_out() {
         let d = dir("inside");
-        std::fs::create_dir_all(d.join("Tatil")).unwrap();
-        std::fs::write(d.join("Tatil").join("foto.jpg"), [1, 2, 3]).unwrap();
-        let out = d.join("Tatil").join("foto ve 1 dosya.zip");
-        write_zip(File::create(&out).unwrap(), &out, &[d.join("Tatil"), d.join("Tatil").join("foto.jpg")], 0).unwrap();
+        std::fs::create_dir_all(d.join("Holiday")).unwrap();
+        std::fs::write(d.join("Holiday").join("photo.jpg"), [1, 2, 3]).unwrap();
+        let out = d.join("Holiday").join("photo and 1 more.zip");
+        write_zip(File::create(&out).unwrap(), &out, &[d.join("Holiday"), d.join("Holiday").join("photo.jpg")], 0).unwrap();
         let bytes = std::fs::read(&out).unwrap();
         let names: Vec<String> = central(&bytes).into_iter().map(|e| e.0).collect();
-        assert_eq!(names, ["Tatil/", "Tatil/foto.jpg", "foto.jpg"], "not itself, as it was being written");
+        assert_eq!(names, ["Holiday/", "Holiday/photo.jpg", "photo.jpg"], "not itself, as it was being written");
         let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
     fn two_of_the_same_name_both_go_in() {
-        let items = [PathBuf::from(r"C:\a\rapor.pdf"), PathBuf::from(r"D:\b\rapor.pdf"), PathBuf::from(r"D:\b\RAPOR.pdf"), PathBuf::from(r"C:\Makefile")];
-        assert_eq!(entry_names(&items), ["rapor.pdf", "rapor (2).pdf", "RAPOR (3).pdf", "Makefile"]);
+        let items = [PathBuf::from(r"C:\a\report.pdf"), PathBuf::from(r"D:\b\report.pdf"), PathBuf::from(r"D:\b\REPORT.pdf"), PathBuf::from(r"C:\Makefile")];
+        assert_eq!(entry_names(&items), ["report.pdf", "report (2).pdf", "REPORT (3).pdf", "Makefile"]);
     }
 
     #[test]

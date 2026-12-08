@@ -26,7 +26,6 @@ use crate::activities::buds::{fit_button, fit_can_press, fit_line, percent, Buds
 use crate::activities::weather::{fx_accent, palette, WeatherFx};
 use crate::activities::football::{EventKind, MatchEvent, Side};
 use crate::platform::audio::{OutputBus, OutputKind};
-use crate::i18n::{n_, tr, trf};
 use super::color::TeamPalette;
 use super::crest::Crest;
 use crate::activities::media::{format_media_time, shown_position, MediaSnapshot, SeekHold};
@@ -96,7 +95,7 @@ pub struct MediaCard {
     pub page: MediaPage,
     /// Synced lyrics around the position, when the track has them and the setting is on.
     pub lyrics: Option<LyricsView>,
-    /// The cover shows the lyrics (the "Sözler" chip switches).
+    /// The cover shows the lyrics (the "Lyrics" chip switches).
     pub show_lyrics: bool,
     /// Pinned: the card stays open until the pin or the pill is pressed.
     pub pinned: bool,
@@ -193,11 +192,11 @@ pub fn output_subline(bus: OutputBus, buds: Option<&BudsSnapshot>) -> String {
     let attached = match bus {
         OutputBus::Bluetooth => "Bluetooth",
         OutputBus::Usb => "USB",
-        OutputBus::Internal => tr("Dahili"),
-        OutputBus::Virtual => tr("Sanal"),
+        OutputBus::Internal => "Built-in",
+        OutputBus::Virtual => "Virtual",
     };
     match buds {
-        Some(b) => trf("{} · Sol {} · Sağ {}", &[&attached, &percent(b.left), &percent(b.right)]),
+        Some(b) => crate::text::fill("{} · L {} · R {}", &[&attached, &percent(b.left), &percent(b.right)]),
         None => attached.to_string(),
     }
 }
@@ -244,7 +243,7 @@ pub struct AppCard {
     pub name: String,
     pub exe: String,
     pub text: String,
-    /// "%40", "4:12", "Bitti"; empty for a notification.
+    /// "40%", "4:12", "Bitti"; empty for a notification.
     pub status: String,
     pub progress: Option<u8>,
     /// A picture at [`APP_CARD_ICON_DIP`]'s pixels, or a glyph.
@@ -342,15 +341,15 @@ fn away_panel_dip(c: &AwayCard) -> f32 {
 pub struct WellbeingCard {
     /// "3 sa 40 dk"
     pub total: String,
-    /// "Bugün · dünden 25 dk az"
+    /// "Today · 25 min less than yesterday"
     pub caption: String,
     /// Each day's total as a share of the week's longest, oldest first (today last).
     pub week: [f32; 7],
-    /// "Pt" … "Pz" under the bars.
+    /// "Mo" … "Su" under the bars.
     pub days: [&'static str; 7],
     /// At most five.
     pub apps: Vec<WellbeingApp>,
-    /// The week's music row: ("Müzik · 6 sa 20 dk", "Şımarık · Tarkan"), its card behind it.
+    /// The week's music row: ("Music · 6 h 20 min", "Şımarık · Tarkan"), its card behind it.
     pub music: Option<(String, String)>,
 }
 
@@ -359,7 +358,7 @@ pub struct WellbeingCard {
 pub struct MusicCard {
     /// "6 sa 20 dk"
     pub total: String,
-    /// "142 parça · en çok Tarkan"
+    /// "142 tracks · mostly Tarkan"
     pub caption: String,
     /// At most five, most played first.
     pub tracks: Vec<MusicRow>,
@@ -391,7 +390,7 @@ pub struct QuestionCard {
     pub lines: usize,
     /// How far the answer is scrolled (px); `None` follows its end.
     pub scroll: Option<f32>,
-    /// The copy chip's label once the answer is whole ("Kopyala", or "Kopyalandı" for a moment).
+    /// The copy chip's label once the answer is whole ("Copy", or "Copied" for a moment).
     pub copy: Option<String>,
 }
 
@@ -460,10 +459,10 @@ pub struct GameCard {
     pub title: String,
     /// The tall box art, cut to the card's 3:4 box at its pixel size.
     pub cover: Option<Crest>,
-    /// "İndiriliyor · %48", "Duraklatıldı · %18", "Güncelleniyor · 4:12", "Oynuyor · 34 dk",
-    /// "Güncellendi".
+    /// "Downloading · 48%", "Paused · 18%", "Updating · 4:12", "Oynuyor · 34 dk",
+    /// "Updated".
     pub status: String,
-    /// "1,2 GB / 2,5 GB · 18 MB/sn · ~2 dk kaldı", "Başladı 21:10", "Bugün 2 sa 10 dk".
+    /// "1.2 GB / 2.5 GB · 18 MB/s · ~2 min left", "Started 21:10", "Today 2 h 10 min".
     pub detail: String,
     pub progress: Option<f32>,
     /// The download is paused: its bar goes grey.
@@ -579,7 +578,7 @@ pub struct ClaudeCard {
     /// The project folder.
     pub title: String,
     pub state: LiveState,
-    /// "Çalışıyor · 3:12", "İzin istiyor", "Bitti · 12 dk · 9 dosya", or the error.
+    /// "Working · 3:12", "Asking permission", "Bitti · 12 dk · 9 dosya", or the error.
     pub status: String,
     /// The last three steps, newest first (the first is what it does now).
     pub steps: Vec<(StepKind, String)>,
@@ -617,17 +616,17 @@ pub fn step_icon(kind: StepKind) -> Icon {
 /// Now Brief: the day's greeting, weather, the followed teams' matches and the open player.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BriefCard {
-    /// "Günaydın, Ekin"
+    /// "Good morning, Ekin"
     pub greeting: String,
-    /// "Perşembe, 22 Ekim"
+    /// "Thursday, October 22"
     pub date: String,
     pub weather: Option<BriefWeather>,
     /// At most three.
     pub matches: Vec<BriefMatchRow>,
     pub music: Option<BriefMusic>,
-    /// Dijital Denge's row: ("Ekran süresi · 3 sa 40 dk", "Bugün · VS Code 1 sa 50 dk").
+    /// Dijital Denge's row: ("Screen time · 3 h 40 min", "Today · VS Code 1 h 50 min").
     pub screen: Option<(String, String)>,
-    /// Just back from a lock: ("Sen yokken · 4 şey", "Claude bitti · pebbly").
+    /// Just back from a lock: ("While you were away · 4 things", "Claude bitti · pebbly").
     pub away: Option<(String, String)>,
 }
 
@@ -635,11 +634,11 @@ pub struct BriefCard {
 pub struct BriefWeather {
     pub symbol: String,
     pub temp: String,
-    /// "Parçalı bulutlu · 11° / 21°"
+    /// "Partly cloudy · 11° / 21°"
     pub summary: String,
     /// (hour, symbol, temperature), as the weather card's.
     pub hours: Vec<(String, String, String)>,
-    /// "15:00 civarı yağmur"
+    /// "Rain around 15:00"
     pub rain: Option<String>,
     pub fx: WeatherFx,
 }
@@ -648,7 +647,7 @@ pub struct BriefWeather {
 pub struct BriefMatchRow {
     pub home: CardTeam,
     pub away: CardTeam,
-    /// "65′ · Canlı", "20:00 · Süper Lig", "2–1 · Dün"
+    /// "65′ · Live", "20:00 · Süper Lig", "2–1 · Yesterday"
     pub status: String,
     pub live: bool,
 }
@@ -668,13 +667,13 @@ pub struct WeatherCard {
     pub city: String,
     pub symbol: String,
     pub temp: String,
-    /// "Açık · En düşük 11° · En yüksek 21°"
+    /// "Clear · Low 11° · High 21°"
     pub summary: String,
     /// (hour "21:00", symbol, temperature "17°")
     pub hours: Vec<(String, String, String)>,
     /// The sky now: the card's tint and its moving background.
     pub fx: WeatherFx,
-    /// The most pressing alert that applies: its kind, "Kuvvetli rüzgâr", "65 km/sa · 21:00".
+    /// The most pressing alert that applies: its kind, "Strong wind", "65 km/h · 21:00".
     pub alert: Option<(AlertKind, String, String)>,
 }
 
@@ -697,7 +696,7 @@ pub struct MatchCard {
     pub score: Option<(u8, u8)>,
     /// Local kick-off time ("21:30"), shown big before the match.
     pub kickoff: String,
-    /// The status capsule: "67′", "18 dk sonra", "Devre arası", "Maç sonu", ...
+    /// The status capsule: "67′", "In 18 min", "Half time", "Full time", ...
     pub capsule: String,
     pub live: bool,
     /// A goal moment: the capsule shows "GOL!" on the scorer's flood colour.
@@ -740,7 +739,7 @@ pub enum CardAction {
     Queue,
     /// A queue row: play it now (skipping to it).
     QueuePlay(usize),
-    /// The queue page's "Bağlantı ekle": the Spotify link on the clipboard joins the queue.
+    /// The queue page's "Add link": the Spotify link on the clipboard joins the queue.
     QueueAdd,
     /// A row of the output page (0 = the current device).
     OutputPick(usize),
@@ -748,7 +747,7 @@ pub enum CardAction {
     OutputSettings,
     /// The match card's ↗: the match page in the browser.
     MatchOpen,
-    /// The media card's "Sözler" / "Kapak" chip.
+    /// The media card's "Lyrics" / "Cover" chip.
     Lyrics,
     /// The media card's pin: keeps it open.
     Pin,
@@ -768,17 +767,17 @@ pub enum CardAction {
     BudsCustom(crate::activities::buds_controls::AmbientCustom),
     /// A switch and its new state.
     BudsToggle(crate::activities::buds_controls::Toggle, bool),
-    /// Find my earbuds' Başlat / Durdur, and a side's mute (0 left).
+    /// Find my earbuds' Start / Stop, and a side's mute (0 left).
     BudsFind,
     BudsMute(u8),
     /// What a long press does on the PC.
     BudsPc(crate::settings::BudsPcAction),
-    /// The offer's Bağlan (and Tekrar dene), Şimdi değil (and Kapat); the Sistem page's
-    /// Bağlantıyı kes.
+    /// The offer's Connect (and Try again), Not now (and Close); the System page's
+    /// Disconnect.
     BudsConnect,
     BudsDismiss,
     BudsDisconnect,
-    /// The fit test's Başlat / Durdur.
+    /// The fit test's Start / Stop.
     BudsFit,
     /// A shelf tile's close button (its index, newest first).
     ShelfRemove(usize),
@@ -809,7 +808,7 @@ pub enum CardAction {
     BriefAway,
     /// Dijital Denge's music row: the week's music card.
     WellbeingMusic,
-    /// The question card's "Kopyala": the answer onto the clipboard.
+    /// The question card's "Copy": the answer onto the clipboard.
     QuestionCopy,
 }
 
@@ -1162,10 +1161,10 @@ impl Painter<'_, '_> {
         if t.done {
             let y = (self.h - self.d(34.0)) / 2.0;
             let add = rect(self.w - self.d(148.0), y, self.d(64.0), self.d(34.0));
-            let add_label = trf("+{} dk", &[&crate::settings::current().timer_add_minutes]);
+            let add_label = crate::text::fill("+{} min", &[&crate::settings::current().timer_add_minutes]);
             self.chip(add, &add_label, white(0.14), CardAction::TimerAddMinute)?;
             let close = rect(self.w - self.d(78.0), y, self.d(64.0), self.d(34.0));
-            self.chip(close, "Kapat", white(0.14), CardAction::TimerClose)
+            self.chip(close, "Close", white(0.14), CardAction::TimerClose)
         } else {
             self.icon_button(Icon::Close, 77.0, CardAction::TimerClose)?;
             let (icon, action) = if t.paused { (Icon::Play, CardAction::TimerResume) } else { (Icon::Pause, CardAction::TimerPause) };
@@ -1209,14 +1208,14 @@ impl Painter<'_, '_> {
             _ => false,
         };
         if let Some(ask) = &c.ask {
-            self.ink.text(&trf("İzin istiyor · {}", &[&ask.tool]), rect(px, panel.top + d(14.0), pw, d(18.0)), &line(13.0, Weight::SemiBold, 1.0))?;
+            self.ink.text(&crate::text::fill("Asking permission · {}", &[&ask.tool]), rect(px, panel.top + d(14.0), pw, d(18.0)), &line(13.0, Weight::SemiBold, 1.0))?;
             if answerable {
                 self.ink.text(&ask.detail, rect(px, panel.top + d(38.0), pw, d(52.0)), &detail)?;
             } else {
                 self.ink.text(&ask.detail, rect(px, panel.top + d(38.0), pw, d(34.0)), &detail.ellipsis())?;
             }
             if !answerable {
-                self.ink.text(tr("Claude'un penceresinde yanıtla"), rect(px, panel.top + d(76.0), pw, d(16.0)), &line(12.0, Weight::Regular, 0.55))?;
+                self.ink.text("Answer in Claude's window", rect(px, panel.top + d(76.0), pw, d(16.0)), &line(12.0, Weight::Regular, 0.55))?;
             }
         } else if let (LiveState::Done, Some(summary)) = (c.state, &c.summary) {
             let wrap = TextStyle::new(Face::Text, Weight::Regular, d(13.0), white(0.9)).top().wrap();
@@ -1233,7 +1232,7 @@ impl Painter<'_, '_> {
             };
             match c.steps.first() {
                 Some((k, label)) => row(self, y, Some(*k), label, 13.0, Weight::SemiBold, 1.0)?,
-                None => row(self, y, None, tr("Düşünüyor"), 13.0, Weight::SemiBold, 1.0)?,
+                None => row(self, y, None, "Thinking", 13.0, Weight::SemiBold, 1.0)?,
             }
             y += d(26.0);
             if let Some((done, total, current)) = &c.tasks {
@@ -1262,20 +1261,20 @@ impl Painter<'_, '_> {
         // The footer: "Pencereye git" on the left, the ask's answers on the right.
         let fy = panel.bottom + d(14.0);
         if c.can_focus {
-            self.chip(rect(d(16.0), fy, d(124.0), d(34.0)), tr("Pencereye git"), white(0.12), CardAction::ClaudeFocus)?;
+            self.chip(rect(d(16.0), fy, d(124.0), d(34.0)), "Go to window", white(0.12), CardAction::ClaudeFocus)?;
         }
         if let Some(ClaudeAsk { key, .. }) = c.ask.as_ref().filter(|_| answerable) {
             let allow = rect(self.w - d(16.0) - d(96.0), fy, d(96.0), d(34.0));
             let deny = rect(allow.left - d(8.0) - d(84.0), fy, d(84.0), d(34.0));
-            self.chip(deny, tr("Reddet"), white(0.12), CardAction::ClaudeDeny(*key))?;
-            self.chip(allow, tr("İzin ver"), rgba(r, g, b, 1.0), CardAction::ClaudeAllow(*key))?;
+            self.chip(deny, "Deny", white(0.12), CardAction::ClaudeDeny(*key))?;
+            self.chip(allow, "Allow", rgba(r, g, b, 1.0), CardAction::ClaudeAllow(*key))?;
         }
         Ok(())
     }
 
     /// An app's card, laid out as Claude's: the icon and the title over who sent it, the ×; the
     /// text, the bar; "Sustur" on the left of the footer and the app's buttons on the right, the
-    /// last in its accent. A prompt has the exe's path in the panel and Reddet / İzin ver.
+    /// last in its accent. A prompt has the exe's path in the panel and Deny / Allow.
     fn app(&mut self, c: &AppCard) -> Result<()> {
         let d = |v: f32| v * self.s.0;
         let side = d(APP_CARD_ICON_DIP).round();
@@ -1287,7 +1286,7 @@ impl Painter<'_, '_> {
         let line = rect(text_x, d(40.0), text_w, d(18.0));
         if c.prompt {
             let asks = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), lighten(c.accent)).top().ellipsis();
-            self.ink.text(tr("Bildirim göstermek istiyor"), line, &asks)?;
+            self.ink.text("Wants to show notifications", line, &asks)?;
         } else {
             self.sender(c, &c.status, line, &TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).top().tabular())?;
         }
@@ -1305,12 +1304,12 @@ impl Painter<'_, '_> {
             let path = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.85)).top();
             let shown = self.end_kept(&c.text, pw, &path)?;
             self.ink.text(&shown, rect(px, panel.top + d(40.0), pw, d(18.0)), &path)?;
-            self.ink.text(tr("Yalnızca güvendiğin uygulamalara izin ver."), rect(px, panel.top + d(76.0), pw, d(16.0)), &TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.55)).top().ellipsis())?;
+            self.ink.text("Only allow apps you trust.", rect(px, panel.top + d(76.0), pw, d(16.0)), &TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.55)).top().ellipsis())?;
             let fy = panel.bottom + d(14.0);
             let allow = rect(self.w - d(16.0) - d(96.0), fy, d(96.0), d(34.0));
             let deny = rect(allow.left - d(8.0) - d(84.0), fy, d(84.0), d(34.0));
-            self.chip(deny, tr("Reddet"), white(0.12), CardAction::AppDeny(c.key))?;
-            return self.chip(allow, tr("İzin ver"), rgba(r, g, b, 1.0), CardAction::AppAllow(c.key));
+            self.chip(deny, "Deny", white(0.12), CardAction::AppDeny(c.key))?;
+            return self.chip(allow, "Allow", rgba(r, g, b, 1.0), CardAction::AppAllow(c.key));
         }
 
         let mut y = d(APP_BODY_TOP);
@@ -1328,7 +1327,7 @@ impl Painter<'_, '_> {
             y += d(14.0);
         }
         let fy = y + d(14.0);
-        self.chip(rect(d(16.0), fy, d(84.0), d(34.0)), tr("Sustur"), white(0.12), CardAction::AppMute(c.key))?;
+        self.chip(rect(d(16.0), fy, d(84.0), d(34.0)), "Mute", white(0.12), CardAction::AppMute(c.key))?;
         // The last button is the one in the accent; long labels are cut, never over "Sustur".
         let chip_text = TextStyle::new(Face::Text, Weight::SemiBold, d(13.5), white(1.0)).centered().ellipsis();
         let widths = c.buttons.iter().map(|l| self.ink.measure(l, &chip_text)).collect::<Result<Vec<f32>>>()?;
@@ -1450,7 +1449,7 @@ impl Painter<'_, '_> {
 
     fn stopwatch(&mut self, t: &StopwatchCard) -> Result<()> {
         self.accent_circle(Icon::Stopwatch)?;
-        self.big_time(&t.text, t.last_lap.as_deref().unwrap_or("Kronometre"))?;
+        self.big_time(&t.text, t.last_lap.as_deref().unwrap_or("Stopwatch"))?;
         self.icon_button(Icon::Flag, 119.0, CardAction::StopwatchLap)?;
         self.icon_button(Icon::Close, 77.0, CardAction::StopwatchClose)?;
         let (icon, action) = if t.paused { (Icon::Play, CardAction::StopwatchResume) } else { (Icon::Pause, CardAction::StopwatchPause) };
@@ -1500,10 +1499,9 @@ impl Painter<'_, '_> {
         self.ink.rrect(badge, d(10.0), comp)?;
         let initials: String = match m.competition.as_str() {
             c if c.contains("Süper Lig") => "SL".into(),
-            // The name is in the language it was asked in.
-            c if c.starts_with("Şampiyonlar") || c.starts_with("Champions") => tr("ŞL").into(),
-            c if c.starts_with("Avrupa") || c.starts_with("Europa") => tr("AL").into(),
-            c if c.starts_with("Konferans") || c.starts_with("Conference") => tr("KL").into(),
+            c if c.starts_with("Champions") => "CL".into(),
+            c if c.starts_with("Europa") => "EL".into(),
+            c if c.starts_with("Conference") => "ECL".into(),
             c => c.split_whitespace().filter_map(|w| w.chars().next()).filter(|c| c.is_uppercase()).take(2).collect(),
         };
         self.ink.text(&initials, badge, &TextStyle::new(Face::Text, Weight::Bold, d(8.5), white(1.0)).centered())?;
@@ -1587,7 +1585,7 @@ impl Painter<'_, '_> {
         }
         let shown: Vec<&MatchEvent> = m.events.iter().rev().take(5).collect::<Vec<_>>().into_iter().rev().collect();
         if shown.is_empty() {
-            self.ink.text(tr("Henüz gol yok"), panel, &TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.55)).centered())?;
+            self.ink.text("No goals yet", panel, &TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.55)).centered())?;
             return Ok(());
         }
         let top = panel.top + (panel.bottom - panel.top - shown.len() as f32 * d(20.0)) / 2.0;
@@ -1604,7 +1602,7 @@ impl Painter<'_, '_> {
                 EventKind::OwnGoal => " (KK)",
                 _ => "",
             };
-            let who = e.player.clone().unwrap_or_else(|| tr("Teknik ekip").into());
+            let who = e.player.clone().unwrap_or_else(|| "Coaching staff".into());
             let weight = if e.kind == EventKind::RedCard { Weight::Regular } else { Weight::SemiBold };
             let nst = TextStyle::new(Face::Text, weight, d(13.0), white(if e.kind == EventKind::RedCard { 0.88 } else { 1.0 })).ellipsis();
             let sst = TextStyle::new(Face::Text, Weight::Regular, d(13.0), white(0.55));
@@ -1669,7 +1667,7 @@ impl Painter<'_, '_> {
     fn match_pre(&mut self, m: &MatchCard) -> Result<()> {
         let d = |v: f32| v * self.s.0;
         if let Some((home_form, away_form)) = &m.form {
-            self.ink.text(tr("Son 5 maç"), rect(d(16.0), d(154.0), d(200.0), d(16.0)), &TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.62)).top())?;
+            self.ink.text("Last 5 matches", rect(d(16.0), d(154.0), d(200.0), d(16.0)), &TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.62)).top())?;
             let panel = rect(d(12.0), d(174.0), d(316.0), d(68.0));
             self.ink.rrect(panel, d(20.0), white(0.06))?;
             for (row, (team, form)) in [(&m.home, home_form), (&m.away, away_form)].into_iter().enumerate() {
@@ -1701,20 +1699,20 @@ impl Painter<'_, '_> {
     }
 
     /// The city and the weather now on top, the next hours in a row below.
-    /// "Raf" with its count and the "Temizle" chip, then the tiles: the preview edge to edge with
+    /// "Shelf" with its count and the "Clear" chip, then the tiles: the preview edge to edge with
     /// the name on a scrim, or the type's colour and glyph; the hovered tile gets a ring and its
     /// close button.
     fn shelf(&mut self, c: &ShelfCard) -> Result<()> {
         let d = |v: f32| v * self.s.0;
         let l = shelf_layout(c.tiles.len(), self.s);
         let title = TextStyle::new(Face::Text, Weight::SemiBold, d(16.0), white(1.0)).top();
-        self.ink.text(tr("Raf"), rect(d(20.0), d(18.0), d(120.0), d(22.0)), &title)?;
+        self.ink.text("Shelf", rect(d(20.0), d(18.0), d(120.0), d(22.0)), &title)?;
         let count = TextStyle::new(Face::Text, Weight::Regular, d(16.0), white(0.4)).top();
-        let count_x = d(20.0) + self.ink.measure(tr("Raf"), &title)? + d(6.0);
+        let count_x = d(20.0) + self.ink.measure("Shelf", &title)? + d(6.0);
         self.ink.text(&c.tiles.len().to_string(), rect(count_x, d(18.0), d(40.0), d(22.0)), &count)?;
         let chip = l.clear;
         self.ink.rrect(chip, (chip.bottom - chip.top) / 2.0, white(0.09))?;
-        self.ink.text(tr("Temizle"), chip, &TextStyle::new(Face::Text, Weight::Medium, d(12.0), white(0.85)).centered())?;
+        self.ink.text("Clear", chip, &TextStyle::new(Face::Text, Weight::Medium, d(12.0), white(0.85)).centered())?;
         self.hits.push((chip, CardAction::ShelfClear));
         let radius = d(18.0);
         let name = TextStyle::new(Face::Text, Weight::Medium, d(11.0), white(0.95)).ellipsis();
@@ -1898,7 +1896,7 @@ impl Painter<'_, '_> {
     fn away(&mut self, c: &AwayCard) -> Result<()> {
         let d = |v: f32| v * self.s.0;
         let title = TextStyle::new(Face::Display, Weight::Bold, d(22.0), white(1.0)).top().ellipsis();
-        self.ink.text(tr("Sen yokken"), rect(d(20.0), d(20.0), self.w - d(100.0), d(30.0)), &title)?;
+        self.ink.text("While you were away", rect(d(20.0), d(20.0), self.w - d(100.0), d(30.0)), &title)?;
         let sub = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).top().ellipsis();
         self.ink.text(&c.span, rect(d(20.0), d(52.0), self.w - d(100.0), d(18.0)), &sub)?;
         let (r, g, b) = timer_accent();
@@ -1930,7 +1928,7 @@ impl Painter<'_, '_> {
         }
         if c.more > 0 {
             let more = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.6));
-            self.ink.text(&trf("+{} daha", &[&c.more]), rect(d(64.0), d(y), self.w - d(92.0), d(AWAY_MORE - 6.0)), &more)?;
+            self.ink.text(&crate::text::fill("+{} more", &[&c.more]), rect(d(64.0), d(y), self.w - d(92.0), d(AWAY_MORE - 6.0)), &more)?;
         }
         Ok(())
     }
@@ -1989,7 +1987,7 @@ impl Painter<'_, '_> {
         let (r, g, b) = WELLBEING_ACCENT;
         let green = rgba(r, g, b, 1.0);
         let label = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.6)).top();
-        self.ink.text(tr("Dijital Denge"), rect(d(20.0), d(20.0), d(200.0), d(18.0)), &label)?;
+        self.ink.text("Digital Wellbeing", rect(d(20.0), d(20.0), d(200.0), d(18.0)), &label)?;
         let total = TextStyle::new(Face::Display, Weight::Bold, d(30.0), white(1.0)).top().tabular();
         self.ink.text(&c.total, rect(d(20.0), d(38.0), self.w - d(100.0), d(40.0)), &total)?;
         let caption = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).top().ellipsis();
@@ -2015,7 +2013,7 @@ impl Painter<'_, '_> {
         // The apps: icon, name and time, the share's bar under the name.
         let mut y = WELL_HEADER + WELL_WEEK + 10.0;
         if c.apps.is_empty() {
-            self.ink.text(tr("Bugün henüz ekran süresi yok"), rect(d(24.0), d(y), self.w - d(48.0), d(WELL_ROW)), &TextStyle::new(Face::Text, Weight::Regular, d(13.0), white(0.6)))?;
+            self.ink.text("No screen time yet today", rect(d(24.0), d(y), self.w - d(48.0), d(WELL_ROW)), &TextStyle::new(Face::Text, Weight::Regular, d(13.0), white(0.6)))?;
         }
         for a in &c.apps {
             let icon = rect(d(24.0), d(y + 8.0), d(24.0), d(24.0));
@@ -2047,9 +2045,9 @@ impl Painter<'_, '_> {
         Ok(())
     }
 
-    /// Claude's mark and "Claude'a sor"; the field with what's typed (its end when it runs long)
+    /// Claude's mark and "Ask Claude"; the field with what's typed (its end when it runs long)
     /// and the caret; then the answer, scrolled to its end while it's written (`answer`: how far
-    /// it runs past its area), and "Kopyala" once it's whole.
+    /// it runs past its area), and "Copy" once it's whole.
     fn question(&mut self, c: &QuestionCard, answer: &mut Option<f32>) -> Result<()> {
         let d = |v: f32| v * self.s.0;
         let (r, g, b) = CLAUDE_ACCENT;
@@ -2058,10 +2056,10 @@ impl Painter<'_, '_> {
         let inset = d(28.0) * 0.22;
         self.ink.svg(CLAUDE_ICON, D2D_RECT_F { left: mark.left + inset, top: mark.top + inset, right: mark.right - inset, bottom: mark.bottom - inset }, white(1.0))?;
         let title = TextStyle::new(Face::Text, Weight::SemiBold, d(15.0), white(1.0)).ellipsis();
-        self.ink.text(tr("Claude'a sor"), rect(d(58.0), d(14.0), self.w - d(58.0) - d(130.0), d(28.0)), &title)?;
+        self.ink.text("Ask Claude", rect(d(58.0), d(14.0), self.w - d(58.0) - d(130.0), d(28.0)), &title)?;
         if c.show == QuestionShow::Idle {
             let hint = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.45)).trailing();
-            self.ink.text(tr("Enter ile sor"), rect(self.w - d(20.0) - d(130.0), d(14.0), d(130.0), d(28.0)), &hint)?;
+            self.ink.text("Enter to ask", rect(self.w - d(20.0) - d(130.0), d(14.0), d(130.0), d(28.0)), &hint)?;
         }
 
         let field = rect(d(12.0), d(QUESTION_HEADER), self.w - d(24.0), d(QUESTION_FIELD));
@@ -2072,7 +2070,7 @@ impl Painter<'_, '_> {
         // Empty, the caret stands just before the placeholder's first letter.
         let mut caret_x = left - d(4.0);
         if c.question.is_empty() {
-            self.ink.text(tr("Bir şey sor…"), D2D_RECT_F { left, right, ..field }, &TextStyle::new(Face::Text, Weight::Regular, d(14.0), white(0.45)))?;
+            self.ink.text("Ask something…", D2D_RECT_F { left, right, ..field }, &TextStyle::new(Face::Text, Weight::Regular, d(14.0), white(0.45)))?;
         } else {
             // A long question shows its end, where the caret is.
             let tw = self.ink.measure(&c.question, &typed)?;
@@ -2095,7 +2093,7 @@ impl Painter<'_, '_> {
         let area = rect(d(20.0), d(top), self.w - d(40.0), d(c.lines.clamp(1, QUESTION_MAX_LINES) as f32 * QUESTION_LINE + 8.0));
         let (aw, ah) = (area.right - area.left, area.bottom - area.top);
         let (text, alpha) = match c.show {
-            QuestionShow::Thinking => (tr("Düşünüyor…"), 0.6),
+            QuestionShow::Thinking => ("Thinking…", 0.6),
             QuestionShow::Problem => (c.answer.as_str(), 0.7),
             _ => (c.answer.as_str(), 0.92),
         };
@@ -2130,7 +2128,7 @@ impl Painter<'_, '_> {
     fn music(&mut self, c: &MusicCard) -> Result<()> {
         let d = |v: f32| v * self.s.0;
         let label = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.6)).top();
-        self.ink.text(tr("Bu hafta"), rect(d(20.0), d(20.0), d(200.0), d(18.0)), &label)?;
+        self.ink.text("This week", rect(d(20.0), d(20.0), d(200.0), d(18.0)), &label)?;
         let total = TextStyle::new(Face::Display, Weight::Bold, d(30.0), white(1.0)).top().tabular();
         self.ink.text(&c.total, rect(d(20.0), d(38.0), self.w - d(100.0), d(40.0)), &total)?;
         let caption = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).top().ellipsis();
@@ -2147,7 +2145,7 @@ impl Painter<'_, '_> {
         self.ink.rrect(rect(d(12.0), d(WELL_HEADER), self.w - d(24.0), d(tracks_h)), d(24.0), white(0.06))?;
         let mut y = WELL_HEADER + 8.0;
         if c.tracks.is_empty() {
-            self.ink.text(tr("Bu hafta henüz müzik yok"), rect(d(24.0), d(y), self.w - d(48.0), d(MUSIC_ROW)), &TextStyle::new(Face::Text, Weight::Regular, d(13.0), white(0.6)))?;
+            self.ink.text("No music yet this week", rect(d(24.0), d(y), self.w - d(48.0), d(MUSIC_ROW)), &TextStyle::new(Face::Text, Weight::Regular, d(13.0), white(0.6)))?;
         }
         let side = d(28.0).round();
         for (i, t) in c.tracks.iter().enumerate() {
@@ -2233,7 +2231,7 @@ impl Painter<'_, '_> {
         Ok(())
     }
 
-    /// "Ses çıkışı": back, title and what's playing, Windows' sound settings; the current device
+    /// "Sound output": back, title and what's playing, Windows' sound settings; the current device
     /// with its volume; then the other devices (three at a time, the rest scroll).
     fn output(&mut self, card: &MediaCard, page: &OutputPage) -> Result<()> {
         let d = |v: f32| v * self.s.0;
@@ -2251,7 +2249,7 @@ impl Painter<'_, '_> {
         self.ink.text(&glyph(Icon::Back).to_string(), back, &icon_st(15.0))?;
         self.hits.push((back, CardAction::OutputBack));
         let title = TextStyle::new(Face::Text, Weight::SemiBold, d(17.0), white(1.0)).top();
-        self.ink.text(tr("Ses çıkışı"), rect(d(62.0), d(14.0), d(220.0), d(22.0)), &title)?;
+        self.ink.text("Sound output", rect(d(62.0), d(14.0), d(220.0), d(22.0)), &title)?;
         let sub = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.65)).top().ellipsis();
         self.ink.text(&page.subtitle, rect(d(62.0), d(37.0), d(222.0), d(16.0)), &sub)?;
         let gear = rect(self.w - d(52.0), d(16.0), d(36.0), d(36.0));
@@ -2282,7 +2280,7 @@ impl Painter<'_, '_> {
             let glyph_icon = if page.muted { Icon::Mute } else { Icon::Volume };
             self.ink.text(&glyph(glyph_icon).to_string(), speaker, &icon_st(15.0))?;
             self.hits.push((speaker, CardAction::OutputMute));
-            let label = if page.muted { tr("Sessiz").to_string() } else { crate::i18n::percent((v * 100.0).round() as u32) };
+            let label = if page.muted { "Muted".to_string() } else { crate::text::percent((v * 100.0).round() as u32) };
             let value = TextStyle::new(Face::Text, Weight::SemiBold, d(12.0), white(0.9)).tabular().trailing();
             self.ink.text(&label, rect(track.right - d(72.0), track.top, d(60.0), d(32.0)), &value)?;
             *self.volume = Some((rect(track.left + d(36.0), track.top - d(4.0), track.right - track.left - d(36.0), d(40.0)), track.left, track.right));
@@ -2314,7 +2312,7 @@ impl Painter<'_, '_> {
         Ok(())
     }
 
-    /// "Sıradakiler": back, title and what's playing, "Bağlantı ekle"; then what plays next (five
+    /// "Up next": back, title and what's playing, "Add link"; then what plays next (five
     /// at a time, the rest scroll), or a line saying why there's no list.
     fn queue(&mut self, card: &MediaCard, page: &QueuePage) -> Result<()> {
         let d = |v: f32| v * self.s.0;
@@ -2324,7 +2322,7 @@ impl Painter<'_, '_> {
         self.ink.text(&glyph(Icon::Back).to_string(), back, &icon_st(15.0))?;
         self.hits.push((back, CardAction::OutputBack));
 
-        let label = tr("Bağlantı ekle");
+        let label = "Add link";
         let chip_text = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0));
         let add_w = self.ink.measure(label, &chip_text)? + d(44.0);
         let add = rect(self.w - d(16.0) - add_w, d(20.0), add_w, d(28.0));
@@ -2335,7 +2333,7 @@ impl Painter<'_, '_> {
 
         let head_w = add.left - d(62.0 + 8.0);
         let title = TextStyle::new(Face::Text, Weight::SemiBold, d(17.0), white(1.0)).top().ellipsis();
-        self.ink.text(tr("Sıradakiler"), rect(d(62.0), d(14.0), head_w, d(22.0)), &title)?;
+        self.ink.text("Up next", rect(d(62.0), d(14.0), head_w, d(22.0)), &title)?;
         let sub = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.65)).top().ellipsis();
         self.ink.text(&page.subtitle, rect(d(62.0), d(37.0), head_w, d(16.0)), &sub)?;
 
@@ -2460,7 +2458,7 @@ impl Painter<'_, '_> {
             chips_right = queue.left - d(8.0);
         }
         if card.lyrics.is_some() {
-            let label = if card.show_lyrics { tr("Kapak") } else { tr("Sözler") };
+            let label = if card.show_lyrics { "Cover" } else { "Lyrics" };
             let st = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0));
             let chip_w = self.ink.measure(label, &st)? + d(24.0);
             let chip = rect(chips_right - chip_w, band.top + d(12.0), chip_w, d(28.0));
@@ -2516,7 +2514,9 @@ impl Painter<'_, '_> {
             let chip_w = text_w + d(44.0);
             let chip = rect(self.w - d(16.0) - chip_w, d(200.0 - k), chip_w, d(28.0));
             self.ink.rrect(chip, d(14.0), white(0.14))?;
-            let icon = if output.to_lowercase().contains("hoparl") { Icon::Speaker } else { Icon::Headphones };
+            // Windows names the device in its own language ("Speakers", "Hoparlör").
+            let lower = output.to_lowercase();
+            let icon = if lower.contains("speaker") || lower.contains("hoparl") { Icon::Speaker } else { Icon::Headphones };
             let glyph_st = TextStyle::new(Face::Icons, Weight::Regular, d(14.0), white(1.0)).centered();
             self.ink.text(&glyph(icon).to_string(), rect(chip.left + d(10.0), chip.top, d(16.0), d(28.0)), &glyph_st)?;
             self.ink.text(output, rect(chip.left + d(32.0), chip.top, text_w + d(2.0), d(28.0)), &chip_text.ellipsis())?;
@@ -2604,7 +2604,7 @@ impl Painter<'_, '_> {
         let pad = self.d(3.0);
         let sel = D2D_RECT_F { left: selected.left + pad, top: selected.top + pad, right: selected.right - pad, bottom: selected.bottom - pad };
         self.ink.rrect(sel, self.d(16.0), white(0.18))?;
-        for (area, label, on, stopwatch) in [(timer_tab, tr("Zamanlayıcı"), !p.stopwatch_tab, false), (watch_tab, tr("Kronometre"), p.stopwatch_tab, true)] {
+        for (area, label, on, stopwatch) in [(timer_tab, "Timer", !p.stopwatch_tab, false), (watch_tab, "Stopwatch", p.stopwatch_tab, true)] {
             let st = TextStyle::new(Face::Text, Weight::SemiBold, self.d(13.5), white(if on { 1.0 } else { 0.7 })).centered();
             self.ink.text(label, area, &st)?;
             self.hits.push((area, CardAction::PickerTab(stopwatch)));
@@ -2614,7 +2614,7 @@ impl Painter<'_, '_> {
             let st = TextStyle::new(Face::Display, Weight::Light, self.d(40.0), white(0.45)).centered().tabular();
             self.ink.text(&crate::activities::timer::format_stopwatch(0), rect(l, self.d(74.0), inner, self.d(56.0)), &st)?;
             let note = TextStyle::new(Face::Text, Weight::Regular, self.d(13.0), white(0.7)).centered();
-            self.ink.text(tr("Başlat'a basınca saymaya başlar"), rect(l, self.d(140.0), inner, self.d(24.0)), &note)?;
+            self.ink.text("Counts once you press Start", rect(l, self.d(140.0), inner, self.d(24.0)), &note)?;
         } else {
             // Wheel fields: HH : MM : SS; the mouse wheel over a field turns it.
             let field_w = self.d(76.0);
@@ -2627,7 +2627,7 @@ impl Painter<'_, '_> {
                 let st = TextStyle::new(Face::Display, weight, self.d(40.0), white(alpha)).centered().tabular();
                 self.ink.text(&format!("{value:02}"), area, &st)?;
                 let unit = TextStyle::new(Face::Text, Weight::Regular, self.d(11.5), white(0.6)).centered();
-                self.ink.text(tr([n_("sa"), n_("dk"), n_("sn")][i]), rect(x, self.d(118.0), field_w, self.d(16.0)), &unit)?;
+                self.ink.text(["h", "min", "s"][i], rect(x, self.d(118.0), field_w, self.d(16.0)), &unit)?;
                 self.hits.push((area, CardAction::PickerField(i as u8)));
                 if i < 2 {
                     let colon = TextStyle::new(Face::Display, Weight::Light, self.d(32.0), white(0.45)).centered();
@@ -2644,13 +2644,13 @@ impl Painter<'_, '_> {
                 let on = p.total_ms() == *minutes as u64 * 60_000;
                 let (r, g, b) = timer_accent();
                 let fill = if on { rgba(r, g, b, 0.55) } else { white(0.12) };
-                self.chip(area, &trf("{} dk", &[minutes]), fill, CardAction::PickPreset(*minutes))?;
+                self.chip(area, &crate::text::fill("{} min", &[minutes]), fill, CardAction::PickPreset(*minutes))?;
             }
         }
         // Start.
         let (r_, g_, b_) = timer_accent();
         let start = rect(l, self.h - self.d(18.0 + 46.0), inner, self.d(46.0));
-        self.chip(start, tr("Başlat"), rgba(r_, g_, b_, 1.0), CardAction::PickerStart)
+        self.chip(start, "Start", rgba(r_, g_, b_, 1.0), CardAction::PickerStart)
     }
 }
 
@@ -2661,19 +2661,19 @@ mod tests {
     fn brief(weather: bool, rain: bool, matches: usize, music: bool, screen: bool) -> BriefCard {
         let team = || CardTeam { name: "FB".into(), code: "FB".into(), palette: TeamPalette { tint: [0x0B, 0x1E, 0x5B], flood: [0x0B, 0x1E, 0x5B], headline: [255, 255, 255] }, crest: None };
         BriefCard {
-            greeting: "Günaydın, Ekin".into(),
-            date: "Perşembe, 22 Ekim".into(),
+            greeting: "Good morning, Ekin".into(),
+            date: "Thursday, October 22".into(),
             weather: weather.then(|| BriefWeather {
                 symbol: "☀\u{FE0F}".into(),
                 temp: "18°".into(),
-                summary: "Açık · 11° / 21°".into(),
+                summary: "Clear · 11° / 21°".into(),
                 hours: vec![],
-                rain: rain.then(|| "15:00 civarı yağmur".into()),
+                rain: rain.then(|| "Rain around 15:00".into()),
                 fx: WeatherFx::Sunny,
             }),
             matches: (0..matches).map(|_| BriefMatchRow { home: team(), away: team(), status: "20:00 · Süper Lig".into(), live: false }).collect(),
             music: music.then(|| BriefMusic { title: "t".into(), artist: "a".into(), art: None, art_size: (0, 0), playing: true }),
-            screen: screen.then(|| ("Ekran süresi · 3 sa 40 dk".into(), "Bugün · VS Code 1 sa 50 dk".into())),
+            screen: screen.then(|| ("Screen time · 3 h 40 min".into(), "Today · VS Code 1 h 50 min".into())),
             away: None,
         }
     }
@@ -2681,14 +2681,14 @@ mod tests {
     #[test]
     fn the_away_row_is_the_screen_rows_shape() {
         let h = |b: BriefCard| card_size_dip(&CardContent::Brief(Box::new(b))).1;
-        let back = BriefCard { away: Some(("Sen yokken · 4 şey".into(), "Claude bitti · pebbly".into())), ..brief(false, false, 0, false, false) };
+        let back = BriefCard { away: Some(("While you were away · 4 things".into(), "Claude bitti · pebbly".into())), ..brief(false, false, 0, false, false) };
         assert_eq!(h(back), 84.0 + 68.0);
     }
 
     #[test]
     fn the_question_card_grows_with_its_answer() {
         let card = |show, lines, copy: bool| {
-            CardContent::Question(Box::new(QuestionCard { question: "?".into(), caret: true, show, answer: String::new(), lines, scroll: None, copy: copy.then(|| "Kopyala".into()) }))
+            CardContent::Question(Box::new(QuestionCard { question: "?".into(), caret: true, show, answer: String::new(), lines, scroll: None, copy: copy.then(|| "Copy".into()) }))
         };
         assert_eq!(card_size_dip(&card(QuestionShow::Idle, 0, false)), (370.0, 52.0 + 40.0 + 16.0), "the field alone");
         assert_eq!(card_size_dip(&card(QuestionShow::Thinking, 1, false)).1, 52.0 + 40.0 + 12.0 + 19.0 + 8.0 + 16.0);
@@ -2700,7 +2700,7 @@ mod tests {
 
     #[test]
     fn the_weeks_music_is_as_tall_as_its_rows() {
-        let row = || MusicRow { title: "t".into(), artist: "a".into(), plays: "3 kez".into(), accent: (0, 0, 0) };
+        let row = || MusicRow { title: "t".into(), artist: "a".into(), plays: "3 plays".into(), accent: (0, 0, 0) };
         let card = |tracks: usize, artists: usize| {
             CardContent::Music(Box::new(MusicCard {
                 total: String::new(),
@@ -2718,7 +2718,7 @@ mod tests {
             week: [0.0; 7],
             days: [""; 7],
             apps: vec![],
-            music: music.then(|| ("Haftanın müziği · 6 sa".into(), "t · a".into())),
+            music: music.then(|| ("This week's music · 6 h".into(), "t · a".into())),
         };
         let h = |c: WellbeingCard| card_size_dip(&CardContent::Wellbeing(Box::new(c))).1;
         assert_eq!(h(well(true)) - h(well(false)), 68.0, "the music row: the brief's link shape");
@@ -2726,7 +2726,7 @@ mod tests {
 
     #[test]
     fn the_away_card_is_as_tall_as_its_rows() {
-        let row = || AwayRow { kind: AwayKind::Timer, text: "Zamanlayıcı bitti".into(), time: "17:05".into(), crest: None };
+        let row = || AwayRow { kind: AwayKind::Timer, text: "Timer finished".into(), time: "17:05".into(), crest: None };
         let card = |n: usize, more: usize| CardContent::Away(Box::new(AwayCard { span: String::new(), rows: (0..n).map(|_| row()).collect(), more }));
         assert_eq!(card_size_dip(&card(1, 0)), (370.0, 72.0 + 8.0 + 16.0 + 44.0 + 12.0), "the header, the panel round one row");
         assert_eq!(card_size_dip(&card(6, 3)).1, 72.0 + 8.0 + 16.0 + 6.0 * 44.0 + 28.0 + 12.0, "and the +3 daha line");
@@ -2761,7 +2761,7 @@ mod tests {
         assert_eq!(chips[1].left - chips[0].right, 10.0, "8 DIP apart");
         let h = card_size_dip(&CardContent::Shelf(shelf_card(5))).1 * 1.25;
         assert!((h - chips[0].bottom - 20.0).abs() <= 1.0, "16 DIP below");
-        // The widest three (one picture, in Turkish) fit inside the tiles' width.
+        // The widest three (one picture) fit inside the tiles' width.
         let three = shelf_chips(&[38.0 * 1.25, 78.0 * 1.25, 37.0 * 1.25], 1, &s);
         assert!(three[2].right <= tiles[3].right, "{three:?}");
     }
@@ -2781,7 +2781,7 @@ mod tests {
     fn shelf_tiles_line_up_with_the_header() {
         let s = Scale(1.25);
         let l = shelf_layout(4, &s);
-        assert!((l.tiles[0].left - 20.0 * 1.25).abs() <= 1.0, "first tile under \"Raf\"'s left edge");
+        assert!((l.tiles[0].left - 20.0 * 1.25).abs() <= 1.0, "first tile under \"Shelf\"'s left edge");
         assert!((l.tiles[3].right - 350.0 * 1.25).abs() <= 1.0, "last tile under the chip's right edge");
         assert!((l.clear.right - 350.0 * 1.25).abs() <= 1.0);
     }
@@ -2807,7 +2807,7 @@ mod tests {
     fn app_card() -> AppCard {
         AppCard {
             key: 1,
-            title: "Yedekleme".into(),
+            title: "Backing up".into(),
             name: "Ekin".into(),
             exe: "ekin.exe".into(),
             text: String::new(),
@@ -2825,7 +2825,7 @@ mod tests {
         let h = |c: AppCard| card_size_dip(&CardContent::App(Box::new(c))).1;
         let bare = h(app_card());
         assert_eq!(bare, 134.0, "the header and the footer, 12 DIP under its chips as Claude's");
-        assert_eq!(h(AppCard { text: "kısa".into(), ..app_card() }), bare + 22.0, "one line");
+        assert_eq!(h(AppCard { text: "short".into(), ..app_card() }), bare + 22.0, "one line");
         assert_eq!(h(AppCard { text: "a".repeat(120), ..app_card() }), bare + 58.0, "three lines at most");
         assert_eq!(h(AppCard { progress: Some(40), ..app_card() }), bare + 14.0);
         assert_eq!(card_size_dip(&CardContent::App(Box::new(AppCard { prompt: true, ..app_card() }))), (370.0, 236.0), "as Claude's ask");
@@ -2849,7 +2849,7 @@ mod tests {
 
     #[test]
     fn app_text_lines_follow_its_length() {
-        assert_eq!((app_text_lines(""), app_text_lines("kısa"), app_text_lines(&"ş".repeat(60)), app_text_lines(&"a".repeat(500))), (0, 1, 2, 3));
+        assert_eq!((app_text_lines(""), app_text_lines("short"), app_text_lines(&"é".repeat(60)), app_text_lines(&"a".repeat(500))), (0, 1, 2, 3));
     }
 
     #[test]
@@ -2863,7 +2863,7 @@ mod tests {
             key: 1,
             title: "pebbly".into(),
             state: if ask { LiveState::Wait } else { LiveState::Run },
-            status: "Çalışıyor · 3:12".into(),
+            status: "Working · 3:12".into(),
             steps: vec![],
             tasks: None,
             summary: None,
@@ -2875,8 +2875,8 @@ mod tests {
     #[test]
     fn claude_card_grows_a_footer_for_its_buttons() {
         assert_eq!(card_size_dip(&CardContent::Claude(Box::new(claude(false, false)))), (370.0, 192.0));
-        assert_eq!(card_size_dip(&CardContent::Claude(Box::new(claude(true, false)))), (370.0, 236.0), "İzin ver / Reddet");
-        assert_eq!(card_size_dip(&CardContent::Claude(Box::new(claude(false, true)))), (370.0, 236.0), "Pencereye git");
+        assert_eq!(card_size_dip(&CardContent::Claude(Box::new(claude(true, false)))), (370.0, 236.0), "Allow / Deny");
+        assert_eq!(card_size_dip(&CardContent::Claude(Box::new(claude(false, true)))), (370.0, 236.0), "Go to window");
         assert_eq!(card_radius_dip(&CardContent::Claude(Box::new(claude(false, false)))), 36.0);
     }
 
@@ -2900,10 +2900,10 @@ mod tests {
     fn output_sublines() {
         use crate::platform::audio::OutputBus;
         let buds = BudsSnapshot { left: 74, right: 69, case: None, noise: None, worn: Default::default(), ..Default::default() };
-        assert_eq!(output_subline(OutputBus::Bluetooth, Some(&buds)), "Bluetooth · Sol %74 · Sağ %69");
+        assert_eq!(output_subline(OutputBus::Bluetooth, Some(&buds)), "Bluetooth · L 74% · R 69%");
         assert_eq!(output_subline(OutputBus::Bluetooth, None), "Bluetooth");
-        assert_eq!(output_subline(OutputBus::Virtual, None), "Sanal");
-        assert_eq!(output_subline(OutputBus::Internal, None), "Dahili");
+        assert_eq!(output_subline(OutputBus::Virtual, None), "Virtual");
+        assert_eq!(output_subline(OutputBus::Internal, None), "Built-in");
         assert_eq!(output_subline(OutputBus::Usb, None), "USB");
     }
 

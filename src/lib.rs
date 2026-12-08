@@ -3,7 +3,7 @@
 pub mod activities;
 pub mod app;
 pub mod claude_hooks;
-pub mod i18n;
+pub mod text;
 pub mod legacy;
 pub mod platform;
 pub mod render;

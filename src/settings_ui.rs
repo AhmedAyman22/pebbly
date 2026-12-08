@@ -1,13 +1,12 @@
-//! The settings window's logic that isn't drawing: the search index and its Turkish folding,
+//! The settings window's logic that isn't drawing: the search index and its case folding,
 //! fullscreen exception names, the timer presets, team crest stand-ins (design:
 //! docs/superpowers/designs/2026-10-20-settings-v2/notes.md §5.12, §5.16, §9).
 
 use crate::activities::buds::Paired;
-use crate::i18n::{n_, tr, trf};
 use crate::settings::BudsDevice;
 
 /// Sidebar order; `SearchHit::page` and the window's `Store.page` index this.
-pub const PAGES: [&str; 11] = [n_("Görünüm"), n_("Genel"), n_("Medya"), n_("Zamanlayıcı"), n_("Galaxy Buds"), n_("Canlı maç"), n_("Tam ekran"), n_("Hakkında"), n_("Sistem"), n_("Oyunlar"), n_("Dijital Denge")];
+pub const PAGES: [&str; 11] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing"];
 
 /// One searchable row: page, row key (the window scrolls to it), section, title, description,
 /// extra words people might type.
@@ -26,118 +25,105 @@ const fn e(page: u8, row: &'static str, section: &'static str, title: &'static s
 
 /// Every setting row, in page order (notes §10).
 pub const INDEX: &[Entry] = &[
-    e(0, "pill-size", n_("Pil"), n_("Pil boyutu"), n_("Yükseklik 32 DIP"), "büyük küçük normal boyut"),
-    e(0, "pill-offset", n_("Pil"), n_("Konum"), n_("Görev çubuğunun ortasından sola ya da sağa"), "ortala kaydır sol sağ yer"),
-    e(0, "pill-opacity", n_("Pil"), n_("Zemin opaklığı"), n_("Zamanlayıcı, kronometre, Buds ve maç pillerinde; medya pili kapağın renginde kalır"), "saydamlık şeffaflık opacity zemin"),
-    e(0, "pill-slivers", n_("Pil"), n_("Arkadaki etkinlikleri göster"), n_("Öndeki pilin sağından taşan ince şeritler"), "şerit yığın arka"),
-    e(0, "wallpaper-accent", n_("Renk"), n_("Duvar kâğıdından"), n_("Vurgu rengi duvar kâğıdının renginden gelir; gri bir duvar kâğıdında seçtiğin renk"), "duvar kağıdı arka plan masaüstü renk palet one ui material you"),
-    e(0, "accent", n_("Renk"), n_("Vurgu rengi"), n_("Zamanlayıcı, kronometre ve seçici"), "renk accent mor mavi"),
-    e(0, "cover-color", n_("Renk"), n_("Kapak rengini kullan"), n_("Medya pili ve kartı albüm kapağının rengini alır; kapalıyken uygulamanın rengini"), "albüm kapak renk"),
-    e(0, "card-size", n_("Kart"), n_("Kart boyutu"), n_("Kompakt ya da büyük"), "kompakt büyük boyut"),
-    e(0, "card-blur", n_("Kart"), n_("Bulanıklık"), n_("Kartın arkasındaki masaüstü bulanıklaşır"), "blur saydam akrilik malzeme"),
-    e(0, "darkness", n_("Kart"), n_("Malzeme koyuluğu"), n_("Bulanık zeminin ne kadar karartılacağı"), "koyu karanlık malzeme"),
-    e(0, "saturation", n_("Kart"), n_("Renk doygunluğu"), n_("Bulanık zeminin renk canlılığı"), "doygunluk canlı malzeme saturation"),
-    e(0, "speed", n_("Hareket"), n_("Animasyon hızı"), n_("Pilin büyüyüp küçülmesi, kartın açılması, içerik geçişleri"), "animasyon hız yavaş hızlı kapalı"),
-    e(0, "marquee", n_("Hareket"), n_("Kayan başlık"), n_("Pile sığmayan şarkı adı"), "kayma marquee başlık"),
-    e(0, "marquee-speed", n_("Hareket"), n_("Kayma hızı"), n_("Kayan başlığın hızı"), "kayma hız marquee"),
-    e(1, "language", n_("Dil"), n_("Arayüzün dili"), n_("Otomatik: Windows'unki; Türkçe ya da İngilizce"), "dil language english ingilizce türkçe turkish arayüz"),
-    e(1, "autostart", n_("Başlangıç"), n_("Windows ile başlat"), n_("Oturum açınca Pebbly kendiliğinden çalışır"), "başlangıç açılış otomatik"),
-    e(1, "hotkey", n_("Kısayol ve tepsi"), n_("Seçici kısayolu"), n_("Zamanlayıcı seçicisini açar"), "klavye tuş hotkey win alt"),
-    e(1, "question-hotkey", n_("Kısayol ve tepsi"), n_("Claude'a sor"), n_("Kartta bir yazı kutusu açar, cevap Claude Code'dan akar; pile Ctrl ile tıklamak da açar"), "claude soru sor yapay zeka ai kısayol spotlight"),
-    e(1, "tray-click", n_("Kısayol ve tepsi"), n_("Tepsi simgesine sol tık"), n_("Zamanlayıcı seçicisi ya da ayarlar"), "tepsi simge tray"),
-    e(1, "close-on-leave", n_("Kart ve etkileşim"), n_("Fare ayrılınca kartı kapat"), n_("Fare karttan uzaklaşınca kart kapanır"), "kapat fare"),
-    e(1, "leave-ms", n_("Kart ve etkileşim"), n_("Kapanma gecikmesi"), n_("Fare ayrıldıktan sonra kartın kapanma süresi"), "gecikme süre kapanma"),
-    e(1, "wheel-switches", n_("Kart ve etkileşim"), n_("Tekerlek ve kaydırma etkinlik değiştirir"), n_("Pilin ve kartın üstünde; dokunmatik yüzeyde iki parmakla"), "tekerlek kaydırma fare touchpad"),
-    e(1, "keep-user-front", n_("Kart ve etkileşim"), n_("Seçtiğim etkinlik önde kalsın"), n_("Tekerlekle öne aldığın etkinlik yeni bir şey olana dek önde kalır"), "öne al seçim"),
-    e(1, "theme", n_("Bu pencere"), n_("Tema"), n_("Pil ve kartlar her zaman koyudur"), "koyu açık sistem tema karanlık"),
-    e(2, "media-on", n_("Medya"), n_("Medyayı göster"), n_("Çalan şarkı pilde; tıklayınca medya kartı"), "müzik şarkı spotify youtube"),
-    e(2, "pill-buttons", n_("Pil"), n_("Pil düğmeleri"), n_("Başlık, düğmelere kadar uzar"), "önceki sonraki oynat düğme"),
-    e(2, "pill-artist", n_("Pil"), n_("Sanatçıyı göster"), n_("Başlığın yanında, soluk"), "sanatçı"),
-    e(2, "pill-lyrics", n_("Pil"), n_("Pilde şarkı sözü"), n_("Eşzamanlı söz varken pilde şarkının adı yerine o anki satır kayar"), "söz sözler şarkı sözü lyrics karaoke satır pil"),
-    e(2, "media-waveform", n_("Pil"), n_("Ses dalgası"), n_("Kapakla başlık arasındaki çubuklar sesle birlikte oynar"), "dalga dalgası çubuk ses seviye ekolayzır equalizer"),
-    e(2, "card-wave", n_("Kart"), n_("Dalgalı ilerleme çubuğu"), n_("Çalarken dalgalanır; kapalıyken düz çizgi"), "dalga ilerleme çubuk"),
-    e(2, "media-lyrics", n_("Kart"), n_("Şarkı sözleri"), n_("Kartta «Sözler» çipi; eşzamanlı sözler lrclib.net'ten gelir"), "söz sözler şarkı sözü lyrics lrclib karaoke"),
-    e(2, "middle-click", n_("Davranış"), n_("Orta tıkla oynat/durdur"), n_("Medya pilinin üstünde farenin orta tuşu"), "orta tık fare duraklat"),
-    e(2, "paused-keep", n_("Davranış"), n_("Duraklatınca pilde kalma süresi"), n_("Sonra pil kaybolur; çalınca geri gelir"), "duraklat kalma süre"),
-    e(2, "apps", n_("Uygulamalar"), n_("Uygulamalar"), n_("Pilde gösterilecek medya uygulamaları"), "spotify brave chrome gizle uygulama"),
-    e(2, "devices", n_("Ses çıkışı seçicisi"), n_("Ses çıkışı seçicisi"), n_("Medya kartındaki çıkış sayfasında görünen cihazlar"), "hoparlör kulaklık çıkış cihaz ses"),
-    e(3, "timer-on", n_("Zamanlayıcı"), n_("Zamanlayıcı"), n_("Geri sayım; süre dolunca alarm"), "geri sayım timer"),
-    e(3, "stopwatch-on", n_("Zamanlayıcı"), n_("Kronometre"), n_("İleri sayım ve tur"), "kronometre stopwatch tur"),
-    e(3, "sound", n_("Süre dolunca"), n_("Alarm sesi"), n_("Windows'un alarm ve zil sesleri"), "ses alarm zil"),
-    e(3, "done-card", n_("Süre dolunca"), n_("Kartı aç"), n_("Süre dolunca kart kendiliğinden açılır"), "kart açılış bitiş"),
-    e(3, "add-minutes", n_("Süre dolunca"), n_("Ekle düğmesi"), n_("Biten zamanlayıcının kartında"), "dakika ekle"),
-    e(3, "presets", n_("Seçici"), n_("Hazır süreler"), n_("Seçicideki çipler, dakika olarak (1–180)"), "hazır süre dakika ön ayar"),
-    e(3, "tenths", n_("Kronometre"), n_("Saliseyi göster"), n_("Kartta 00:12,4 gibi; kapalıyken saniyede bir güncellenir"), "salise onda"),
-    e(4, "buds-on", n_("Galaxy Buds"), n_("Buds'ı göster"), n_("Kulaklığın pili; bağlanınca ve pil azalınca pilde"), "kulaklık pil buds samsung"),
-    e(4, "buds-device", n_("Etkinlik"), n_("Kulaklık"), n_("Hangi Buds: bağlanan ilki ya da seçilen eşleşmiş cihaz"), "cihaz seç eşleşmiş bluetooth buds pro adı"),
-    e(4, "buds-low", n_("Pil uyarısı"), n_("Düşük pil uyarısı"), n_("Bunun altında Buds öne gelir, halkalar kırmızı olur"), "düşük pil uyarı"),
-    e(4, "buds-front", n_("Pilde"), n_("Bağlanınca öne gel"), n_("Kulaklık bağlanınca pil kısa süre önde"), "bağlantı öne"),
-    e(4, "buds-case", n_("Pilde"), n_("Kutu pilini göster"), n_("Bir kulaklık kutudayken"), "kutu şarj"),
-    e(4, "buds-ear-pause", n_("Müzik"), n_("Kulaktan çıkınca duraklat"), n_("Bir kulaklık çıkınca müzik durur, geri takınca devam eder"), "kulak çıkar tak duraklat devam müzik otomatik"),
-    e(4, "buds-offer", n_("Bağlantı"), n_("Kutu açılınca bağlanmayı öner"), n_("Bağlı değilken pilde sorar"), "kutu kapak aç bağlan öner bağlantı telefon"),
-    e(5, "match-on", n_("Canlı maç"), n_("Canlı maçı göster"), n_("Yalnızca takip ettiğin takımlar"), "futbol maç skor"),
-    e(5, "team-add", n_("Takım ekle"), n_("Takım ekle"), n_("Sonuçlar ESPN'den gelir"), "takım ara fenerbahçe galatasaray"),
-    e(5, "teams", n_("Takip edilenler"), n_("Takip edilen takımlar"), n_("Takip ettiğin takımlar"), "takım takip"),
-    e(5, "show-before", n_("Ne zaman"), n_("Maçtan önce göster"), n_("Pilde başlama saatiyle"), "önce başlama saat"),
-    e(5, "keep-after", n_("Ne zaman"), n_("Maç bitince kalma süresi"), n_("Maç sonu pilde kalma süresi"), "bitiş sonra"),
-    e(5, "opponent-moment", n_("Anlar"), n_("Rakip golünde de an göster"), n_("Pil kısa süre büyür, parıltı olmadan"), "gol rakip an"),
-    e(5, "goal-sound", n_("Anlar"), n_("Gol sesi"), n_("Takımın gol atınca kısa bir ses çalar"), "gol ses tada"),
-    e(6, "fullscreen-hide", n_("Tam ekran"), n_("Tam ekranda gizle"), n_("Pil ve kartlar, tam ekran bir uygulama öndeyken gizlenir"), "oyun video sunum gizle"),
-    e(6, "exceptions", n_("İstisnalar"), n_("İstisnalar"), n_("Bu uygulamalar tam ekran olsa da Pebbly görünür kalır"), "istisna uygulama exe"),
-    e(7, "update", n_("Güncelleme"), n_("Güncelle"), n_("Yeni sürüm varsa indirir, doğrular ve Pebbly'yi yeniden başlatır"), "güncelle güncelleme sürüm versiyon yeni indir github"),
-    e(7, "update-check", n_("Güncelleme"), n_("Güncellemeleri denetle"), n_("Günde bir kez GitHub'a yeni sürüm var mı diye sorar"), "güncelleme denetle otomatik github internet"),
-    e(7, "log", n_("Dosyalar"), n_("Günlük"), n_("Pebbly'nin günlük dosyası"), "log kayıt"),
-    e(7, "file", n_("Dosyalar"), n_("Ayar dosyası"), n_("settings.json"), "json dosya"),
-    e(7, "reset", n_("Sıfırla"), n_("Varsayılanlara dön"), n_("Takımlar ve listeler de sıfırlanır"), "sıfırla varsayılan reset"),
-    e(8, "volume-moment", n_("Ses seviyesi"), n_("Ses seviyesini göster"), n_("Ses değişince seviye kısa bir an pilde görünür"), "ses seviye volume yükselt kıs sessiz hoparlör"),
-    e(8, "power-moment", n_("Şarj"), n_("Şarjı göster"), n_("Şarj aleti takılınca ve pil azalınca pil kısa bir an öne gelir"), "şarj pil batarya güç adaptör priz dizüstü laptop"),
-    e(8, "power-low", n_("Şarj"), n_("Düşük pil"), n_("Dizüstünün pili bunun altına inince bir kez uyarır"), "düşük pil batarya uyarı yüzde"),
-    e(8, "privacy-on", n_("Mikrofon / kamera"), n_("Mikrofon ve kamera kullanımı"), n_("Bir uygulama mikrofonu ya da kamerayı kullanırken pilde, uygulamanın adıyla"), "mikrofon kamera gizlilik webcam kayıt discord zoom"),
-    e(8, "live-on", n_("Canlı etkinlikler"), n_("Canlı etkinlikler"), n_("pebbly.exe push ve Claude Code'un hook'ları pilde bir etkinlik gösterir"), "claude betik script canlı etkinlik hook push derleme"),
-    e(8, "capture-moment", n_("Ekran görüntüleri"), n_("Ekran görüntüsünü göster"), n_("ShareX ya da Ekran Alıntısı Aracı yeni bir görüntü kaydedince pilde kısa bir an; sürükleyip atabilirsin"), "ekran görüntüsü screenshot sharex alıntı snipping kırpma yakalama"),
-    e(8, "transfer-on", n_("Dosya kopyalama"), n_("Kopyalama ilerlemesi"), n_("Explorer kopyalar, taşır ya da silerken pilde yüzde ve kalan süre; penceresi küçültülse de"), "kopyala kopyalama taşı sil dosya ilerleme explorer gezgin yüzde kalan süre copy"),
-    e(8, "capture-to-shelf", n_("Ekran görüntüleri"), n_("Ekran görüntülerini rafa ekle"), n_("Yeni görüntüler rafa düşer, sonra sürükleyip atmak için"), "ekran görüntüsü raf shelf sharex screenshot"),
-    e(8, "claude-ask", n_("Canlı etkinlikler"), n_("Claude izinleri"), n_("Claude izin isteyince kartında İzin ver / Reddet çıkar"), "claude izin onay reddet permission hook"),
-    e(8, "claude-ask-wait", n_("Canlı etkinlikler"), n_("İzin için bekleme"), n_("Kart bu kadar cevap bekler, sonra Claude kendi penceresinde sorar"), "claude izin bekleme süre saniye zaman aşımı"),
-    e(8, "api-on", n_("Uygulama bildirimleri"), n_("Uygulama bildirimleri"), n_("Diğer uygulamalar 127.0.0.1:20034 üzerinden pilde bildirim gösterebilir; önce sana sorulur"), "api bildirim uygulama izni notification http localhost 20034 geliştirici developer docs"),
-    e(8, "api-apps", n_("Uygulama bildirimleri"), n_("İzin verilen uygulamalar"), n_("Sorduklarında verdiğin cevaplar; tıkla: izin ver / engelle"), "api uygulama izin engelle sustur liste"),
-    e(8, "headsets-on", n_("Diğer kulaklıklar"), n_("Diğer kulaklıkları göster"), n_("Galaxy Buds dışındaki Bluetooth kulaklıklar, pilleriyle"), "kulaklık bluetooth pil sony airpods jbl"),
-    e(8, "brief-morning", n_("Now Brief"), n_("Sabah Now Brief"), n_("Günün ilk kilit açılışında günaydın kartı: hava, maçlar, müzik"), "brief now brief sabah özet ozet günaydın gunaydin kart kilit"),
-    e(8, "brief-name", n_("Now Brief"), n_("Selamlamadaki adın"), n_("Boşsa Windows hesabındaki ad"), "ad adın isim selamlama günaydın brief"),
-    e(8, "away-summary", n_("Now Brief"), n_("Sen yokken"), n_("Kilidi açınca, kilitliyken olanlar pilde bir an ve bir listede: Claude, goller, yağmur, indirmeler"), "sen yokken kilit kaçırdım özet ne oldu claude gol yağmur indirme"),
-    e(8, "idle-clock", n_("Saat ve hava"), n_("Boşta saat ve hava"), n_("Etkinlik yokken pil gizlenmez; saati, tarihi ve havayı gösterir"), "saat tarih hava durumu boşta idle clock"),
-    e(8, "weather-in-stack", n_("Saat ve hava"), n_("Havayı hep göster"), n_("Başka etkinlikler varken hava yığının en arkasında durur"), "hava durumu yığın arka her zaman"),
-    e(8, "weather-effects", n_("Saat ve hava"), n_("Hava efektleri"), n_("Kar, yağmur, güneş ve yıldızlar havanın arkasında hareket eder"), "efekt animasyon kar yağmur güneş yıldız fırtına sis bulut"),
-    e(8, "rain-moment", n_("Saat ve hava"), n_("Yağmur uyarısı"), n_("Şehrinde yağmur ya da kar başlamadan önce pil bir an öne gelir"), "yağmur kar yağış uyarı şemsiye hava"),
-    e(8, "weather-alerts", n_("Saat ve hava"), n_("Hava uyarıları"), n_("Fırtına, kuvvetli rüzgâr, aşırı sıcak, don ve kötü hava kalitesi öncesinde pil bir an öne gelir"), "fırtına şimşek gök gürültüsü rüzgar rüzgâr fırtına sıcak sıcaklık don buz kirlilik hava kalitesi aqi uyarı"),
-    e(9, "games-downloads", n_("Pilde"), n_("İndirmeler"), n_("Steam ve Epic'te ilerleme, hız ve duraklatma; bitince Güncellendi"), "indirme güncelleme güncellendi steam epic oyun download"),
-    e(9, "games-playtime", n_("Pilde"), n_("Oyun süresi"), n_("Oyun açıkken pilde; kapanınca ne kadar oynadığın"), "oyun süre oynama oynadın fortnite steam epic"),
-    e(9, "island-on", n_("Tam ekran"), n_("Oyun içi ada"), n_("Tam ekranda gol, Claude'un izni, biten zamanlayıcı gibi acil anlar ekranın üstünde birkaç saniye; tıklamayı engellemez"), "oyun içi ada tam ekran üst bildirim gol claude zamanlayıcı dynamic island"),
-    e(9, "games-steam", n_("Mağazalar"), n_("Steam"), n_("Steam'in kayıt defteri ve kütüphane dosyaları"), "steam valve oyun kütüphane"),
-    e(9, "games-epic", n_("Mağazalar"), n_("Epic Games"), n_("Yeni Epic launcher'ın klasörü"), "epic games launcher fortnite oyun"),
-    e(10, "wellbeing-on", n_("Dijital Denge"), n_("Ekran süresi"), n_("Hangi uygulamanın ne kadar önde kaldığı; bu bilgisayarda kalır"), "ekran süresi dijital denge kullanım uygulama süre screen time"),
-    e(10, "wellbeing-in-brief", n_("Dijital Denge"), n_("Now Brief'te göster"), n_("Brief'te dünün ya da bugünün ekran süresi"), "brief ekran süresi sabah"),
-    e(10, "wellbeing-limits", n_("Sınırlar"), n_("Uygulama sınırları"), n_("Bir uygulama günlük sınırını geçince pilde bir an"), "sınır limit süre uyarı discord oyun mola"),
-    e(10, "music-week", n_("Müzik"), n_("Haftanın müziği"), n_("En çok dinlenen şarkılar ve sanatçılar; çalanlar bu bilgisayarda sayılır, internete gitmez"), "müzik şarkı sanatçı haftalık özet wrapped spotify en çok dinlenen"),
-    e(8, "weather-locate", n_("Saat ve hava"), n_("Konumumu kullan"), n_("Şehir seçilmemişse hava bilgisayarın bulunduğu yerin; konum Windows'tan, yer adı OpenStreetMap'ten"), "konum otomatik yer neredeyim gps location"),
-    e(8, "weather-city", n_("Saat ve hava"), n_("Hava için şehir"), n_("Sıcaklık ve gökyüzü bu şehrin; veriler Open-Meteo'dan gelir"), "şehir il konum hava durumu sıcaklık derece weather"),
+    e(0, "pill-size", "Pill", "Pill size", "Height 32 DIP", "big small normal size height"),
+    e(0, "pill-offset", "Pill", "Position", "Left or right of the taskbar's centre", "centre center move left right place shift"),
+    e(0, "pill-opacity", "Pill", "Background opacity", "In the timer, stopwatch, Buds and match pills; the media pill keeps the cover's color", "transparency translucent see-through background"),
+    e(0, "pill-slivers", "Pill", "Show the activities behind", "Thin slivers peeking out right of the front pill", "stack behind peek sliver"),
+    e(0, "wallpaper-accent", "Color", "From the wallpaper", "The accent comes from the wallpaper's color; on a gray wallpaper, the color you picked", "wallpaper background desktop colour color palette one ui material you"),
+    e(0, "accent", "Color", "Accent color", "Timer, stopwatch and picker", "colour color purple blue"),
+    e(0, "cover-color", "Color", "Use the cover's color", "The media pill and card take the album cover's color; when off, the app's", "album cover art colour color"),
+    e(0, "card-size", "Card", "Card size", "Compact or large", "compact large big size"),
+    e(0, "card-blur", "Card", "Blur", "The desktop behind the card blurs", "transparent acrylic material frosted"),
+    e(0, "darkness", "Card", "Material darkness", "How dark the blurred background gets", "dark dim material"),
+    e(0, "saturation", "Card", "Color saturation", "How vivid the blurred background's colors are", "vivid vibrant material colour"),
+    e(0, "speed", "Motion", "Animation speed", "The pill growing and shrinking, the card opening, content changes", "animation fast slow off motion"),
+    e(0, "marquee", "Motion", "Scrolling title", "A song title too long for the pill", "scroll title ticker"),
+    e(0, "marquee-speed", "Motion", "Scroll speed", "How fast the title scrolls", "scroll speed ticker"),
+    e(1, "autostart", "Startup", "Start with Windows", "Pebbly starts by itself when you sign in", "startup boot launch automatic sign in"),
+    e(1, "hotkey", "Shortcut and tray", "Picker shortcut", "Opens the timer picker", "keyboard key hotkey win alt"),
+    e(1, "question-hotkey", "Shortcut and tray", "Ask Claude", "Opens a text box on the card, the answer flows in from Claude Code; Ctrl and a click on the pill opens it too", "claude question ask ai assistant shortcut spotlight"),
+    e(1, "tray-click", "Shortcut and tray", "Left click on the tray icon", "The timer picker or the settings", "tray icon notification area"),
+    e(1, "close-on-leave", "Card and interaction", "Close the card when the mouse leaves", "The card closes when the mouse moves away", "close mouse hover"),
+    e(1, "leave-ms", "Card and interaction", "Close delay", "How long the card waits to close after the mouse leaves", "delay time close"),
+    e(1, "wheel-switches", "Card and interaction", "Wheel and scrolling switch activities", "Over the pill and the card; two fingers on a touchpad", "wheel scroll mouse touchpad swipe"),
+    e(1, "keep-user-front", "Card and interaction", "Keep the activity I pick in front", "The activity you bring forward with the wheel stays in front until something new happens", "front pick choose pin"),
+    e(1, "theme", "This window", "Theme", "The pill and cards are always dark", "dark light system mode appearance"),
+    e(2, "media-on", "Media", "Show media", "The playing song in the pill; click for the media card", "music song spotify youtube player"),
+    e(2, "pill-buttons", "Pill", "Pill buttons", "The title stretches up to the buttons", "previous next play pause buttons"),
+    e(2, "pill-artist", "Pill", "Show the artist", "Beside the title, dimmed", "artist singer band"),
+    e(2, "pill-lyrics", "Pill", "Lyrics in the pill", "With synced lyrics, the line on slides into the pill in place of the song's title", "lyrics words karaoke line song"),
+    e(2, "media-waveform", "Pill", "Waveform", "Bars between the cover and the title move with the sound", "wave bars level sound equalizer visualizer"),
+    e(2, "card-wave", "Card", "Wavy progress bar", "Waves while playing; a straight line when off", "wave progress bar"),
+    e(2, "media-lyrics", "Card", "Lyrics", "A «Lyrics» chip on the card; synced lyrics come from lrclib.net", "lyrics words lrclib karaoke song"),
+    e(2, "middle-click", "Behavior", "Middle-click to play/pause", "The middle mouse button over the media pill", "middle click mouse pause"),
+    e(2, "paused-keep", "Behavior", "How long it stays in the pill when paused", "Then the pill goes; it comes back when it plays", "pause stay time linger"),
+    e(2, "apps", "Apps", "Apps", "Media apps to show in the pill", "spotify brave chrome hide app"),
+    e(2, "devices", "Sound output picker", "Sound output picker", "Devices shown on the media card's output page", "speakers headphones output device sound"),
+    e(3, "timer-on", "Timer", "Timer", "Counts down; an alarm when time's up", "countdown timer"),
+    e(3, "stopwatch-on", "Timer", "Stopwatch", "Counts up, with laps", "stopwatch laps"),
+    e(3, "sound", "When time's up", "Alarm sound", "Windows' alarm and ring sounds", "alarm ring chime sound"),
+    e(3, "done-card", "When time's up", "Open the card", "The card opens by itself when time's up", "card open finish"),
+    e(3, "add-minutes", "When time's up", "Add button", "On a finished timer's card", "add minute extend"),
+    e(3, "presets", "Picker", "Presets", "The picker's chips, in minutes (1–180)", "preset minutes quick durations"),
+    e(3, "tenths", "Stopwatch", "Show tenths", "Like 00:12.4 on the card; when off, it updates once a second", "tenths decimal precision"),
+    e(4, "buds-on", "Galaxy Buds", "Show Buds", "Earbuds' battery; in the pill on connect and when low", "earbuds headphones battery buds samsung"),
+    e(4, "buds-device", "Activity", "Earbuds", "Which Buds: the first to connect, or a paired device you pick", "device pick paired bluetooth buds pro name"),
+    e(4, "buds-low", "Battery warning", "Low battery warning", "Below this the Buds come forward and the rings turn red", "low battery warning"),
+    e(4, "buds-front", "In the pill", "Come forward on connect", "The pill comes forward briefly when the earbuds connect", "connect front"),
+    e(4, "buds-case", "In the pill", "Show the case battery", "While a bud is in the case", "case charging"),
+    e(4, "buds-ear-pause", "Music", "Pause when taken out", "Music pauses when a bud comes out and plays again when it goes back", "ear remove insert pause resume music automatic"),
+    e(4, "buds-offer", "Connection", "Offer to connect when the case opens", "Asks in the pill while not connected", "case lid open connect offer phone"),
+    e(5, "match-on", "Live match", "Show live matches", "Only the teams you follow", "football soccer match score"),
+    e(5, "team-add", "Add a team", "Add a team", "Results come from ESPN", "team search club"),
+    e(5, "teams", "Followed", "Followed teams", "The teams you follow", "team follow"),
+    e(5, "show-before", "When", "Show before the match", "In the pill with the kick-off time", "before kick-off time"),
+    e(5, "keep-after", "When", "How long it stays after the match", "How long the final score stays in the pill", "after final score"),
+    e(5, "opponent-moment", "Moments", "A moment for the opponent's goals too", "The pill grows briefly, without the glow", "goal opponent moment"),
+    e(5, "goal-sound", "Moments", "Goal sound", "A short sound plays when your team scores", "goal sound chime"),
+    e(6, "fullscreen-hide", "Full screen", "Hide in full screen", "The pill and cards hide while a full-screen app is in front", "game video presentation hide"),
+    e(6, "exceptions", "Exceptions", "Exceptions", "Pebbly stays visible even when these apps are full screen", "exception app exe"),
+    e(7, "update", "Updates", "Update", "Downloads a new version if there is one, checks it and restarts Pebbly", "update version new download github"),
+    e(7, "update-check", "Updates", "Check for updates", "Asks GitHub once a day whether there's a new version", "update check automatic github internet"),
+    e(7, "log", "Files", "Log", "Pebbly's log file", "log record debug"),
+    e(7, "file", "Files", "Settings file", "settings.json", "json file"),
+    e(7, "reset", "Reset", "Reset to defaults", "Teams and lists are reset too", "reset defaults restore"),
+    e(8, "volume-moment", "Volume", "Show the volume", "The level shows in the pill for a moment when the volume changes", "sound level volume louder quieter mute speaker"),
+    e(8, "power-moment", "Charging", "Show charging", "The pill comes forward for a moment when the charger is plugged in and when the battery is low", "charging battery power adapter plug laptop"),
+    e(8, "power-low", "Charging", "Low battery", "Warns once when the laptop's battery drops below this", "low battery warning percent"),
+    e(8, "privacy-on", "Microphone / camera", "Microphone and camera use", "In the pill, with the app's name, while an app uses the microphone or camera", "microphone camera privacy webcam recording discord zoom"),
+    e(8, "live-on", "Live activities", "Live activities", "pebbly.exe push and Claude Code's hooks show an activity in the pill", "claude script live activity hook push build"),
+    e(8, "capture-moment", "Screenshots", "Show screenshots", "A moment in the pill when ShareX or the Snipping Tool saves a new image; you can drag it out", "screenshot sharex snip snipping crop capture"),
+    e(8, "transfer-on", "File copies", "Copy progress", "While Explorer copies, moves or deletes, the percent and the time left in the pill; even with its window minimised", "copy move delete file progress explorer percent time left"),
+    e(8, "capture-to-shelf", "Screenshots", "Add screenshots to the shelf", "New images land on the shelf, to drag and drop later", "screenshot shelf sharex"),
+    e(8, "claude-ask", "Live activities", "Claude permissions", "When Claude asks for permission, its card shows Allow / Deny", "claude permission approve deny hook"),
+    e(8, "claude-ask-wait", "Live activities", "Waiting for permission", "The card waits this long for an answer, then Claude asks in its own window", "claude permission wait time seconds timeout"),
+    e(8, "api-on", "App notifications", "App notifications", "Other apps can show notifications in the pill through 127.0.0.1:20034; you're asked first", "api notification app permission http localhost 20034 developer docs"),
+    e(8, "api-apps", "App notifications", "Allowed apps", "Your answers when they asked; click: allow / block", "api app allow block mute list"),
+    e(8, "headsets-on", "Other headphones", "Show other headphones", "Bluetooth headphones other than Galaxy Buds, with their battery", "headphones bluetooth battery sony airpods jbl"),
+    e(8, "brief-morning", "Now Brief", "Morning Now Brief", "A good-morning card at the day's first unlock: weather, matches, music", "brief morning summary good morning card lock"),
+    e(8, "brief-name", "Now Brief", "Your name in the greeting", "When empty, the name on your Windows account", "name greeting good morning brief"),
+    e(8, "away-summary", "Now Brief", "While you were away", "On unlocking, what happened while it was locked: a moment in the pill and a list: Claude, goals, rain, downloads", "away lock missed summary what happened claude goal rain download"),
+    e(8, "idle-clock", "Clock and weather", "Clock and weather when idle", "The pill stays when nothing's on, showing the time, date and weather", "clock time date weather idle"),
+    e(8, "weather-in-stack", "Clock and weather", "Always show the weather", "With other activities on, the weather waits at the back of the stack", "weather stack back always"),
+    e(8, "weather-effects", "Clock and weather", "Weather effects", "Snow, rain, sun and stars move behind the weather", "effects animation snow rain sun stars storm fog cloud"),
+    e(8, "rain-moment", "Clock and weather", "Rain warning", "The pill comes forward for a moment before rain or snow starts where you are", "rain snow precipitation warning umbrella weather"),
+    e(8, "weather-alerts", "Clock and weather", "Weather alerts", "The pill comes forward for a moment before storms, strong wind, extreme heat, frost and poor air quality", "storm lightning thunder wind gust heat hot temperature frost ice pollution air quality aqi warning"),
+    e(9, "games-downloads", "In the pill", "Downloads", "Progress, speed and pause on Steam and Epic; Updated when done", "download update updated steam epic game"),
+    e(9, "games-playtime", "In the pill", "Play time", "In the pill while a game runs; when it closes, how long you played", "game time played playing fortnite steam epic"),
+    e(9, "island-on", "Full screen", "In-game island", "In full screen, urgent moments like a goal, Claude's permission or a finished timer show at the top for a few seconds; clicks pass through", "in-game island full screen top notification goal claude timer dynamic island"),
+    e(9, "games-steam", "Stores", "Steam", "Steam's registry and library files", "steam valve game library"),
+    e(9, "games-epic", "Stores", "Epic Games", "The new Epic launcher's folder", "epic games launcher fortnite game"),
+    e(10, "wellbeing-on", "Digital Wellbeing", "Screen time", "How long each app was in front; it stays on this PC", "screen time digital wellbeing usage app"),
+    e(10, "wellbeing-in-brief", "Digital Wellbeing", "Show in Now Brief", "Yesterday's or today's screen time in the Brief", "brief screen time morning"),
+    e(10, "wellbeing-limits", "Limits", "App limits", "A moment in the pill when an app passes its daily limit", "limit time warning discord game break"),
+    e(10, "music-week", "Music", "The week's music", "The tracks and artists played most; counted on this PC, nothing goes online", "music song artist weekly summary wrapped spotify most played"),
+    e(8, "weather-locate", "Clock and weather", "Use my location", "Without a picked city, the weather where the PC is; the location from Windows, the place's name from OpenStreetMap", "location automatic place where gps"),
+    e(8, "weather-city", "Clock and weather", "City for the weather", "The temperature and sky are this city's; the data comes from Open-Meteo", "city location weather temperature degrees"),
 ];
 
-/// Lower case without Turkish marks, one character for one (so match positions carry over):
-/// İ, I, ı → i; ş → s, ç → c, ğ → g, ö → o, ü → u, â/î/û → a/i/u.
+/// Lower case, one character for one (so match positions carry over).
 pub fn fold(s: &str) -> String {
-    s.chars()
-        .map(|c| match c {
-            'İ' | 'I' | 'ı' | 'î' | 'Î' => 'i',
-            'Ş' | 'ş' => 's',
-            'Ç' | 'ç' => 'c',
-            'Ğ' | 'ğ' => 'g',
-            'Ö' | 'ö' => 'o',
-            'Ü' | 'ü' | 'û' | 'Û' => 'u',
-            'Â' | 'â' => 'a',
-            c => c.to_lowercase().next().unwrap_or(c),
-        })
-        .collect()
+    s.chars().map(|c| c.to_lowercase().next().unwrap_or(c)).collect()
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -146,7 +132,7 @@ pub struct SearchHit {
     pub row: &'static str,
     pub section: &'static str,
     pub title: &'static str,
-    /// "Görünüm › Pil".
+    /// "Appearance › Pill".
     pub path: String,
     pub desc: &'static str,
     /// The matched part of the title, in characters (0, 0 when the match was elsewhere).
@@ -164,11 +150,10 @@ pub fn search(query: &str) -> Vec<SearchHit> {
     let mut scored: Vec<(u8, SearchHit)> = INDEX
         .iter()
         .filter_map(|x| {
-            // What the row shows is in the interface's language; its Turkish words find it too.
-            let (shown, page) = (tr(x.title), tr(PAGES[x.page as usize]));
+            let (shown, page) = (x.title, PAGES[x.page as usize]);
             let title = fold(shown);
             let at = title.find(&q).map(|byte| title[..byte].chars().count());
-            let others = [tr(x.desc), tr(x.section), page, x.title, x.desc, x.section, PAGES[x.page as usize], x.keywords];
+            let others = [x.desc, x.section, page, x.keywords];
             let score = match at {
                 Some(0) => 3,
                 Some(_) => 2,
@@ -176,8 +161,8 @@ pub fn search(query: &str) -> Vec<SearchHit> {
                 None => return None,
             };
             let (mark_start, mark_len) = at.map_or((0, 0), |i| (i, q.chars().count()));
-            let path = format!("{page} › {}", tr(x.section));
-            Some((score, SearchHit { page: x.page, row: x.row, section: tr(x.section), title: shown, path, desc: tr(x.desc), mark_start, mark_len }))
+            let path = format!("{page} › {}", x.section);
+            Some((score, SearchHit { page: x.page, row: x.row, section: x.section, title: shown, path, desc: x.desc, mark_start, mark_len }))
         })
         .collect();
     scored.sort_by_key(|(score, h)| (std::cmp::Reverse(*score), h.page));
@@ -192,11 +177,11 @@ pub fn exception_name(text: &str, existing: &[String]) -> Result<Option<String>,
         return Ok(None);
     }
     if name.chars().any(|c| matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|')) {
-        return Err(tr("Geçersiz ad").into());
+        return Err("Invalid name".into());
     }
     let exe = if name.to_lowercase().ends_with(".exe") { name.to_string() } else { format!("{name}.exe") };
     match existing.iter().find(|x| x.eq_ignore_ascii_case(&exe)) {
-        Some(have) => Err(trf("{} zaten listede", &[&have])),
+        Some(have) => Err(crate::text::fill("{} is already on the list", &[&have])),
         None => Ok(Some(exe)),
     }
 }
@@ -301,10 +286,10 @@ pub struct BudsChoices {
 pub fn buds_choices(paired: &[Paired], chosen: Option<&BudsDevice>) -> BudsChoices {
     let mut order: Vec<&Paired> = paired.iter().collect();
     order.sort_by_key(|p| !p.samsung);
-    let mut labels = vec![tr("Otomatik").to_string()];
+    let mut labels = vec!["Automatic".to_string()];
     let mut values = vec![None];
     for p in &order {
-        let name = if p.name.trim().is_empty() { tr("Adsız cihaz") } else { p.name.trim() };
+        let name = if p.name.trim().is_empty() { "Unnamed device" } else { p.name.trim() };
         let shared = order.iter().filter(|o| o.name.trim() == p.name.trim()).count() > 1;
         let end = &p.address[p.address.len().saturating_sub(5)..];
         labels.push(if shared { format!("{name} · {end}") } else { name.to_string() });
@@ -316,7 +301,7 @@ pub fn buds_choices(paired: &[Paired], chosen: Option<&BudsDevice>) -> BudsChoic
         Some(c) => match at(c) {
             Some(i) => i,
             None => {
-                labels.push(trf("{} · eşleşmemiş", &[&c.name]));
+                labels.push(crate::text::fill("{} · not paired", &[&c.name]));
                 values.push(Some(c.clone()));
                 values.len() - 1
             }
@@ -330,61 +315,51 @@ mod tests {
     use super::*;
 
     #[test]
-    fn search_speaks_the_interfaces_language() {
-        use crate::i18n::{in_language, Language};
-        in_language(Language::English, || {
-            let hits = search("opacity");
-            assert!(hits.iter().any(|h| h.row == "pill-opacity" && h.title == "Background opacity"), "an English word finds the row");
-            assert!(search("opaklığı").iter().any(|h| h.row == "pill-opacity"), "and the Turkish still does");
-            let h = search("opacity").into_iter().find(|h| h.row == "pill-opacity").unwrap();
-            assert_eq!((h.mark_start, h.mark_len), (11, 7), "the mark is on the English title");
-            assert!(h.path.starts_with("Appearance › "), "{}", h.path);
-        });
+    fn search_marks_the_title() {
+        let h = search("opacity").into_iter().find(|h| h.row == "pill-opacity").unwrap();
+        assert_eq!(h.title, "Background opacity");
+        assert_eq!((h.mark_start, h.mark_len), (11, 7), "the mark is on the title");
+        assert!(h.path.starts_with("Appearance › "), "{}", h.path);
     }
-
     #[test]
     fn buds_choices_start_with_automatic_and_keep_a_lost_pick() {
         let p = |address: &str, name: &str, samsung| Paired { address: address.into(), name: name.into(), samsung };
         let all = [p("02:00:00:00:00:03", "HC-05", false), p("02:00:00:00:00:01", "Galaxy Buds2", true), p("02:00:00:00:00:02", "Galaxy Buds2", true), p("02:00:00:00:00:04", "", false)];
         let c = buds_choices(&all, None);
-        assert_eq!(c.labels, ["Otomatik", "Galaxy Buds2 · 00:01", "Galaxy Buds2 · 00:02", "HC-05", "Adsız cihaz"]);
+        assert_eq!(c.labels, ["Automatic", "Galaxy Buds2 · 00:01", "Galaxy Buds2 · 00:02", "HC-05", "Unnamed device"]);
         assert_eq!((c.current, &c.values[0]), (0, &None));
         assert_eq!(c.values[3], Some(BudsDevice { address: "02:00:00:00:00:03".into(), name: "HC-05".into() }));
         let chosen = BudsDevice { address: "02:00:00:00:00:02".into(), name: "Galaxy Buds2".into() };
         assert_eq!(buds_choices(&all, Some(&chosen)).current, 2);
-        let lost = BudsDevice { address: "02:00:00:00:00:09".into(), name: "Eski Buds".into() };
+        let lost = BudsDevice { address: "02:00:00:00:00:09".into(), name: "Old Buds".into() };
         let c = buds_choices(&all, Some(&lost));
-        assert_eq!((c.labels.last().map(String::as_str), c.current, c.values.last()), (Some("Eski Buds · eşleşmemiş"), 5, Some(&Some(lost.clone()))));
+        assert_eq!((c.labels.last().map(String::as_str), c.current, c.values.last()), (Some("Old Buds · not paired"), 5, Some(&Some(lost.clone()))));
     }
 
     #[test]
     fn search_finds_the_app_api() {
-        for q in ["api", "bildirim", "20034", "uygulama izni"] {
+        for q in ["api", "notification", "20034", "developer"] {
             assert!(search(q).iter().any(|h| h.row == "api-on" && h.page == 8), "{q}");
         }
-        assert!(search("izin verilen").iter().any(|h| h.row == "api-apps"));
-        crate::i18n::in_language(crate::i18n::Language::English, || {
-            assert!(search("notifications").iter().any(|h| h.row == "api-on" && h.title == "App notifications"));
-        });
+        assert!(search("allowed").iter().any(|h| h.row == "api-apps"));
+        assert!(search("notifications").iter().any(|h| h.row == "api-on" && h.title == "App notifications"));
     }
 
     #[test]
-    fn folding_ignores_turkish_letters_and_case() {
-        assert_eq!(fold("OPAKLIK"), "opaklik");
-        assert_eq!(fold("İstisna Şerit Çıkış Ğ Ö Ü"), "istisna serit cikis g o u");
-        assert_eq!(fold("bulanık"), fold("BULANIK"));
+    fn folding_ignores_case() {
+        assert_eq!(fold("OPACITY"), "opacity");
+        assert_eq!(fold("Blur"), fold("BLUR"));
     }
 
     #[test]
     fn search_finds_rows_by_title_description_and_keywords() {
-        let hits = search("opak");
-        assert_eq!(hits[0].title, "Zemin opaklığı");
+        let hits = search("opac");
+        assert_eq!(hits[0].title, "Background opacity");
         assert_eq!(hits[0].page, 0);
-        assert_eq!((hits[0].mark_start, hits[0].mark_len), (6, 4));
-        // A keyword only ("blur") still finds the row.
-        assert!(search("blur").iter().any(|h| h.title == "Bulanıklık"));
-        // Accent-insensitive: "kisayol" finds "Seçici kısayolu".
-        assert!(search("kisayol").iter().any(|h| h.title == "Seçici kısayolu"));
+        assert_eq!((hits[0].mark_start, hits[0].mark_len), (11, 4));
+        // A keyword only ("acrylic") still finds the row.
+        assert!(search("acrylic").iter().any(|h| h.title == "Blur"));
+        assert!(search("hotkey").iter().any(|h| h.title == "Picker shortcut"));
         assert!(search("").is_empty());
         assert!(search("zzzz").is_empty());
     }
@@ -392,87 +367,85 @@ mod tests {
     #[test]
     fn search_finds_the_games_and_screen_time() {
         let rows = |q: &str, page: u8| search(q).into_iter().filter(|h| h.page == page).map(|h| h.row).collect::<Vec<_>>();
-        assert_eq!((PAGES[9], PAGES[10]), ("Oyunlar", "Dijital Denge"));
+        assert_eq!((PAGES[9], PAGES[10]), ("Games", "Digital Wellbeing"));
         assert!(rows("steam", 9).contains(&"games-steam"), "{:?}", rows("steam", 9));
         assert!(rows("fortnite", 9).contains(&"games-epic"), "{:?}", rows("fortnite", 9));
-        assert!(rows("indirme", 9).contains(&"games-downloads"), "{:?}", rows("indirme", 9));
-        assert!(rows("ada", 9).contains(&"island-on"), "{:?}", rows("ada", 9));
-        assert!(rows("tam ekran", 9).contains(&"island-on"), "{:?}", rows("tam ekran", 9));
-        assert!(rows("ekran süresi", 10).contains(&"wellbeing-on"), "{:?}", rows("ekran süresi", 10));
-        assert!(rows("sınır", 10).contains(&"wellbeing-limits"), "{:?}", rows("sınır", 10));
+        assert!(rows("download", 9).contains(&"games-downloads"), "{:?}", rows("download", 9));
+        assert!(rows("island", 9).contains(&"island-on"), "{:?}", rows("island", 9));
+        assert!(rows("full screen", 9).contains(&"island-on"), "{:?}", rows("full screen", 9));
+        assert!(rows("screen time", 10).contains(&"wellbeing-on"), "{:?}", rows("screen time", 10));
+        assert!(rows("limit", 10).contains(&"wellbeing-limits"), "{:?}", rows("limit", 10));
         assert_eq!(LAST_PAGE, 10);
     }
 
     #[test]
     fn search_finds_the_wallpaper_accent() {
-        for q in ["duvar", "duvar kağıdı", "palet", "arka plan"] {
+        for q in ["wallpaper", "palette", "background", "desktop"] {
             assert!(search(q).iter().any(|h| h.row == "wallpaper-accent" && h.page == 0), "{q}");
         }
     }
 
     #[test]
     fn search_ranks_title_starts_first() {
-        let hits = search("kart");
-        assert!(hits[0].title.to_lowercase().starts_with("kart"), "{:?}", hits[0].title);
+        let hits = search("card");
+        assert!(hits[0].title.to_lowercase().starts_with("card"), "{:?}", hits[0].title);
         assert_eq!(hits[0].path, format!("{} › {}", PAGES[hits[0].page as usize], hits[0].section));
     }
 
     #[test]
     fn search_finds_the_system_settings() {
         let rows = |q: &str, page: u8| search(q).into_iter().filter(|h| h.page == page).map(|h| h.row).collect::<Vec<_>>();
-        assert_eq!(PAGES.get(8), Some(&"Sistem"));
-        assert!(rows("şarj", 8).contains(&"power-moment"), "{:?}", rows("şarj", 8));
-        assert!(rows("pil", 8).contains(&"power-low"), "{:?}", rows("pil", 8));
-        assert!(rows("ses", 8).contains(&"volume-moment"), "{:?}", rows("ses", 8));
-        assert!(rows("mikrofon", 8).contains(&"privacy-on"), "{:?}", rows("mikrofon", 8));
-        assert!(rows("kamera", 8).contains(&"privacy-on"), "{:?}", rows("kamera", 8));
-        assert!(rows("kulaklık", 8).contains(&"headsets-on"), "{:?}", rows("kulaklık", 8));
+        assert_eq!(PAGES.get(8), Some(&"System"));
+        assert!(rows("charging", 8).contains(&"power-moment"), "{:?}", rows("charging", 8));
+        assert!(rows("battery", 8).contains(&"power-low"), "{:?}", rows("battery", 8));
+        assert!(rows("volume", 8).contains(&"volume-moment"), "{:?}", rows("volume", 8));
+        assert!(rows("microphone", 8).contains(&"privacy-on"), "{:?}", rows("microphone", 8));
+        assert!(rows("camera", 8).contains(&"privacy-on"), "{:?}", rows("camera", 8));
+        assert!(rows("headphones", 8).contains(&"headsets-on"), "{:?}", rows("headphones", 8));
         assert!(rows("claude", 8).contains(&"live-on"), "{:?}", rows("claude", 8));
-        assert!(rows("betik", 8).contains(&"live-on"), "{:?}", rows("betik", 8));
-        assert!(rows("söz", 2).contains(&"media-lyrics"), "{:?}", rows("söz", 2));
-        assert!(rows("dalga", 2).contains(&"media-waveform"), "{:?}", rows("dalga", 2));
-        // Every entry's page has a name (the hit's path is "Sistem › Şarj").
+        assert!(rows("script", 8).contains(&"live-on"), "{:?}", rows("script", 8));
+        assert!(rows("lyrics", 2).contains(&"media-lyrics"), "{:?}", rows("lyrics", 2));
+        assert!(rows("wave", 2).contains(&"media-waveform"), "{:?}", rows("wave", 2));
+        // Every entry's page has a name (the hit's path is "System › Charging").
         assert!(INDEX.iter().all(|x| (x.page as usize) < PAGES.len()));
-        assert_eq!(search("mikrofon")[0].path, "Sistem › Mikrofon / kamera");
+        assert_eq!(search("microphone")[0].path, "System › Microphone / camera");
     }
 
     #[test]
     fn search_finds_the_brief() {
         let rows = |q: &str| search(q).into_iter().filter(|h| h.page == 8).map(|h| h.row).collect::<Vec<_>>();
-        for q in ["brief", "sabah", "günaydın", "ozet"] {
+        for q in ["brief", "morning", "good morning", "summary"] {
             assert!(rows(q).contains(&"brief-morning"), "{q}: {:?}", rows(q));
         }
-        assert!(rows("adın").contains(&"brief-name"), "{:?}", rows("adın"));
-        assert_eq!(search("günaydın")[0].path, "Sistem › Now Brief");
+        assert!(rows("greeting").contains(&"brief-name"), "{:?}", rows("greeting"));
+        assert_eq!(search("good morning")[0].path, "System › Now Brief");
     }
 
     #[test]
     fn search_finds_the_clock_and_weather() {
         let rows = |q: &str| search(q).into_iter().filter(|h| h.page == 8).map(|h| h.row).collect::<Vec<_>>();
-        assert!(rows("saat").contains(&"idle-clock"), "{:?}", rows("saat"));
-        assert!(rows("hava").contains(&"idle-clock"), "{:?}", rows("hava"));
-        assert!(rows("şehir").contains(&"weather-city"), "{:?}", rows("şehir"));
-        assert!(rows("sehir").contains(&"weather-city"), "{:?}", rows("sehir"));
-        assert!(rows("sıcaklık").contains(&"weather-city"), "{:?}", rows("sıcaklık"));
-        assert!(rows("yağmur").contains(&"rain-moment"), "{:?}", rows("yağmur"));
-        assert!(rows("şemsiye").contains(&"rain-moment"), "{:?}", rows("şemsiye"));
-        assert_eq!(search("şehir")[0].path, "Sistem › Saat ve hava");
-        assert!(rows("efekt").contains(&"weather-effects"), "{:?}", rows("efekt"));
-        for q in ["fırtına", "rüzgar", "don", "hava kalitesi", "uyarı"] {
+        assert!(rows("clock").contains(&"idle-clock"), "{:?}", rows("clock"));
+        assert!(rows("weather").contains(&"idle-clock"), "{:?}", rows("weather"));
+        assert!(rows("city").contains(&"weather-city"), "{:?}", rows("city"));
+        assert!(rows("temperature").contains(&"weather-city"), "{:?}", rows("temperature"));
+        assert!(rows("rain").contains(&"rain-moment"), "{:?}", rows("rain"));
+        assert!(rows("umbrella").contains(&"rain-moment"), "{:?}", rows("umbrella"));
+        assert_eq!(search("city")[0].path, "System › Clock and weather");
+        assert!(rows("effects").contains(&"weather-effects"), "{:?}", rows("effects"));
+        for q in ["storm", "wind", "frost", "air quality", "warning"] {
             assert!(rows(q).contains(&"weather-alerts"), "{q}: {:?}", rows(q));
         }
-        assert!(rows("kar").contains(&"weather-effects"), "{:?}", rows("kar"));
-        assert!(rows("hava").contains(&"weather-in-stack"), "{:?}", rows("hava"));
+        assert!(rows("snow").contains(&"weather-effects"), "{:?}", rows("snow"));
+        assert!(rows("weather").contains(&"weather-in-stack"), "{:?}", rows("weather"));
     }
-
     #[test]
     fn exception_names_are_checked_and_get_exe() {
         let have = vec!["vlc.exe".to_string()];
         assert_eq!(exception_name("  mpv ", &have), Ok(Some("mpv.exe".into())));
         assert_eq!(exception_name("Game.EXE", &have), Ok(Some("Game.EXE".into())));
         assert_eq!(exception_name("   ", &have), Ok(None));
-        assert_eq!(exception_name("VLC", &have), Err("vlc.exe zaten listede".into()));
-        assert_eq!(exception_name("a/b.exe", &have), Err("Geçersiz ad".into()));
+        assert_eq!(exception_name("VLC", &have), Err("vlc.exe is already on the list".into()));
+        assert_eq!(exception_name("a/b.exe", &have), Err("Invalid name".into()));
     }
 
     #[test]
@@ -510,7 +483,7 @@ mod tests {
         assert_eq!(badge_letter("youTube Music"), "Y");
         assert_eq!(badge_letter("  (beta) Brave"), "B");
         assert_eq!(badge_letter("7-Zip"), "7");
-        assert_eq!(badge_letter("şarkıcı"), "Ş");
+        assert_eq!(badge_letter("élan"), "É");
         assert_eq!(badge_letter(""), "?");
     }
 

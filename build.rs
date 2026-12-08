@@ -1,18 +1,15 @@
 // Embeds pebbly.manifest: Windows 10/11 support (needed for layered child windows) and
-// Per-Monitor v2 DPI awareness. Embeds the icon (assets/pebbly.ico). Builds the English table
-// `i18n::tr` searches from i18n/en/LC_MESSAGES/pebbly-ui.po. The settings window's Slint UI
-// compiles in its own crate (ui/), with the same .po bundled.
+// Per-Monitor v2 DPI awareness. Embeds the icon (assets/pebbly.ico). The settings window's Slint
+// UI compiles in its own crate (ui/).
 //
 // Both are copied into OUT_DIR and linked from there: checkouts that share a target dir (the
 // main one and its worktrees) share this script's output too, and a path into a checkout that
 // is gone breaks every link after it. They share the compiled script as well (its hash doesn't
 // hold the checkout's path), so the checkout is read from the environment when the script runs:
 // `env!` would keep the one it was compiled in, and a worktree would get the main checkout's
-// English, manifest and icon, and watch the main checkout's files for changes.
+// manifest and icon, and watch the main checkout's files for changes.
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-include!("src/po.rs");
 
 fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
@@ -23,19 +20,6 @@ fn main() {
     println!("cargo:rustc-link-arg-bins=/MANIFEST:EMBED");
     println!("cargo:rustc-link-arg-bins=/MANIFESTINPUT:{}", manifest.display());
     embed_icon(&root.join("assets").join("pebbly.ico"), &out);
-    english_table(&root, &out);
-}
-
-/// The English strings as a table sorted by their Turkish (OUT_DIR/en.rs, included by i18n).
-fn english_table(root: &Path, out: &Path) {
-    let po = root.join("i18n").join("en").join("LC_MESSAGES").join("pebbly-ui.po");
-    println!("cargo:rerun-if-changed={}", po.display());
-    let mut entries = parse_po(&std::fs::read_to_string(&po).unwrap_or_default());
-    entries.sort_by(|a, b| a.0.cmp(&b.0));
-    entries.dedup_by(|a, b| a.0 == b.0);
-    let rows: String = entries.iter().map(|(tr, en)| format!("    ({tr:?}, {en:?}),\n")).collect();
-    let table = format!("/// (Turkish, English), sorted by the Turkish.\nstatic EN: &[(&str, &str)] = &[\n{rows}];\n");
-    std::fs::write(out.join("en.rs"), table).expect("en.rs");
 }
 
 /// Compiles a one-line resource script with the Windows SDK's rc.exe and links it into every

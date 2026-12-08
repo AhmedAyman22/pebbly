@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::i18n::{decimal1, percent, tr, trf};
+use crate::text::{decimal1, percent};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Store {
@@ -538,9 +538,9 @@ pub fn bytes_text(b: u64) -> String {
 pub fn speed_text(bps: u64) -> String {
     let b = bps as f64;
     if b >= MB {
-        trf("{} MB/sn", &[&decimal(b / MB)])
+        crate::text::fill("{} MB/s", &[&decimal(b / MB)])
     } else {
-        trf("{} KB/sn", &[&(b / KB).round()])
+        crate::text::fill("{} KB/s", &[&(b / KB).round()])
     }
 }
 
@@ -548,19 +548,19 @@ pub fn speed_text(bps: u64) -> String {
 pub fn played_text(secs: i64) -> String {
     let minutes = (secs / 60).max(1);
     match (minutes / 60, minutes % 60) {
-        (0, m) => trf("{} dk", &[&m]),
-        (h, 0) => trf("{} sa", &[&h]),
-        (h, m) => trf("{} sa {} dk", &[&h, &m]),
+        (0, m) => crate::text::fill("{} min", &[&m]),
+        (h, 0) => crate::text::fill("{} h", &[&h]),
+        (h, m) => crate::text::fill("{} h {} min", &[&h, &m]),
     }
 }
 
-/// "~2 dk kaldı", "~1 sa 10 dk kaldı", "1 dk'dan az kaldı".
+/// "~2 min left", "~1 h 10 min left", "Less than a minute left".
 pub fn eta_text(remaining: u64, speed: u64) -> String {
     let secs = remaining / speed.max(1);
     if secs < 60 {
-        tr("1 dk'dan az kaldı").to_string()
+        "Less than a minute left".to_string()
     } else {
-        trf("~{} kaldı", &[&played_text(secs as i64)])
+        crate::text::fill("~{} left", &[&played_text(secs as i64)])
     }
 }
 
@@ -573,22 +573,22 @@ fn clock(secs: i64) -> String {
     }
 }
 
-/// The pill's words after the title, and the ring's fraction: "%48 · 18 MB/sn",
-/// "Güncelleniyor · 4:12", "34 dk".
+/// The pill's words after the title, and the ring's fraction: "48% · 18 MB/s",
+/// "Updating · 4:12", "34 min".
 pub fn pill_line(n: &GameNow, now_utc: i64) -> (String, Option<f32>) {
     match n.state {
         GameState::Downloading { done, total, speed, paused } if total > 0 => {
             let f = (done as f64 / total as f64).clamp(0.0, 1.0);
             let pct = percent((f * 100.0).floor() as u32);
             let line = match speed {
-                _ if paused => trf("Duraklatıldı · {}", &[&pct]),
+                _ if paused => crate::text::fill("Paused · {}", &[&pct]),
                 Some(s) if s > 0 => format!("{pct} · {}", speed_text(s)),
                 _ => pct,
             };
             (line, Some(f as f32))
         }
-        GameState::Downloading { paused: true, .. } => (tr("Duraklatıldı").to_string(), None),
-        GameState::Downloading { .. } => (trf("Güncelleniyor · {}", &[&clock(now_utc - n.since_utc)]), None),
+        GameState::Downloading { paused: true, .. } => ("Paused".to_string(), None),
+        GameState::Downloading { .. } => (crate::text::fill("Updating · {}", &[&clock(now_utc - n.since_utc)]), None),
         GameState::Playing => (played_text(now_utc - n.since_utc), None),
     }
 }
@@ -675,8 +675,7 @@ mod tests {
 
     #[test]
     fn games_in_english() {
-        use crate::i18n::{in_language, Language};
-        in_language(Language::English, || {
+        {
             assert_eq!((bytes_text(1_288_490_188), speed_text(4_718_592), speed_text(800 << 10)), ("1.2 GB".into(), "4.5 MB/s".into(), "800 KB/s".into()));
             assert_eq!((played_text(8_040), played_text(2_700), played_text(3_600)), ("2 h 14 min".into(), "45 min".into(), "1 h".into()));
             assert_eq!((eta_text(120 << 20, 1 << 20), eta_text(30 << 20, 1 << 20)), ("~2 min left".into(), "Less than a minute left".into()));
@@ -684,7 +683,7 @@ mod tests {
             assert_eq!(pill_line(&paused, 1_100).0, "Paused · 18%");
             let epic = now("x", GameState::Downloading { done: 0, total: 0, speed: None, paused: false }, 1_000);
             assert_eq!(pill_line(&epic, 1_252).0, "Updating · 4:12");
-        });
+        };
     }
 
     #[test]
@@ -710,22 +709,22 @@ mod tests {
     }
 
     #[test]
-    fn sizes_speeds_and_times_in_turkish() {
-        assert_eq!(bytes_text(1_288_490_188), "1,2 GB");
-        assert_eq!(bytes_text(2_684_354_560), "2,5 GB");
+    fn sizes_speeds_and_times() {
+        assert_eq!(bytes_text(1_288_490_188), "1.2 GB");
+        assert_eq!(bytes_text(2_684_354_560), "2.5 GB");
         assert_eq!(bytes_text(340 << 20), "340 MB");
         assert_eq!(bytes_text(820 << 10), "820 KB");
-        assert_eq!(bytes_text(52_194_661_548), "48,6 GB");
-        assert_eq!(speed_text(18 << 20), "18 MB/sn");
-        assert_eq!(speed_text(4_718_592), "4,5 MB/sn");
-        assert_eq!(speed_text(800 << 10), "800 KB/sn");
-        assert_eq!(played_text(8_040), "2 sa 14 dk");
-        assert_eq!(played_text(2_700), "45 dk");
-        assert_eq!(played_text(3_600), "1 sa");
-        assert_eq!(played_text(20), "1 dk");
-        assert_eq!(eta_text(120 << 20, 1 << 20), "~2 dk kaldı");
-        assert_eq!(eta_text(4_200 << 20, 1 << 20), "~1 sa 10 dk kaldı");
-        assert_eq!(eta_text(30 << 20, 1 << 20), "1 dk'dan az kaldı");
+        assert_eq!(bytes_text(52_194_661_548), "48.6 GB");
+        assert_eq!(speed_text(18 << 20), "18 MB/s");
+        assert_eq!(speed_text(4_718_592), "4.5 MB/s");
+        assert_eq!(speed_text(800 << 10), "800 KB/s");
+        assert_eq!(played_text(8_040), "2 h 14 min");
+        assert_eq!(played_text(2_700), "45 min");
+        assert_eq!(played_text(3_600), "1 h");
+        assert_eq!(played_text(20), "1 min");
+        assert_eq!(eta_text(120 << 20, 1 << 20), "~2 min left");
+        assert_eq!(eta_text(4_200 << 20, 1 << 20), "~1 h 10 min left");
+        assert_eq!(eta_text(30 << 20, 1 << 20), "Less than a minute left");
     }
 
     #[test]
@@ -733,21 +732,21 @@ mod tests {
         // 48 % to the byte (down to the whole: 100 % only once done).
         let steam = now("730", GameState::Downloading { done: 1_288_490_189, total: 2_684_354_560, speed: Some(18 << 20), paused: false }, 1_000);
         let (line, ring) = pill_line(&steam, 1_100);
-        assert_eq!(line, "%48 · 18 MB/sn");
+        assert_eq!(line, "48% · 18 MB/s");
         assert!((ring.unwrap() - 0.48).abs() < 0.01);
         let quiet = now("730", GameState::Downloading { done: 0, total: 2_684_354_560, speed: None, paused: false }, 1_000);
-        assert_eq!(pill_line(&quiet, 1_100), ("%0".to_string(), Some(0.0)));
+        assert_eq!(pill_line(&quiet, 1_100), ("0%".to_string(), Some(0.0)));
         let epic = GameNow { state: GameState::Downloading { done: 0, total: 0, speed: None, paused: false }, ..now("x", DL, 1_000) };
-        assert_eq!(pill_line(&epic, 1_252), ("Güncelleniyor · 4:12".to_string(), None), "no figures: the time it takes");
-        assert_eq!(pill_line(&epic, 1_000 + 3_725).0, "Güncelleniyor · 1:02:05");
-        assert_eq!(pill_line(&now("730", GameState::Playing, 1_000), 1_000 + 2_040), ("34 dk".to_string(), None));
+        assert_eq!(pill_line(&epic, 1_252), ("Updating · 4:12".to_string(), None), "no figures: the time it takes");
+        assert_eq!(pill_line(&epic, 1_000 + 3_725).0, "Updating · 1:02:05");
+        assert_eq!(pill_line(&now("730", GameState::Playing, 1_000), 1_000 + 2_040), ("34 min".to_string(), None));
         // Paused: how far it got, no speed.
         let paused = now("x", GameState::Downloading { done: 505_190_570, total: 2_679_101_356, speed: Some(5), paused: true }, 1_000);
         let (line, ring) = pill_line(&paused, 1_100);
-        assert_eq!(line, "Duraklatıldı · %18");
+        assert_eq!(line, "Paused · 18%");
         assert!((ring.unwrap() - 0.189).abs() < 0.001);
         let blind = now("x", GameState::Downloading { done: 0, total: 0, speed: None, paused: true }, 1_000);
-        assert_eq!(pill_line(&blind, 1_100), ("Duraklatıldı".to_string(), None));
+        assert_eq!(pill_line(&blind, 1_100), ("Paused".to_string(), None));
     }
 
     /// This PC's `libraryfolders.vdf` (an unplugged second library included).

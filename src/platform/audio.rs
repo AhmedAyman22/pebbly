@@ -287,7 +287,7 @@ impl PeakMeter {
     }
 }
 
-/// Name of the current default playback device, e.g. "Galaxy Buds2" or "Hoparlör".
+/// Name of the current default playback device, e.g. "Galaxy Buds2" or "Speakers".
 pub fn default_output_name() -> Option<String> {
     unsafe {
         let device = enumerator().ok()?.GetDefaultAudioEndpoint(eRender, eMultimedia).ok()?;

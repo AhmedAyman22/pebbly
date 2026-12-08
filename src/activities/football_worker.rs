@@ -318,7 +318,7 @@ pub fn search_teams(query: &str) -> Vec<TeamHit> {
 }
 
 /// Team search; `None` when ESPN couldn't be reached or answered nonsense (so the window can
-/// say "Bağlantı kurulamadı" instead of "bulunamadı").
+/// say "Couldn't connect" instead of "Not found").
 pub fn try_search_teams(query: &str) -> Option<Vec<TeamHit>> {
     let q: String = query.trim().chars().filter(|c| !c.is_control()).collect();
     if q.chars().count() < 2 {

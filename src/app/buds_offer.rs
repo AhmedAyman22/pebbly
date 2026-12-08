@@ -97,7 +97,7 @@ impl App {
         Ok(())
     }
 
-    /// The offer card's and the Sistem page's buttons.
+    /// The offer card's and the System page's buttons.
     pub(super) fn offer_act(&mut self, action: CardAction) -> Result<()> {
         let now = now_ms();
         match action {

@@ -4,7 +4,6 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use pebbly::i18n::{n_, tr, trf};
 
 use crate::payload::unpack;
 use crate::plan::{legacy_files, place_steps, uninstall_values, EXE, SETUP_EXE, STAGED};
@@ -21,8 +20,8 @@ pub struct Options {
     pub launch: bool,
 }
 
-pub const NO_FILES: &str = n_("Bu setup dosyasız derlendi (PEBBLY_SETUP_PAYLOAD olmadan).");
-const NOT_WRITABLE: &str = n_("Bu klasöre yazılamıyor; başka bir yer seç.");
+pub const NO_FILES: &str = "This setup was built without files (no PEBBLY_SETUP_PAYLOAD).";
+const NOT_WRITABLE: &str = "Can't write to this folder; pick another place.";
 
 /// Installs `payload` into `places.dir`; `progress(step, 0..1)` as it goes. The notes are what
 /// didn't work but doesn't stop Pebbly (a shortcut, Claude Code).
@@ -30,17 +29,17 @@ pub fn run(places: &Places, opts: &Options, payload: &[u8], version: &str, progr
     if payload.is_empty() {
         return Err(NO_FILES.into());
     }
-    progress(tr("Hazırlanıyor"), 0.05);
+    progress("Getting ready", 0.05);
     let (_, files) = unpack(payload)?;
     let dir = places.dir.clone();
     std::fs::create_dir_all(&dir).map_err(|_| NOT_WRITABLE.to_string())?;
 
     if !places.sandbox {
-        progress(tr("Pebbly kapatılıyor"), 0.15);
+        progress("Closing Pebbly", 0.15);
         quit_pebbly(Duration::from_secs(10))?;
         // Now Bar, the name before: it quits the same way (its own setup's way).
         if !pebbly::legacy::quit_running(Duration::from_secs(10)) {
-            return Err(tr("Pebbly kapanmadı; görev çubuğundan kapatıp tekrar dene.").into());
+            return Err("Pebbly didn't close; quit it from the taskbar and try again.".into());
         }
         let mut windows = vec![dir.join("pebbly-settings.exe")];
         if let Some(old) = &places.legacy_dir {
@@ -49,7 +48,7 @@ pub fn run(places: &Places, opts: &Options, payload: &[u8], version: &str, progr
         close_settings(&windows, Duration::from_secs(3));
     }
 
-    progress(tr("Dosyalar kopyalanıyor"), 0.3);
+    progress("Copying files", 0.3);
     let staged = dir.join(STAGED);
     let _ = std::fs::remove_dir_all(&staged);
     std::fs::create_dir_all(&staged).map_err(|_| NOT_WRITABLE.to_string())?;
@@ -68,7 +67,7 @@ pub fn run(places: &Places, opts: &Options, payload: &[u8], version: &str, progr
 
     // Before anything writes settings.json: Now Bar's settings, log and caches become Pebbly's.
     if places.legacy_dir.is_some() || places.legacy.roaming.exists() || places.legacy.local.exists() {
-        progress(tr("Now Bar'dan taşınıyor"), 0.5);
+        progress("Moving over from Now Bar", 0.5);
         pebbly::legacy::move_folder(&places.legacy.roaming, &places.roaming);
         pebbly::legacy::move_folder(&places.legacy.local, &places.local);
     }
@@ -76,11 +75,11 @@ pub fn run(places: &Places, opts: &Options, payload: &[u8], version: &str, progr
     let mut notes = Vec::new();
     let exe = dir.join(EXE);
     if !places.portable {
-        progress(tr("Kaydediliyor"), 0.6);
+        progress("Registering", 0.6);
         let date = today();
         write_values(&places.uninstall_key, &uninstall_values(&dir, version, folder_kb(&dir), &date))?;
 
-        progress(tr("Kısayollar"), 0.7);
+        progress("Shortcuts", 0.7);
         if let Err(e) = shortcut(&places.start_menu.join("Pebbly.lnk"), &exe) {
             notes.push(e);
         }
@@ -94,7 +93,7 @@ pub fn run(places: &Places, opts: &Options, payload: &[u8], version: &str, progr
         }
     }
 
-    progress(tr("Windows'la başlatma"), 0.78);
+    progress("Starting with Windows", 0.78);
     set_autostart(places, &exe, opts.autostart)?;
     let _ = pebbly::platform::autostart::set_autostart_for(&places.legacy.run_name, &exe, false);
     if let Some(on) = opts.api {
@@ -109,22 +108,22 @@ pub fn run(places: &Places, opts: &Options, payload: &[u8], version: &str, progr
             pebbly::claude_hooks::rewrite_at(path, without_ours)
         };
         if changed.is_err() {
-            notes.push(tr("Claude Code bağlanamadı: ayar dosyası açık ya da okunamıyor.").into());
+            notes.push("Couldn't connect Claude Code: its settings file is open or can't be read.".into());
         }
     }
 
     retire_now_bar(places);
 
     if opts.launch {
-        progress(tr("Pebbly başlatılıyor"), 0.94);
+        progress("Starting Pebbly", 0.94);
         if !start_and_watch(&exe, &[], Duration::from_secs(2)) {
-            return Err(tr("Pebbly açılmadı. Yeniden başlatıp tekrar dene.").into());
+            return Err("Pebbly didn't start. Restart and try again.".into());
         }
     }
     for e in crate::plan::EXES {
         let _ = std::fs::remove_file(dir.join(format!("{e}.old.exe")));
     }
-    progress(tr("Bitti"), 1.0);
+    progress("Done", 1.0);
     Ok(notes)
 }
 
@@ -162,12 +161,12 @@ pub fn set_autostart(places: &Places, exe: &Path, on: bool) -> Result<(), String
     let mut s = pebbly::settings::load_from(&file);
     if s.autostart != on || !file.exists() {
         s.autostart = on;
-        pebbly::settings::save_to(&file, &s).map_err(|e| trf("Ayarlar yazılamadı: {}", &[&e]))?;
+        pebbly::settings::save_to(&file, &s).map_err(|e| pebbly::text::fill("Couldn't write the settings: {}", &[&e]))?;
     }
-    pebbly::platform::autostart::set_autostart_for(&places.run_name, exe, on).map_err(|e| trf("Windows'la başlatma ayarlanamadı: {}", &[&e]))
+    pebbly::platform::autostart::set_autostart_for(&places.run_name, exe, on).map_err(|e| pebbly::text::fill("Couldn't set it to start with Windows: {}", &[&e]))
 }
 
-/// The user's answer to "Uygulama bildirimlerini aç", in Pebbly's settings (the rest stays).
+/// The user's answer to "Turn on app notifications", in Pebbly's settings (the rest stays).
 pub fn set_api(file: &Path, on: bool) -> Result<(), String> {
     // A file there that can't be read now (half written, locked) stays as it is: the defaults
     // must never go over the user's settings.
@@ -180,7 +179,7 @@ pub fn set_api(file: &Path, on: bool) -> Result<(), String> {
         return Ok(());
     }
     s.api_enabled = on;
-    pebbly::settings::save_to(file, &s).map_err(|e| trf("Ayarlar yazılamadı: {}", &[&e]))
+    pebbly::settings::save_to(file, &s).map_err(|e| pebbly::text::fill("Couldn't write the settings: {}", &[&e]))
 }
 
 /// Renames along `place_steps`; on a failure the done ones are undone and the error says so.
@@ -190,7 +189,7 @@ fn place(dir: &Path, staged: &Path) -> Result<Vec<(PathBuf, PathBuf)>, String> {
         let moved = std::fs::rename(&from, &to).or_else(|_| std::fs::copy(&from, &to).map(|_| ()));
         if moved.is_err() {
             undo(&done);
-            return Err(tr("Pebbly'nin dosyaları değiştirilemedi; Pebbly'yi kapatıp tekrar dene.").into());
+            return Err("Couldn't replace Pebbly's files; close Pebbly and try again.".into());
         }
         done.push((from, to));
     }

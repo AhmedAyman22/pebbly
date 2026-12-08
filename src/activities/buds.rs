@@ -179,10 +179,10 @@ impl HoldAction {
 
     pub fn label(self) -> &'static str {
         match self {
-            HoldAction::NoiseControl => crate::i18n::tr("Gürültü kontrolü"),
-            HoldAction::Volume => crate::i18n::tr("Ses düzeyi"),
-            HoldAction::Voice => crate::i18n::tr("Sesli komut"),
-            HoldAction::Pc => crate::i18n::tr("Bilgisayarda"),
+            HoldAction::NoiseControl => "Noise control",
+            HoldAction::Volume => "Volume",
+            HoldAction::Voice => "Voice command",
+            HoldAction::Pc => "On the PC",
         }
     }
 }
@@ -207,9 +207,9 @@ impl Fit {
 
     fn label(self) -> &'static str {
         match self {
-            Fit::Good => crate::i18n::tr("iyi oturuyor"),
-            Fit::Bad => crate::i18n::tr("oturmuyor"),
-            Fit::Failed => crate::i18n::tr("ölçülemedi"),
+            Fit::Good => "good fit",
+            Fit::Bad => "loose",
+            Fit::Failed => "not measured",
         }
     }
 }
@@ -241,22 +241,21 @@ impl FitTest {
 
 /// The fit test row's second line. The test needs both buds in; a result stays.
 pub fn fit_line(t: FitTest, worn: Worn) -> String {
-    use crate::i18n::{tr, trf};
     match t {
-        FitTest::Running { .. } => tr("Ölçülüyor…").into(),
-        FitTest::Done(Fit::Good, Fit::Good) => tr("İkisi de iyi oturuyor").into(),
-        FitTest::Done(l, r) => trf("Sol: {} · Sağ: {}", &[&l.label(), &r.label()]),
-        FitTest::TimedOut => tr("Test tamamlanamadı").into(),
-        FitTest::Idle if worn.count() < 2 => tr("İki kulaklığı da tak").into(),
-        FitTest::Idle => tr("Bir ses çalar, oturuşu ölçer").into(),
+        FitTest::Running { .. } => "Measuring…".into(),
+        FitTest::Done(Fit::Good, Fit::Good) => "Both fit well".into(),
+        FitTest::Done(l, r) => crate::text::fill("Left: {} · Right: {}", &[&l.label(), &r.label()]),
+        FitTest::TimedOut => "The test didn't finish".into(),
+        FitTest::Idle if worn.count() < 2 => "Put both earbuds in".into(),
+        FitTest::Idle => "Plays a tone and checks the fit".into(),
     }
 }
 
 pub fn fit_button(t: FitTest) -> &'static str {
     match t {
-        FitTest::Idle => crate::i18n::tr("Başlat"),
-        FitTest::Running { .. } => crate::i18n::tr("Durdur"),
-        FitTest::Done(..) | FitTest::TimedOut => crate::i18n::tr("Yeniden"),
+        FitTest::Idle => "Start",
+        FitTest::Running { .. } => "Stop",
+        FitTest::Done(..) | FitTest::TimedOut => "Again",
     }
 }
 
@@ -352,10 +351,10 @@ impl NoiseControl {
 
     pub fn label(self) -> &'static str {
         match self {
-            NoiseControl::Anc => crate::i18n::tr("Gürültü engelleme"),
-            NoiseControl::Off => crate::i18n::tr("Kapalı"),
-            NoiseControl::Ambient => crate::i18n::tr("Ortam sesi"),
-            NoiseControl::Adaptive => crate::i18n::tr("Uyarlanabilir"),
+            NoiseControl::Anc => "Noise cancelling",
+            NoiseControl::Off => "Off",
+            NoiseControl::Ambient => "Ambient sound",
+            NoiseControl::Adaptive => "Adaptive",
         }
     }
 }
@@ -396,7 +395,7 @@ pub fn model_name(id: u16) -> &'static str {
         347..=348 => "Galaxy Buds3 FE",
         355..=356 => "Galaxy Buds4",
         359..=361 => "Galaxy Buds4 Pro",
-        _ => crate::i18n::tr("bilinmeyen model"),
+        _ => "unknown model",
     }
 }
 
@@ -639,12 +638,12 @@ pub fn is_low(s: &BudsSnapshot) -> bool {
 
 /// "%85", or "—" for a bud without a reading.
 pub fn percent(v: u8) -> String {
-    if v == 0 { "—".to_string() } else { crate::i18n::percent(v) }
+    if v == 0 { "—".to_string() } else { crate::text::percent(v) }
 }
 
 /// The pill's text: "%85 · %80" (left · right) and, while known, "Kutu %60".
 pub fn buds_labels(s: &BudsSnapshot) -> (String, Option<String>) {
-    (format!("{} · {}", percent(s.left), percent(s.right)), s.case.map(|c| crate::i18n::trf("Kutu {}", &[&percent(c)])))
+    (format!("{} · {}", percent(s.left), percent(s.right)), s.case.map(|c| crate::text::fill("Case {}", &[&percent(c)])))
 }
 
 #[cfg(test)]
@@ -682,7 +681,7 @@ mod tests {
         assert_eq!(next_snapshot(&update(1), None), None, "a mode alone, before any battery reading");
         let status = take_frames(&mut hex(STATUS_IN_CASE)).remove(0);
         assert_eq!(next_snapshot(&status, Some(anc)).unwrap().noise, Some(NoiseControl::Anc), "0x60 has no mode: the last one stays");
-        assert_eq!(NoiseControl::Adaptive.label(), "Uyarlanabilir");
+        assert_eq!(NoiseControl::Adaptive.label(), "Adaptive");
         assert!(!NoiseControl::ALL.contains(&NoiseControl::Adaptive), "not a button: setting it is untested");
     }
 
@@ -691,7 +690,7 @@ mod tests {
         assert_eq!(model_id(&extended_with_noise(1)), Some(316), "a Buds2 (GalaxyBudsClient's DeviceIds 313-321)");
         assert_eq!(model_name(316), "Galaxy Buds2");
         assert_eq!(model_name(341), "Galaxy Buds3 Pro");
-        assert_eq!(model_name(1), "bilinmeyen model");
+        assert_eq!(model_name(1), "unknown model");
     }
 
     #[test]
@@ -860,7 +859,7 @@ mod tests {
         assert_eq!(CAPTURE_TOUCH.hold_both(), Some(HoldAction::NoiseControl));
         assert_eq!(Touch { hold: [2, 3], ..CAPTURE_TOUCH }.hold_both(), None, "the buds differ");
         assert_eq!(Touch { hold: [4, 4], ..CAPTURE_TOUCH }.hold_both(), None, "Spotify isn't offered");
-        assert_eq!(HoldAction::Voice.label(), "Sesli komut");
+        assert_eq!(HoldAction::Voice.label(), "Voice command");
     }
 
     #[test]
@@ -916,7 +915,7 @@ mod tests {
         assert_eq!(frames_of(&hold_frame(HoldAction::Pc)), vec![Frame { id: 0x92, payload: vec![5, 6] }], "5 left, 6 right");
         assert_eq!(Touch { hold: [5, 6], ..CAPTURE_TOUCH }.hold_both(), Some(HoldAction::Pc));
         assert_eq!(Touch { hold: [5, 5], ..CAPTURE_TOUCH }.hold_both(), None);
-        assert_eq!(HoldAction::Pc.label(), "Bilgisayarda");
+        assert_eq!(HoldAction::Pc.label(), "On the PC");
     }
 
     #[test]
@@ -946,16 +945,16 @@ mod tests {
 
     #[test]
     fn the_fit_row_says_where_the_test_is() {
-        assert_eq!(fit_line(FitTest::Idle, BOTH_IN), "Bir ses çalar, oturuşu ölçer");
-        assert_eq!(fit_line(FitTest::Idle, LEFT_IN), "İki kulaklığı da tak");
-        assert_eq!(fit_line(FitTest::Running { since_ms: 0 }, BOTH_IN), "Ölçülüyor…");
-        assert_eq!(fit_line(FitTest::Done(Fit::Good, Fit::Good), BOTH_IN), "İkisi de iyi oturuyor");
-        assert_eq!(fit_line(FitTest::Done(Fit::Good, Fit::Bad), BOTH_IN), "Sol: iyi oturuyor · Sağ: oturmuyor");
-        assert_eq!(fit_line(FitTest::Done(Fit::Failed, Fit::Good), LEFT_IN), "Sol: ölçülemedi · Sağ: iyi oturuyor", "a result stays when a bud comes out");
-        assert_eq!(fit_line(FitTest::TimedOut, BOTH_IN), "Test tamamlanamadı");
-        assert_eq!(fit_button(FitTest::Idle), "Başlat");
-        assert_eq!(fit_button(FitTest::Running { since_ms: 0 }), "Durdur");
-        assert_eq!(fit_button(FitTest::TimedOut), "Yeniden");
+        assert_eq!(fit_line(FitTest::Idle, BOTH_IN), "Plays a tone and checks the fit");
+        assert_eq!(fit_line(FitTest::Idle, LEFT_IN), "Put both earbuds in");
+        assert_eq!(fit_line(FitTest::Running { since_ms: 0 }, BOTH_IN), "Measuring…");
+        assert_eq!(fit_line(FitTest::Done(Fit::Good, Fit::Good), BOTH_IN), "Both fit well");
+        assert_eq!(fit_line(FitTest::Done(Fit::Good, Fit::Bad), BOTH_IN), "Left: good fit · Right: loose");
+        assert_eq!(fit_line(FitTest::Done(Fit::Failed, Fit::Good), LEFT_IN), "Left: not measured · Right: good fit", "a result stays when a bud comes out");
+        assert_eq!(fit_line(FitTest::TimedOut, BOTH_IN), "The test didn't finish");
+        assert_eq!(fit_button(FitTest::Idle), "Start");
+        assert_eq!(fit_button(FitTest::Running { since_ms: 0 }), "Stop");
+        assert_eq!(fit_button(FitTest::TimedOut), "Again");
         assert!(fit_can_press(FitTest::Running { since_ms: 0 }, NONE_IN), "stopping always works");
         assert!(!fit_can_press(FitTest::Idle, LEFT_IN));
         assert!(fit_can_press(FitTest::TimedOut, BOTH_IN));
@@ -963,10 +962,10 @@ mod tests {
 
     #[test]
     fn the_fit_row_in_english() {
-        crate::i18n::in_language(crate::i18n::Language::English, || {
+        {
             assert_eq!(fit_line(FitTest::Done(Fit::Good, Fit::Bad), BOTH_IN), "Left: good fit · Right: loose");
             assert_eq!(HoldAction::NoiseControl.label(), "Noise control");
-        });
+        };
     }
 
     /// The fields every status has.
@@ -1003,14 +1002,14 @@ mod tests {
     #[test]
     fn zero_means_no_reading() {
         let s = BudsSnapshot { left: 0, right: 80, case: None, noise: None, worn: Worn::default(), ..Default::default() };
-        assert_eq!(buds_labels(&s).0, "— · %80");
+        assert_eq!(buds_labels(&s).0, "— · 80%");
         assert!(!is_low(&s));
     }
 
     #[test]
     fn labels_show_case_only_when_known() {
         let s = BudsSnapshot { left: 85, right: 80, case: Some(60), noise: None, worn: Worn::default(), ..Default::default() };
-        assert_eq!(buds_labels(&s), ("%85 · %80".to_string(), Some("Kutu %60".to_string())));
+        assert_eq!(buds_labels(&s), ("85% · 80%".to_string(), Some("Case 60%".to_string())));
         assert_eq!(buds_labels(&BudsSnapshot { case: None, ..s }).1, None);
     }
 
@@ -1036,7 +1035,7 @@ mod tests {
         let all = [
             paired("02:00:00:00:00:01", "Galaxy Buds2", true),
             paired("02:00:00:00:00:02", "Ekin's Buds Pro", false),
-            paired("02:00:00:00:00:03", "Kulaklığım", false),
+            paired("02:00:00:00:00:03", "My Earbuds", false),
             paired("02:00:00:00:00:04", "HC-05", false),
             paired("02:00:00:00:00:0A", "Galaxy Buds3 Pro", true),
         ];

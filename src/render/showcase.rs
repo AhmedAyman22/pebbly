@@ -17,8 +17,8 @@ pub fn pills() -> Vec<PillContent> {
         id: 1,
         app_id: "Spotify.exe".into(),
         app_name: "Spotify".into(),
-        title: "Gece Yarısı Treni".into(),
-        artist: "Deniz Kaya".into(),
+        title: "Midnight Train".into(),
+        artist: "Dana Kay".into(),
         playing: true,
         timeline: None,
         can: Caps { play_pause: true, prev: true, next: true, seek: true, shuffle: false, repeat: false },
@@ -47,11 +47,11 @@ pub fn pills() -> Vec<PillContent> {
     let file = |kind| PillThumb { thumb: None, kind };
     vec![
         PillContent::media(song),
-        PillContent::Live { key: 1, title: "pebbly".into(), status: "4:12".into(), claude: true, state: LiveState::Run, action: format!("{}: app.rs", crate::i18n::tr("Düzenliyor")) },
+        PillContent::Live { key: 1, title: "pebbly".into(), status: "4:12".into(), claude: true, state: LiveState::Run, action: format!("{}: app.rs", "Editing") },
         PillContent::Match(Box::new(game)),
         PillContent::Buds(BudsSnapshot { left: 80, right: 75, case: Some(60), noise: None, worn: Worn { left: true, right: true }, ..Default::default() }),
         PillContent::Shelf {
-            label: "sunum-final.pdf".into(),
+            label: "presentation-final.pdf".into(),
             count: 3,
             thumbs: vec![file(FileKind::Pdf), file(FileKind::Image), file(FileKind::Archive)],
             drop_hint: false,

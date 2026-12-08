@@ -506,10 +506,10 @@ mod tests {
 
     #[test]
     fn lrc_parses_timestamps_and_skips_metadata() {
-        let lines = parse_lrc("[ar:ZXVRF]\n[ti:Gem]\n[00:12.34]Bir\n[01:02.5][00:20.00]İki ve üç\n\nsöz yok\n[00:30]\n");
+        let lines = parse_lrc("[ar:ZXVRF]\n[ti:Gem]\n[00:12.34]One\n[01:02.5][00:20.00]Two and three\n\nno words\n[00:30]\n");
         assert_eq!(
             lines,
-            vec![(12_340, "Bir".into()), (20_000, "İki ve üç".into()), (30_000, String::new()), (62_500, "İki ve üç".into())]
+            vec![(12_340, "One".into()), (20_000, "Two and three".into()), (30_000, String::new()), (62_500, "Two and three".into())]
         );
     }
 
@@ -524,17 +524,17 @@ mod tests {
 
     #[test]
     fn the_pill_shows_a_line_with_words_and_wakes_for_the_next() {
-        let lines = parse_lrc("[00:01.00]Gece yarısı\n[00:03.00]\n[00:05.00]  Tren geçti  ");
+        let lines = parse_lrc("[00:01.00]Midnight\n[00:03.00]\n[00:05.00]  The train left  ");
         assert_eq!(pill_line(&lines, 500), (None, Some(500)), "before the first: the title");
-        assert_eq!(pill_line(&lines, 1_000), (Some("Gece yarısı"), Some(2_000)));
+        assert_eq!(pill_line(&lines, 1_000), (Some("Midnight"), Some(2_000)));
         assert_eq!(pill_line(&lines, 3_500), (None, Some(1_500)), "an empty line is a gap: the title");
-        assert_eq!(pill_line(&lines, 6_000), (Some("Tren geçti"), None), "the last stays");
+        assert_eq!(pill_line(&lines, 6_000), (Some("The train left"), None), "the last stays");
         assert_eq!(pill_line(&Lines::new(), 6_000), (None, None));
     }
 
     #[test]
     fn the_singing_takes_until_the_next_line() {
-        let lines = parse_lrc("[00:01.00]Gece yarısı tren geçti\n[00:04.00]\n[00:09.00]Son");
+        let lines = parse_lrc("[00:01.00]The night train passed\n[00:04.00]\n[00:09.00]End");
         assert_eq!(sung(&lines, 2_000), Some((1_000, 3_000)));
         assert_eq!(sung(&lines, 500), None, "before the first: the title");
         assert_eq!(sung(&lines, 5_000), None, "an empty line is a gap: the title");
@@ -543,16 +543,16 @@ mod tests {
     #[test]
     fn a_long_wait_for_the_next_line_is_a_pause_not_singing() {
         // 22 letters at a slow singer's pace, not the 20 s until the next line.
-        let lines = parse_lrc("[00:01.00]  Gece yarısı tren geçti  \n[00:21.00]Son");
+        let lines = parse_lrc("[00:01.00]  The night train passed  \n[00:21.00]End");
         assert_eq!(sung(&lines, 1_000), Some((0, 22 * SLOWEST_MS_PER_LETTER)));
         assert_eq!(sung(&lines, 22_000), Some((1_000, 3 * SLOWEST_MS_PER_LETTER)), "the last: that pace too");
     }
 
     #[test]
-    fn query_url_encodes_turkish_and_spaces() {
+    fn query_url_encodes_accents_and_spaces() {
         assert_eq!(
-            query_url("Sezen Aksu", "Şarkı & Söz", "", 201),
-            "https://lrclib.net/api/get?artist_name=Sezen%20Aksu&track_name=%C5%9Eark%C4%B1%20%26%20S%C3%B6z&album_name=&duration=201"
+            query_url("Sezen Aksu", "Café & Crème", "", 201),
+            "https://lrclib.net/api/get?artist_name=Sezen%20Aksu&track_name=Caf%C3%A9%20%26%20Cr%C3%A8me&album_name=&duration=201"
         );
     }
 
@@ -746,29 +746,29 @@ mod tests {
     #[test]
     fn other_sources_search_for_the_first_artist_and_the_title() {
         assert_eq!(
-            Source::NetEase.search_url("Ekin, Deniz", "Ekin - Gece Treni (Official Video)", 200),
-            "https://music.163.com/api/cloudsearch/pc?s=Ekin%20-%20Gece%20Treni&type=1&limit=10"
+            Source::NetEase.search_url("Ekin, Deniz", "Ekin - Night Train (Official Video)", 200),
+            "https://music.163.com/api/cloudsearch/pc?s=Ekin%20-%20Night%20Train&type=1&limit=10"
         );
         // An edit keeps what makes it one: Kugou finds only the title as it is filed.
         assert_eq!(
-            Source::Kugou.search_url("Ekin", "Gece Treni (Slowed + Reverb)", 278),
-            "https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=Ekin%20-%20Gece%20Treni%20%28Slowed%20%2B%20Reverb%29&duration=278000&hash="
+            Source::Kugou.search_url("Ekin", "Night Train (Slowed + Reverb)", 278),
+            "https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=Ekin%20-%20Night%20Train%20%28Slowed%20%2B%20Reverb%29&duration=278000&hash="
         );
     }
 
     #[test]
     fn other_sources_answers_are_read() {
-        let netease = r#"{"result":{"songs":[{"id":101,"name":"Gece Treni","ar":[{"name":"Ekin"},{"name":"Deniz"}],"dt":236363}],"songCount":1},"code":200}"#;
+        let netease = r#"{"result":{"songs":[{"id":101,"name":"Night Train","ar":[{"name":"Ekin"},{"name":"Deniz"}],"dt":236363}],"songCount":1},"code":200}"#;
         assert_eq!(
             Source::NetEase.found(netease),
-            Some(vec![Found { title: "Gece Treni".into(), artist: "Ekin, Deniz".into(), duration_s: 236.363, lyrics_url: "https://music.163.com/api/song/lyric?id=101&lv=1".into() }])
+            Some(vec![Found { title: "Night Train".into(), artist: "Ekin, Deniz".into(), duration_s: 236.363, lyrics_url: "https://music.163.com/api/song/lyric?id=101&lv=1".into() }])
         );
         assert_eq!(Source::NetEase.found(r#"{"result":{"songCount":0},"code":200}"#), Some(vec![]));
-        let kugou = r#"{"status":200,"candidates":[{"id":"202","accesskey":"AB12","singer":"Ekin","song":"Gece Treni (Slowed + Reverb)","duration":278126}]}"#;
+        let kugou = r#"{"status":200,"candidates":[{"id":"202","accesskey":"AB12","singer":"Ekin","song":"Night Train (Slowed + Reverb)","duration":278126}]}"#;
         assert_eq!(
             Source::Kugou.found(kugou),
             Some(vec![Found {
-                title: "Gece Treni (Slowed + Reverb)".into(),
+                title: "Night Train (Slowed + Reverb)".into(),
                 artist: "Ekin".into(),
                 duration_s: 278.126,
                 lyrics_url: "https://lyrics.kugou.com/download?ver=1&client=pc&id=202&accesskey=AB12&fmt=lrc&charset=utf8".into()
@@ -779,11 +779,11 @@ mod tests {
 
     #[test]
     fn other_sources_lyrics_are_read() {
-        assert_eq!(Source::NetEase.lrc(r#"{"lrc":{"version":3,"lyric":"[00:12.00]Raylar uzar\n"},"code":200}"#).as_deref(), Some("[00:12.00]Raylar uzar\n"));
+        assert_eq!(Source::NetEase.lrc(r#"{"lrc":{"version":3,"lyric":"[00:12.00]Rails run long\n"},"code":200}"#).as_deref(), Some("[00:12.00]Rails run long\n"));
         assert_eq!(Source::NetEase.lrc(r#"{"nolyric":true,"code":200}"#), None);
         // Base64, with a byte-order mark.
-        let kugou = r#"{"status":200,"fmt":"lrc","content":"77u/W3RpOkdlY2UgVHJlbmldCltvZmZzZXQ6MF0KWzAwOjAwLjAwXUdlY2UgVHJlbmkgLSBFa2luClswMDoxMi4wMF1SYXlsYXIgdXphcgo="}"#;
-        assert_eq!(Source::Kugou.lrc(kugou).as_deref(), Some("[ti:Gece Treni]\n[offset:0]\n[00:00.00]Gece Treni - Ekin\n[00:12.00]Raylar uzar\n"));
+        let kugou = r#"{"status":200,"fmt":"lrc","content":"77u/W3RpOk5pZ2h0IFRyYWluXQpbb2Zmc2V0OjBdClswMDowMC4wMF1OaWdodCBUcmFpbiAtIEVraW4KWzAwOjEyLjAwXVJhaWxzIHJ1biBsb25nCg=="}"#;
+        assert_eq!(Source::Kugou.lrc(kugou).as_deref(), Some("[ti:Night Train]\n[offset:0]\n[00:00.00]Night Train - Ekin\n[00:12.00]Rails run long\n"));
     }
 
     fn found(title: &str, artist: &str, duration_s: f64) -> Found {
@@ -793,74 +793,74 @@ mod tests {
     #[test]
     fn an_edit_takes_only_an_edits_record_and_the_original_only_an_unedited_one() {
         let records = [
-            found("Gece Treni", "Ekin", 278.1),
-            found("Gece Treni (Slowed + Reverb)", "Ekin", 278.0),
-            found("Gece Treni (Sped Up)", "Ekin", 236.0),
-            found("Gece Treni", "Ekin", 236.4),
-            found("Gece Treni (Slowed)", "Ekin", 290.0),
-            found("Başka Şarkı (Slowed)", "Ekin", 278.0),
+            found("Night Train", "Ekin", 278.1),
+            found("Night Train (Slowed + Reverb)", "Ekin", 278.0),
+            found("Night Train (Sped Up)", "Ekin", 236.0),
+            found("Night Train", "Ekin", 236.4),
+            found("Night Train (Slowed)", "Ekin", 290.0),
+            found("Another Song (Slowed)", "Ekin", 278.0),
         ];
         let urls = |ranked: Vec<&Found>| ranked.into_iter().map(|f| f.lyrics_url.clone()).collect::<Vec<_>>();
-        assert_eq!(urls(rank(&records, "Gece Treni (Slowed + Reverb)", "Ekin", 278)), ["Gece Treni (Slowed + Reverb) 278"]);
-        assert_eq!(urls(rank(&records, "Ekin - Gece Treni (Official Video)", "Ekin", 236)), ["Gece Treni 236.4"]);
+        assert_eq!(urls(rank(&records, "Night Train (Slowed + Reverb)", "Ekin", 278)), ["Night Train (Slowed + Reverb) 278"]);
+        assert_eq!(urls(rank(&records, "Ekin - Night Train (Official Video)", "Ekin", 236)), ["Night Train 236.4"]);
     }
 
     #[test]
     fn tidy_drops_credits_and_the_title_line_and_spaces_full_width_commas() {
-        let lrc = "[00:00.000] 作曲 : Ekin\n[00:00.500] 作词 : Deniz\n[00:00.900]Gece Treni - Ekin\n[00:01.000]Lyricist : Deniz\n\
-                   [00:12.000]Raylar uzar，Gece biter\n[00:15.000]寂静的夜，你在哪里\n[00:20.000]Note: bu bir söz\n[00:30.000]";
+        let lrc = "[00:00.000] 作曲 : Ekin\n[00:00.500] 作词 : Deniz\n[00:00.900]Night Train - Ekin\n[00:01.000]Lyricist : Deniz\n\
+                   [00:12.000]Rails run long，night ends\n[00:15.000]寂静的夜，你在哪里\n[00:20.000]Note: this is a lyric\n[00:30.000]";
         assert_eq!(
-            tidy(lrc, "Gece Treni (Slowed + Reverb)", "Ekin", 200).as_deref(),
-            Some("[00:12.000]Raylar uzar, Gece biter\n[00:15.000]寂静的夜，你在哪里\n[00:20.000]Note: bu bir söz\n[00:30.000]\n")
+            tidy(lrc, "Night Train (Slowed + Reverb)", "Ekin", 200).as_deref(),
+            Some("[00:12.000]Rails run long, night ends\n[00:15.000]寂静的夜，你在哪里\n[00:20.000]Note: this is a lyric\n[00:30.000]\n")
         );
     }
 
     #[test]
     fn tidy_refuses_pure_music_and_lines_past_the_end() {
-        assert_eq!(tidy("[00:00.000] 作曲 : Ekin\n[00:01.000] 纯音乐，请欣赏", "Gece Treni", "Ekin", 200), None);
-        assert_eq!(tidy("[00:12.000]Raylar uzar\n[03:50.000]Son", "Gece Treni", "Ekin", 200), None, "another length's timing");
-        assert_eq!(tidy("Raylar uzar\nSon", "Gece Treni", "Ekin", 200), None, "plain lyrics");
+        assert_eq!(tidy("[00:00.000] 作曲 : Ekin\n[00:01.000] 纯音乐，请欣赏", "Night Train", "Ekin", 200), None);
+        assert_eq!(tidy("[00:12.000]Rails run long\n[03:50.000]Son", "Night Train", "Ekin", 200), None, "another length's timing");
+        assert_eq!(tidy("Rails run long\nSon", "Night Train", "Ekin", 200), None, "plain lyrics");
     }
 
     #[test]
     fn a_slowed_edit_no_source_has_gets_the_originals_lines_stretched() {
-        let original = "[00:20.00]Raylar uzar\n[03:51.00]Son";
-        let results = serde_json::json!([record("Gece Treni", "Ekin", 236.0, Some(original))]);
+        let original = "[00:20.00]Rails run long\n[03:51.00]Son";
+        let results = serde_json::json!([record("Night Train", "Ekin", 236.0, Some(original))]);
         // 278 / 236: every line comes that much later.
-        assert_eq!(stretched(&results, "Gece Treni (Slowed + Reverb)", "Ekin", 278).as_deref(), Some("[00:23.559]Raylar uzar\n[04:32.110]Son\n"));
+        assert_eq!(stretched(&results, "Night Train (Slowed + Reverb)", "Ekin", 278).as_deref(), Some("[00:23.559]Rails run long\n[04:32.110]Son\n"));
     }
 
     #[test]
     fn the_stretch_takes_the_length_most_originals_share() {
-        let lyrics = "[00:20.00]Raylar uzar\n[03:51.00]Son";
+        let lyrics = "[00:20.00]Rails run long\n[03:51.00]Son";
         let results = serde_json::json!([
             // Copies filed under other lengths: one too short for its own lines, one an album's.
-            record("Gece Treni", "Ekin", 213.0, Some(lyrics)),
-            record("Gece Treni", "Ekin", 278.0, Some(lyrics)),
-            record("Gece Treni", "Ekin", 236.0, Some(lyrics)),
-            record("Gece Treni", "Ekin", 236.4, Some(lyrics)),
-            record("Gece Treni (Slowed)", "Ekin", 300.0, Some("[00:30.00]yavaş")),
+            record("Night Train", "Ekin", 213.0, Some(lyrics)),
+            record("Night Train", "Ekin", 278.0, Some(lyrics)),
+            record("Night Train", "Ekin", 236.0, Some(lyrics)),
+            record("Night Train", "Ekin", 236.4, Some(lyrics)),
+            record("Night Train (Slowed)", "Ekin", 300.0, Some("[00:30.00]slow")),
         ]);
-        assert_eq!(stretched(&results, "Gece Treni (Slowed + Reverb)", "Ekin", 278).as_deref(), Some("[00:23.559]Raylar uzar\n[04:32.110]Son\n"));
+        assert_eq!(stretched(&results, "Night Train (Slowed + Reverb)", "Ekin", 278).as_deref(), Some("[00:23.559]Rails run long\n[04:32.110]Son\n"));
     }
 
     #[test]
     fn copies_filed_under_the_edits_own_length_are_no_original() {
-        let lyrics = "[00:20.00]Raylar uzar\n[03:51.00]Son";
+        let lyrics = "[00:20.00]Rails run long\n[03:51.00]Son";
         let results = serde_json::json!([
-            record("Gece Treni", "Ekin", 278.0, Some(lyrics)),
-            record("Gece Treni", "Ekin", 278.5, Some(lyrics)),
-            record("Gece Treni", "Ekin", 236.0, Some(lyrics)),
+            record("Night Train", "Ekin", 278.0, Some(lyrics)),
+            record("Night Train", "Ekin", 278.5, Some(lyrics)),
+            record("Night Train", "Ekin", 236.0, Some(lyrics)),
         ]);
-        assert_eq!(stretched(&results, "Gece Treni (Slowed + Reverb)", "Ekin", 278).as_deref(), Some("[00:23.559]Raylar uzar\n[04:32.110]Son\n"));
+        assert_eq!(stretched(&results, "Night Train (Slowed + Reverb)", "Ekin", 278).as_deref(), Some("[00:23.559]Rails run long\n[04:32.110]Son\n"));
     }
 
     #[test]
     fn no_stretch_for_an_unedited_track_or_an_edit_as_long_as_the_original() {
-        let results = serde_json::json!([record("Gece Treni", "Ekin", 236.0, Some("[00:20.00]Raylar uzar\n[03:51.00]Son"))]);
-        assert_eq!(stretched(&results, "Gece Treni", "Ekin", 278), None);
-        assert_eq!(stretched(&results, "Gece Treni (Slowed)", "Ekin", 237), None);
-        assert_eq!(stretched(&results, "Gece Treni (Ultra Slowed)", "Ekin", 600), None, "no edit is that slow");
+        let results = serde_json::json!([record("Night Train", "Ekin", 236.0, Some("[00:20.00]Rails run long\n[03:51.00]Son"))]);
+        assert_eq!(stretched(&results, "Night Train", "Ekin", 278), None);
+        assert_eq!(stretched(&results, "Night Train (Slowed)", "Ekin", 237), None);
+        assert_eq!(stretched(&results, "Night Train (Ultra Slowed)", "Ekin", 600), None, "no edit is that slow");
     }
 
     #[test]

@@ -2,7 +2,6 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::i18n::tr;
 
 /// A 13th item pushes the oldest out (three rows of four on the card).
 pub const SHELF_MAX: usize = 12;
@@ -168,10 +167,10 @@ pub enum ShelfOp {
 /// A chip's label.
 pub fn op_label(op: ShelfOp) -> &'static str {
     match op {
-        ShelfOp::Share => tr("Paylaş"),
-        ShelfOp::CopyText => tr("Metni kopyala"),
-        ShelfOp::Shrink => tr("Küçült"),
-        ShelfOp::Zip => tr("Zip yap"),
+        ShelfOp::Share => "Share",
+        ShelfOp::CopyText => "Copy text",
+        ShelfOp::Shrink => "Shrink",
+        ShelfOp::Zip => "Zip",
     }
 }
 
@@ -180,8 +179,8 @@ pub fn is_raster(name: &str) -> bool {
     matches!(extension(name).as_deref(), Some("png" | "jpg" | "jpeg" | "bmp" | "gif" | "tif" | "tiff" | "webp" | "heic" | "jxr"))
 }
 
-/// The footer's chips for `targets`, in their order: Paylaş with a file among them, Metni
-/// kopyala for one picture, Küçült for pictures only, Zip yap for two or more or a folder.
+/// The footer's chips for `targets`, in their order: Share with a file among them, Copy
+/// text for one picture, Shrink for pictures only, Zip for two or more or a folder.
 pub fn ops(targets: &[&ShelfItem]) -> Vec<ShelfOp> {
     let picture = |i: &&ShelfItem| i.kind != FileKind::Folder && is_raster(&i.name);
     let mut out = Vec::new();
@@ -352,10 +351,10 @@ mod tests {
         let mut s = Shelf::default();
         s.add(&files(&[r"C:\a.png", r"C:\b.png"]), no_dirs);
         s.toggle(1);
-        s.add(&files(&[r"C:\a (küçük).jpg"]), no_dirs);
-        s.select(&files(&[r"C:\a (küçük).jpg", r"C:\yok.jpg"]));
+        s.add(&files(&[r"C:\a (small).jpg"]), no_dirs);
+        s.select(&files(&[r"C:\a (small).jpg", r"C:\missing.jpg"]));
         let names: Vec<&str> = s.targets().iter().map(|i| i.name.as_str()).collect();
-        assert_eq!(names, ["a (küçük).jpg"], "the new one alone, ready to share");
+        assert_eq!(names, ["a (small).jpg"], "the new one alone, ready to share");
     }
 
     #[test]
@@ -374,13 +373,13 @@ mod tests {
         use ShelfOp::*;
         let item = |name: &str, dir: bool| ShelfItem { path: PathBuf::from(format!(r"C:\x\{name}")), name: name.into(), kind: file_kind(name, dir) };
         let ops_of = |items: &[ShelfItem]| ops(&items.iter().collect::<Vec<_>>());
-        assert_eq!(ops_of(&[item("ekran.png", false)]), [Share, CopyText, Shrink], "one picture");
+        assert_eq!(ops_of(&[item("screen.png", false)]), [Share, CopyText, Shrink], "one picture");
         assert_eq!(ops_of(&[item("a.png", false), item("b.JPG", false)]), [Share, Shrink, Zip], "pictures");
-        assert_eq!(ops_of(&[item("a.png", false), item("rapor.pdf", false)]), [Share, Zip], "a picture and a document");
-        assert_eq!(ops_of(&[item("rapor.pdf", false)]), [Share], "one document");
+        assert_eq!(ops_of(&[item("a.png", false), item("report.pdf", false)]), [Share, Zip], "a picture and a document");
+        assert_eq!(ops_of(&[item("report.pdf", false)]), [Share], "one document");
         assert_eq!(ops_of(&[item("logo.svg", false)]), [Share], "a drawing: no pixels to read or shrink");
-        assert_eq!(ops_of(&[item("Fotoğraflar", true)]), [Zip], "a folder: zipped, not shared");
-        assert_eq!(ops_of(&[item("Fotoğraflar", true), item("a.png", false)]), [Share, Zip], "the file among them is shared");
+        assert_eq!(ops_of(&[item("Photos", true)]), [Zip], "a folder: zipped, not shared");
+        assert_eq!(ops_of(&[item("Photos", true), item("a.png", false)]), [Share, Zip], "the file among them is shared");
         assert_eq!(ops_of(&[]), Vec::<ShelfOp>::new());
     }
 
@@ -391,18 +390,18 @@ mod tests {
         assert_eq!([kind("a.PNG"), kind("b.jpeg"), kind("c.webp"), kind("d.heic")], [Image; 4]);
         assert_eq!([kind("a.mp4"), kind("b.MKV"), kind("c.mov")], [Video; 3]);
         assert_eq!([kind("a.mp3"), kind("b.flac"), kind("c.wav")], [Audio; 3]);
-        assert_eq!(kind("rapor.pdf"), Pdf);
+        assert_eq!(kind("report.pdf"), Pdf);
         assert_eq!([kind("a.zip"), kind("b.rar"), kind("c.7z"), kind("d.tar.gz")], [Archive; 4]);
         assert_eq!([kind("a.docx"), kind("b.txt"), kind("c.xlsx"), kind("d.md")], [Document; 4]);
         assert_eq!([kind("main.rs"), kind("app.tsx"), kind("x.json"), kind("y.py")], [Code; 4]);
         assert_eq!([kind("Makefile"), kind("setup.exe"), kind(".gitignore")], [Other; 3]);
-        assert_eq!(file_kind("Ekran görüntüleri", true), Folder);
+        assert_eq!(file_kind("Screenshots", true), Folder);
         assert_eq!(file_kind("arsiv.zip", true), Folder, "a folder named like a file is still a folder");
     }
 
     #[test]
     fn extension_labels() {
-        assert_eq!(extension_label("rapor.pdf").as_deref(), Some("PDF"));
+        assert_eq!(extension_label("report.pdf").as_deref(), Some("PDF"));
         assert_eq!(extension_label("video.Mp4").as_deref(), Some("MP4"));
         assert_eq!(extension_label("Makefile"), None);
         assert_eq!(extension_label(".gitignore"), None, "a dot file has no extension");
@@ -412,7 +411,7 @@ mod tests {
     #[test]
     fn items_carry_their_kind() {
         let mut s = Shelf::default();
-        s.add(&files(&[r"C:\x\film.mkv", r"C:\x\Fotoğraflar"]), |p| p.ends_with("Fotoğraflar"));
+        s.add(&files(&[r"C:\x\film.mkv", r"C:\x\Photos"]), |p| p.ends_with("Photos"));
         assert_eq!(s.items()[0].kind, FileKind::Folder);
         assert_eq!(s.items()[1].kind, FileKind::Video);
     }

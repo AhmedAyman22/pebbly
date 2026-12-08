@@ -7,7 +7,6 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::i18n::{tr, trf};
 
 /// `s` at most `n` characters, a cut one ending in "…".
 fn cut(s: &str, n: usize) -> String {
@@ -74,16 +73,16 @@ pub fn step_of(tool: &str, input: &Value) -> Step {
     Step { kind, target: cut(&target, 120) }
 }
 
-/// "Düzenliyor: app.rs", at most 60 characters.
+/// "Editing: app.rs", at most 60 characters.
 pub fn step_label(s: &Step) -> String {
     let verb = match s.kind {
-        StepKind::Read => tr("Okuyor"),
-        StepKind::Edit => tr("Düzenliyor"),
-        StepKind::Write => tr("Yazıyor"),
-        StepKind::Run => tr("Çalıştırıyor"),
-        StepKind::Search => tr("Arıyor"),
-        StepKind::Agent => tr("Alt ajan"),
-        StepKind::Tool => tr("Araç"),
+        StepKind::Read => "Reading",
+        StepKind::Edit => "Editing",
+        StepKind::Write => "Writing",
+        StepKind::Run => "Running",
+        StepKind::Search => "Searching",
+        StepKind::Agent => "Subagent",
+        StepKind::Tool => "Tool",
     };
     cut(&format!("{verb}: {}", s.target.trim()), 60)
 }
@@ -198,34 +197,33 @@ pub fn summary_of(answer: &str) -> Option<String> {
 pub fn run_length(ms: u64) -> String {
     let s = ms / 1000;
     match (s / 3600, s % 3600 / 60) {
-        (0, 0) => trf("{} sn", &[&s]),
-        (0, m) => trf("{} dk", &[&m]),
-        (h, 0) => trf("{} sa", &[&h]),
-        (h, m) => trf("{} sa {} dk", &[&h, &m]),
+        (0, 0) => crate::text::fill("{} s", &[&s]),
+        (0, m) => crate::text::fill("{} min", &[&m]),
+        (h, 0) => crate::text::fill("{} h", &[&h]),
+        (h, m) => crate::text::fill("{} h {} min", &[&h, &m]),
     }
 }
 
-/// The card's line once a run ended: "Bitti · 12 dk · 9 dosya"; an error says only itself.
+/// The card's line once a run ended: "Done · 12 min · 9 files"; an error says only itself.
 pub fn done_status(text: &str, run_ms: u64, files: usize) -> String {
-    // Made in either language (it may have changed since).
-    if text != "Bitti" && text != tr("Bitti") {
+    if text != "Done" {
         return text.to_string();
     }
     match files {
-        0 => trf("Bitti · {}", &[&run_length(run_ms)]),
-        n => trf("Bitti · {} · {} dosya", &[&run_length(run_ms), &n]),
+        0 => crate::text::fill("Done · {}", &[&run_length(run_ms)]),
+        n => crate::text::fill("Done · {} · {} files", &[&run_length(run_ms), &n]),
     }
 }
 
 /// StopFailure's `error` in a few words.
 pub fn error_text(error: &str) -> &'static str {
     match error {
-        "rate_limit" => tr("Kota doldu"),
-        "overloaded" => tr("Sunucu yoğun"),
-        "authentication_failed" => tr("Oturum açılmalı"),
-        "billing_error" => tr("Ödeme sorunu"),
-        "max_output_tokens" => tr("Yanıt sınırı aşıldı"),
-        _ => tr("Bir hata oldu"),
+        "rate_limit" => "Usage limit reached",
+        "overloaded" => "Server busy",
+        "authentication_failed" => "Sign-in needed",
+        "billing_error" => "Billing problem",
+        "max_output_tokens" => "Reply too long",
+        _ => "Something went wrong",
     }
 }
 
@@ -303,7 +301,7 @@ fn whole_detail(tool: &str, input: &Value) -> String {
         "Bash" | "PowerShell" | "Monitor" => match command_lines(input).as_slice() {
             [] => String::new(),
             [one] => one.clone(),
-            [first, rest @ ..] => trf("{} (+{} satır)", &[first, &rest.len()]),
+            [first, rest @ ..] => crate::text::fill("{} (+{} lines)", &[first, &rest.len()]),
         },
         "Edit" | "MultiEdit" | "Write" | "Read" | "NotebookEdit" => {
             let home = std::env::var("USERPROFILE").unwrap_or_default();
@@ -316,8 +314,8 @@ fn whole_detail(tool: &str, input: &Value) -> String {
             Some(path) => format!("{} · {path}", text(input, "pattern")),
             None => text(input, "pattern"),
         },
-        "AskUserQuestion" => input["questions"][0]["question"].as_str().unwrap_or(tr("Bir soru")).to_string(),
-        "ExitPlanMode" => tr("Plan onayı").to_string(),
+        "AskUserQuestion" => input["questions"][0]["question"].as_str().unwrap_or("A question").to_string(),
+        "ExitPlanMode" => "Plan approval".to_string(),
         "Agent" | "Task" => text(input, "description"),
         t => match t.strip_prefix("mcp__").and_then(|r| r.split_once("__")) {
             Some((server, name)) => format!("{server}: {name}"),
@@ -423,18 +421,18 @@ mod tests {
 
     #[test]
     fn steps_say_what_and_on_what() {
-        assert_eq!(step("Edit", json!({"file_path": r"C:\Users\Ekin\proje\src\app.rs"})), "Düzenliyor: app.rs");
-        assert_eq!(step("Write", json!({"file_path": "C:/x/notes.md"})), "Yazıyor: notes.md");
-        assert_eq!(step("Read", json!({"file_path": r"C:\x\pill.rs"})), "Okuyor: pill.rs");
-        assert_eq!(step("Bash", json!({"command": "cargo test --lib", "description": "Run the tests"})), "Çalıştırıyor: Run the tests");
-        assert_eq!(step("PowerShell", json!({"command": "Get-Process pebbly\nmore"})), "Çalıştırıyor: Get-Process pebbly");
-        assert_eq!(step("Grep", json!({"pattern": "paint_shelf"})), "Arıyor: paint_shelf");
-        assert_eq!(step("Glob", json!({"pattern": "**/*.rs"})), "Arıyor: **/*.rs");
-        assert_eq!(step("WebFetch", json!({"url": "https://code.claude.com/docs/en/hooks.md"})), "Okuyor: code.claude.com");
-        assert_eq!(step("WebSearch", json!({"query": "rust ole drag"})), "Arıyor: rust ole drag");
-        assert_eq!(step("Agent", json!({"description": "Review the shelf branch"})), "Alt ajan: Review the shelf branch");
-        assert_eq!(step("mcp__ccd_turn__update_plan", json!({})), "Araç: update_plan");
-        assert_eq!(step("Skill", json!({"skill": "brainstorming"})), "Araç: Skill");
+        assert_eq!(step("Edit", json!({"file_path": r"C:\Users\Ekin\proje\src\app.rs"})), "Editing: app.rs");
+        assert_eq!(step("Write", json!({"file_path": "C:/x/notes.md"})), "Writing: notes.md");
+        assert_eq!(step("Read", json!({"file_path": r"C:\x\pill.rs"})), "Reading: pill.rs");
+        assert_eq!(step("Bash", json!({"command": "cargo test --lib", "description": "Run the tests"})), "Running: Run the tests");
+        assert_eq!(step("PowerShell", json!({"command": "Get-Process pebbly\nmore"})), "Running: Get-Process pebbly");
+        assert_eq!(step("Grep", json!({"pattern": "paint_shelf"})), "Searching: paint_shelf");
+        assert_eq!(step("Glob", json!({"pattern": "**/*.rs"})), "Searching: **/*.rs");
+        assert_eq!(step("WebFetch", json!({"url": "https://code.claude.com/docs/en/hooks.md"})), "Reading: code.claude.com");
+        assert_eq!(step("WebSearch", json!({"query": "rust ole drag"})), "Searching: rust ole drag");
+        assert_eq!(step("Agent", json!({"description": "Review the shelf branch"})), "Subagent: Review the shelf branch");
+        assert_eq!(step("mcp__ccd_turn__update_plan", json!({})), "Tool: update_plan");
+        assert_eq!(step("Skill", json!({"skill": "brainstorming"})), "Tool: Skill");
     }
 
     #[test]
@@ -475,25 +473,25 @@ mod tests {
 
     #[test]
     fn the_summary_is_the_answers_first_real_line() {
-        assert_eq!(summary_of("## Bitti\n\nRaf **artık** `ShareX` ile çalışıyor.\nİkinci satır.").as_deref(), Some("Raf artık ShareX ile çalışıyor."));
-        assert_eq!(summary_of("Tek satır").as_deref(), Some("Tek satır"));
-        assert_eq!(summary_of("- madde bir\n- madde iki").as_deref(), Some("madde bir"));
+        assert_eq!(summary_of("## Done\n\nThe shelf **now** works with `ShareX`.\nSecond line.").as_deref(), Some("The shelf now works with ShareX."));
+        assert_eq!(summary_of("One line").as_deref(), Some("One line"));
+        assert_eq!(summary_of("- item one\n- item two").as_deref(), Some("item one"));
         assert_eq!(summary_of("  \n\n"), None);
         assert!(summary_of(&"x".repeat(500)).unwrap().chars().count() <= 140);
     }
 
     #[test]
-    fn errors_in_turkish() {
-        assert_eq!(error_text("rate_limit"), "Kota doldu");
-        assert_eq!(error_text("overloaded"), "Sunucu yoğun");
-        assert_eq!(error_text("authentication_failed"), "Oturum açılmalı");
-        assert_eq!(error_text("max_output_tokens"), "Yanıt sınırı aşıldı");
-        assert_eq!(error_text("something_new"), "Bir hata oldu");
+    fn error_texts() {
+        assert_eq!(error_text("rate_limit"), "Usage limit reached");
+        assert_eq!(error_text("overloaded"), "Server busy");
+        assert_eq!(error_text("authentication_failed"), "Sign-in needed");
+        assert_eq!(error_text("max_output_tokens"), "Reply too long");
+        assert_eq!(error_text("something_new"), "Something went wrong");
     }
 
     #[test]
     fn asks_show_the_command_or_the_file() {
-        assert_eq!(ask_detail("Bash", &json!({"command": "cargo build --release\necho done"})), "cargo build --release (+1 satır)", "the lines it hides are counted");
+        assert_eq!(ask_detail("Bash", &json!({"command": "cargo build --release\necho done"})), "cargo build --release (+1 lines)", "the lines it hides are counted");
         assert_eq!(ask_detail("WebFetch", &json!({"url": "https://unpkg.com/x.svg"})), "https://unpkg.com/x.svg");
         assert_eq!(ask_detail("mcp__github__create_pr", &json!({})), "github: create_pr");
     }
@@ -511,7 +509,7 @@ mod tests {
             info.apply(&ClaudeNote { step: Some(step_of("Edit", &input)), file: file_of("Edit", &input), ..note() });
         }
         assert_eq!(info.steps.len(), 3, "the last three");
-        assert_eq!(step_label(&info.steps[0]), "Düzenliyor: c.rs", "newest first");
+        assert_eq!(step_label(&info.steps[0]), "Editing: c.rs", "newest first");
         assert_eq!(info.files.len(), 3, "a.rs counted once");
         assert_eq!(info.window, Some(42));
         info.apply(&ClaudeNote { ask: Some(Ask { tool: "Bash".into(), detail: "ls".into(), ..Default::default() }), ..note() });
@@ -535,19 +533,19 @@ mod tests {
 
     #[test]
     fn run_lengths_read_like_a_person_says_them() {
-        assert_eq!(run_length(4_000), "4 sn");
-        assert_eq!(run_length(59_400), "59 sn");
-        assert_eq!(run_length(60_000), "1 dk");
-        assert_eq!(run_length(12 * 60_000 + 40_000), "12 dk");
-        assert_eq!(run_length(2 * 3_600_000 + 5 * 60_000), "2 sa 5 dk");
-        assert_eq!(run_length(3_600_000), "1 sa");
+        assert_eq!(run_length(4_000), "4 s");
+        assert_eq!(run_length(59_400), "59 s");
+        assert_eq!(run_length(60_000), "1 min");
+        assert_eq!(run_length(12 * 60_000 + 40_000), "12 min");
+        assert_eq!(run_length(2 * 3_600_000 + 5 * 60_000), "2 h 5 min");
+        assert_eq!(run_length(3_600_000), "1 h");
     }
 
     #[test]
     fn done_status_says_how_long_and_how_many_files() {
-        assert_eq!(done_status("Bitti", 12 * 60_000, 9), "Bitti · 12 dk · 9 dosya");
-        assert_eq!(done_status("Bitti", 30_000, 0), "Bitti · 30 sn");
-        assert_eq!(done_status("Kota doldu", 30_000, 2), "Kota doldu", "an error says only itself");
+        assert_eq!(done_status("Done", 12 * 60_000, 9), "Done · 12 min · 9 files");
+        assert_eq!(done_status("Done", 30_000, 0), "Done · 30 s");
+        assert_eq!(done_status("Usage limit reached", 30_000, 2), "Usage limit reached", "an error says only itself");
     }
 
     #[test]
@@ -566,13 +564,13 @@ mod tests {
 
     #[test]
     fn asks_show_their_whole_target() {
-        assert_eq!(ask_detail("Bash", &json!({"command": "cd build\nmake\nmake install"})), "cd build (+2 satır)");
+        assert_eq!(ask_detail("Bash", &json!({"command": "cd build\nmake\nmake install"})), "cd build (+2 lines)");
         assert_eq!(ask_detail("Monitor", &json!({"command": "tail -f log.txt"})), "tail -f log.txt");
         assert_eq!(ask_detail("Grep", &json!({"pattern": "TODO", "path": r"C:\Users\Ekin"})), r"TODO · C:\Users\Ekin");
         assert_eq!(ask_detail("WebSearch", &json!({"query": "rust ole"})), "rust ole");
         assert_eq!(ask_detail("Skill", &json!({"skill": "brainstorming"})), "brainstorming");
         assert_eq!(ask_detail("AskUserQuestion", &json!({"questions": [{"question": "Hangi renk?"}]})), "Hangi renk?");
-        assert_eq!(ask_detail("ExitPlanMode", &json!({"plan": "x"})), "Plan onayı");
+        assert_eq!(ask_detail("ExitPlanMode", &json!({"plan": "x"})), "Plan approval");
     }
 
     #[test]
@@ -616,7 +614,7 @@ mod tests {
         info.apply(&ClaudeNote { tool_done: Some(Call { tool: "Read".into(), detail: "a.rs".into() }), ..note() });
         info.apply(&ClaudeNote { step: Some(step_of("Edit", &json!({"file_path": "b.rs"}))), ..note() });
         let labels: Vec<String> = info.steps.iter().map(step_label).collect();
-        assert_eq!(labels, ["Düzenliyor: b.rs", "Okuyor: a.rs"]);
+        assert_eq!(labels, ["Editing: b.rs", "Reading: a.rs"]);
     }
 
     #[test]

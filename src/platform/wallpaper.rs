@@ -1,4 +1,4 @@
-//! The wallpaper's colour, for the accent (Görünüm › Renk › "Duvar kâğıdından"): the picture on
+//! The wallpaper's colour, for the accent (Appearance › Colour › "From wallpaper"): the picture on
 //! the taskbar's monitor (or the solid colour), decoded small on a thread of its own, and the
 //! accent kept for the painters.
 

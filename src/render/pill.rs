@@ -23,7 +23,7 @@ use super::color::TeamPalette;
 use super::crest::Crest;
 use super::card::kind_style;
 use crate::activities::shelf::FileKind;
-use crate::i18n::{percent, tr};
+use crate::text::percent;
 use crate::activities::buds::{buds_labels, BudsSnapshot, NoiseControl};
 use crate::activities::buds_nearby::Offer;
 use crate::activities::weather::{fx_accent, palette, WeatherFx};
@@ -34,7 +34,7 @@ use crate::activities::football::Side;
 use crate::activities::live::{AppIcon, LiveState};
 use crate::activities::media::MediaSnapshot;
 
-/// Timers, the stopwatch and the picker: the wallpaper's colour while "Duvar kâğıdından" is on
+/// Timers, the stopwatch and the picker: the wallpaper's colour while "From wallpaper" is on
 /// and it has one, else the accent chosen in the settings (#5D57D2 by default).
 pub fn timer_accent() -> (u8, u8, u8) {
     let s = crate::settings::current();
@@ -170,41 +170,41 @@ pub enum PillContent {
     Headset { name: String, pct: u8 },
     /// The Buds' noise control was switched on the Buds or the phone: for a moment.
     BudsMode(NoiseControl),
-    /// Files on the shelf: the newest one's name (or "Rafa bırak" while empty), how many there
+    /// Files on the shelf: the newest one's name (or "Drop on the shelf" while empty), how many there
     /// are and up to three of the newest (front first). `drop_hint`: a file drag is over the pill,
     /// which keeps `min_width_dip` (the pill it replaced) so it does not shrink from under the cursor.
     Shelf { label: String, count: usize, thumbs: Vec<PillThumb>, drop_hint: bool, min_width_dip: f32 },
-    /// Nothing else on: "20:42 · Çar 21 Eki" and, with a city picked, the weather's emoji and
+    /// Nothing else on: "20:42 · Wed 21 Oct" and, with a city picked, the weather's emoji and
     /// "· 18°" (and its effect behind).
     Clock { time: String, date: String, weather: Option<(String, String)>, fx: Option<WeatherFx> },
-    /// The picked city's weather: its emoji, "18°" and "Parçalı bulutlu", over its effect.
+    /// The picked city's weather: its emoji, "18°" and "Partly cloudy", over its effect.
     Weather { symbol: String, temp: String, desc: String, fx: WeatherFx },
-    /// Rain (or snow) about to start: "~20 dk içinde", for a moment.
+    /// Rain (or snow) about to start: "in ~20 min", for a moment.
     Rain { snow: bool, when: String },
-    /// A weather alert: "Fırtına" and "~40 dk içinde", for a moment.
+    /// A weather alert: "Storm" and "in ~40 min", for a moment.
     WeatherAlert { kind: AlertKind, head: String, detail: String },
     /// A Steam or Epic game: its art in the circle (a ring round it while it downloads, grey with a
-    /// pause badge while paused, a tick once updated), the title and "%48 · 18 MB/sn" /
-    /// "Duraklatıldı · %18" / "Güncelleniyor · 4:12" / "34 dk" / "Güncellendi".
+    /// pause badge while paused, a tick once updated), the title and "48% · 18 MB/s" /
+    /// "Paused · 18%" / "Updating · 4:12" / "34 min" / "Updated".
     Game { key: u32, store: Store, title: String, line: String, progress: Option<f32>, art: Option<Crest>, done: bool, paused: bool },
-    /// An app past its daily limit (Dijital Denge): "Discord · 2 saati geçtin", for a moment.
+    /// An app past its daily limit (Dijital Denge): "Discord · You passed 2 hours", for a moment.
     Usage { app: String, text: String },
-    /// Back from a lock: "Sen yokken · 4 şey", for a moment.
+    /// Back from a lock: "While you were away · 4 things", for a moment.
     Away { count: String },
-    /// Explorer copying (moving, deleting): a ring round the circle, "Kopyalanıyor · %45 · 2 dk";
+    /// Explorer copying (moving, deleting): a ring round the circle, "Copying · 45% · 2 min";
     /// `done`: "Kopyalama bitti" for a moment.
     Transfer { kind: TransferKind, pct: u8, detail: String, done: bool },
     /// A screenshot just saved: its wide preview and "1920×1080".
     Capture { thumb: Option<Crest>, size: String },
-    /// Something another program sent: its title and "4:12" / "%40" / "İzin istiyor" / "Bitti".
-    /// `action`: Claude's step ("Düzenliyor: app.rs"), beside the title; empty for others.
+    /// Something another program sent: its title and "4:12" / "40%" / "Asking permission" / "Bitti".
+    /// `action`: Claude's step ("Editing: app.rs"), beside the title; empty for others.
     Live { key: u32, title: String, status: String, claude: bool, state: LiveState, action: String },
     /// An app's notification, activity or permission prompt (the API): its icon (a picture at
-    /// [`APP_PILL_ICON_DIP`]'s pixels, or a glyph), the title and " · text", "%40" / "4:12" /
-    /// "Bitti" / "İzin istiyor" on the right; `ring` while it waits for the user.
+    /// [`APP_PILL_ICON_DIP`]'s pixels, or a glyph), the title and " · text", "40%" / "4:12" /
+    /// "Bitti" / "Asking permission" on the right; `ring` while it waits for the user.
     App { key: u32, title: String, text: String, status: String, icon: Option<AppIcon>, accent: (u8, u8, u8), ring: bool },
     /// The Buds' case opened while they aren't connected here: their render in the circle,
-    /// "Galaxy Buds2" and " · Bağlansın mı?" (and how the connecting goes).
+    /// "Galaxy Buds2" and " · Connect?" (and how the connecting goes).
     BudsOffer { title: String, offer: Offer, art: Option<Crest> },
 }
 
@@ -265,7 +265,7 @@ pub struct MatchPill {
     pub fresh: Option<Side>,
     pub moment: Option<PillMoment>,
     pub followed: Option<Side>,
-    /// Basketball: three-digit scores and "Ç3 04:12" need a wider pill.
+    /// Basketball: three-digit scores and "Q3 04:12" need a wider pill.
     pub wide: bool,
 }
 
@@ -316,7 +316,7 @@ impl PillContent {
             | PillContent::BudsMode(_)
             | PillContent::Rain { .. } => 200.0,
             PillContent::Capture { .. } => 260.0,
-            // "Kuvvetli rüzgâr · 65 km/sa · 21:00" whole.
+            // "Strong wind · 65 km/h · 21:00" whole.
             PillContent::WeatherAlert { .. } => 260.0,
             PillContent::Game { .. } | PillContent::BudsOffer { .. } => 260.0,
             PillContent::Usage { .. } => 260.0,
@@ -1107,7 +1107,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
     let d = |v: f32| v * s.0;
     let (icon, text, label, paused) = match front {
         PillContent::Timer { text, label, paused } => (Icon::Timer, text, *label, *paused),
-        PillContent::Stopwatch { text, paused } => (Icon::Stopwatch, text, "Kronometre", *paused),
+        PillContent::Stopwatch { text, paused } => (Icon::Stopwatch, text, "Stopwatch", *paused),
         PillContent::Media(_)
         | PillContent::Buds(_)
         | PillContent::Match(_)
@@ -1180,7 +1180,7 @@ pub fn paint_pill_content(ink: &Ink, c: &PillContent, w: f32, h: f32, s: &Scale)
 
 /// The clock, the date, and on the right the weather's symbol and temperature.
 /// The clock in the pills' language: the weather's emoji in the circle (a clock without a
-/// city), "20:42" and " · Çar 21 Eki · 18°".
+/// city), "20:42" and " · Wed 21 Oct · 18°".
 #[allow(clippy::too_many_arguments)]
 fn paint_clock(ink: &Ink, time: &str, date: &str, weather: Option<&(String, String)>, fx: Option<WeatherFx>, w: f32, h: f32, s: &Scale) -> Result<()> {
     let label = match weather {
@@ -1265,7 +1265,7 @@ fn paint_shelf(ink: &Ink, c: &PillContent, label: &str, count: usize, thumbs: &[
     let title = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0)).ellipsis();
     let right = w - d(14.0);
     if count > 1 {
-        let head = crate::i18n::trf("{} dosya", &[&count]);
+        let head = crate::text::fill("{} files", &[&count]);
         let head_w = ink.measure(&head, &title)?;
         ink.text(&head, rect(x, 0.0, head_w + d(2.0), h), &title)?;
         let rest = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).ellipsis();
@@ -1323,11 +1323,11 @@ fn paint_privacy(ink: &Ink, c: &PillContent, app: &str, (mic, cam): (bool, bool)
         ink.rrect(rect(bx, by, badge, badge), badge / 2.0, rgba(mr, mg, mb, 1.0))?;
     }
     let what = match (mic, cam) {
-        (true, true) => tr("Kamera, mikrofon"),
-        (false, true) => tr("Kamera"),
-        _ => tr("Mikrofon"),
+        (true, true) => "Camera, microphone",
+        (false, true) => "Camera",
+        _ => "Microphone",
     };
-    let short = if cam { tr("Kamera") } else { tr("Mikrofon") };
+    let short = if cam { "Camera" } else { "Microphone" };
     let mut labels = Vec::new();
     for base in [what, short] {
         if more > 0 {
@@ -1472,7 +1472,7 @@ pub fn lighten((r, g, b): (u8, u8, u8)) -> [f32; 4] {
 }
 
 /// The screenshot itself, small and wide where the other pills have their circle (a preview is
-/// the point here), then "Ekran görüntüsü · 1920×1080" in the media pill's type.
+/// the point here), then "Screenshot · 1920×1080" in the media pill's type.
 fn paint_capture(ink: &Ink, c: &PillContent, thumb: Option<&Crest>, size: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
     let d = |v: f32| v * s.0;
     let (bw, bh) = (d(36.0).round(), d(24.0).round());
@@ -1487,7 +1487,7 @@ fn paint_capture(ink: &Ink, c: &PillContent, thumb: Option<&Crest>, size: &str, 
     }
     let x = shot.right + d(8.0);
     let title = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0)).ellipsis();
-    let head = tr("Ekran görüntüsü");
+    let head = "Screenshot";
     let head_w = ink.measure(head, &title)?;
     ink.text(head, rect(x, 0.0, head_w + d(2.0), h), &title)?;
     if !size.is_empty() {
@@ -1497,7 +1497,7 @@ fn paint_capture(ink: &Ink, c: &PillContent, thumb: Option<&Crest>, size: &str, 
     Ok(())
 }
 
-/// The cloud in the accent circle, then "Yağmur · ~20 dk içinde" (or "Kar") in the media pill's
+/// The cloud in the accent circle, then "Rain · in ~20 min" (or "Snow") in the media pill's
 /// type: a text-led pill, so no Display Bold label.
 fn paint_rain(ink: &Ink, c: &PillContent, snow: bool, when: &str, h: f32, s: &Scale) -> Result<()> {
     let d = |v: f32| v * s.0;
@@ -1507,7 +1507,7 @@ fn paint_rain(ink: &Ink, c: &PillContent, snow: bool, when: &str, h: f32, s: &Sc
     ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
     ink.svg(if snow { SNOW_ICON } else { RAIN_ICON }, dot, white(1.0))?;
     let title = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0));
-    let word = if snow { tr("Kar") } else { tr("Yağmur") };
+    let word = if snow { "Snow" } else { "Rain" };
     ink.text(word, rect(d(36.0), 0.0, d(70.0), h), &title)?;
     let label_x = d(36.0) + ink.measure(word, &title)?;
     let label = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7));
@@ -1536,7 +1536,7 @@ pub fn alert_style(kind: AlertKind) -> ((u8, u8, u8), &'static str) {
     }
 }
 
-/// The alert's mark in its colour's circle, then "Fırtına · ~40 dk içinde" in the media pill's
+/// The alert's mark in its colour's circle, then "Storm · in ~40 min" in the media pill's
 /// type, as the rain's moment.
 fn paint_alert(ink: &Ink, kind: AlertKind, head: &str, detail: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
     let d = |v: f32| v * s.0;
@@ -1558,7 +1558,7 @@ pub const WELLBEING_ACCENT: (u8, u8, u8) = (0x2F, 0xB3, 0x7E);
 /// Its mark: Segoe Fluent's heart with a pulse.
 pub const WELLBEING_GLYPH: &str = "\u{E95E}";
 
-/// The heart in the green circle, then "Discord · 2 saati geçtin" in the media pill's type.
+/// The heart in the green circle, then "Discord · You passed 2 hours" in the media pill's type.
 fn paint_usage(ink: &Ink, app: &str, text: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
     let d = |v: f32| v * s.0;
     let (r, g, b) = WELLBEING_ACCENT;
@@ -1576,7 +1576,7 @@ fn paint_usage(ink: &Ink, app: &str, text: &str, w: f32, h: f32, s: &Scale) -> R
     ink.text(&tail, rect(x + app_w, 0.0, (room - app_w).max(0.0), h), &rest)
 }
 
-/// The clock turning back in the accent circle, then "Sen yokken · 4 şey" in the media pill's type.
+/// The clock turning back in the accent circle, then "While you were away · 4 things" in the media pill's type.
 fn paint_away(ink: &Ink, c: &PillContent, count: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
     let d = |v: f32| v * s.0;
     let (r, g, b) = c.accent();
@@ -1585,7 +1585,7 @@ fn paint_away(ink: &Ink, c: &PillContent, count: &str, w: f32, h: f32, s: &Scale
     ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
     ink.text(&glyph(Icon::History).to_string(), dot, &TextStyle::new(Face::Icons, Weight::Regular, d(13.0), white(1.0)).centered())?;
     let title = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0));
-    let head = tr("Sen yokken");
+    let head = "While you were away";
     let head_w = ink.measure(head, &title)?;
     ink.text(head, rect(d(36.0), 0.0, head_w + d(2.0), h), &title)?;
     let x = d(36.0) + head_w;
@@ -1597,7 +1597,7 @@ fn paint_away(ink: &Ink, c: &PillContent, count: &str, w: f32, h: f32, s: &Scale
 pub const TRANSFER_ACCENT: (u8, u8, u8) = (0x3E, 0x91, 0xFF);
 
 /// The copy (or delete) glyph in the accent circle with the progress ring round it, as a game's
-/// download; then "Kopyalanıyor · %45 · 2 dk" in the media pill's type. Done: a tick, and
+/// download; then "Copying · 45% · 2 min" in the media pill's type. Done: a tick, and
 /// "Kopyalama bitti".
 #[allow(clippy::too_many_arguments)]
 fn paint_transfer(ink: &Ink, kind: TransferKind, pct: u8, detail: &str, done: bool, w: f32, h: f32, s: &Scale) -> Result<()> {
@@ -1640,7 +1640,7 @@ pub fn store_accent(store: Store) -> (u8, u8, u8) {
 
 /// The game's art in the circle (its store's colour and a controller without one); while it
 /// downloads the art shrinks into a ring that fills (grey, a pause badge on the art, while
-/// paused), once updated a green tick sits on it. Then the title and " · %48 · 18 MB/sn" in the
+/// paused), once updated a green tick sits on it. Then the title and " · 48% · 18 MB/s" in the
 /// media pill's type.
 #[allow(clippy::too_many_arguments)]
 fn paint_game(ink: &Ink, store: Store, (title, line): (&str, &str), progress: Option<f32>, art: Option<&Crest>, (done, paused): (bool, bool), w: f32, h: f32, s: &Scale) -> Result<()> {
@@ -1690,7 +1690,7 @@ fn paint_game(ink: &Ink, store: Store, (title, line): (&str, &str), progress: Op
 
 /// The Buds' render on a faint circle, the accent's ring round it while the offer waits (a
 /// quarter while it connects), a badge once it's done: a tick, or a cross when it failed; then
-/// "Galaxy Buds2 · Bağlansın mı?".
+/// "Galaxy Buds2 · Connect?".
 fn paint_buds_offer(ink: &Ink, title: &str, offer: Offer, art: Option<&Crest>, w: f32, h: f32, s: &Scale) -> Result<()> {
     let d = |v: f32| v * s.0;
     let (r, g, b) = BUDS_ACCENT;
@@ -1730,7 +1730,7 @@ fn paint_buds_offer(ink: &Ink, title: &str, offer: Offer, art: Option<&Crest>, w
 }
 
 /// The battery (Segoe Fluent Icons' Battery0-10 or BatteryCharging0-10 by level) in the accent
-/// circle, then "%80" and "Şarj oluyor" (or "Pil azaldı").
+/// circle, then "80%" and "Charging" (or "Battery low").
 fn paint_power(ink: &Ink, c: &PillContent, pct: u8, low: bool, h: f32, s: &Scale) -> Result<()> {
     let d = |v: f32| v * s.0;
     let (r, g, b) = c.accent();
@@ -1745,11 +1745,11 @@ fn paint_power(ink: &Ink, c: &PillContent, pct: u8, low: bool, h: f32, s: &Scale
     let level_w = ink.measure(&text, &level)?;
     ink.text(&text, rect(d(36.0), 0.0, level_w + d(2.0), h), &level)?;
     let label = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7));
-    let what = format!(" · {}", if low { tr("Pil azaldı") } else { tr("Şarj oluyor") });
+    let what = format!(" · {}", if low { "Battery low" } else { "Charging" });
     ink.text(&what, rect(d(36.0) + level_w, 0.0, d(120.0), h), &label)
 }
 
-/// The speaker in the accent circle, a level bar and "%45" (or "Sessiz").
+/// The speaker in the accent circle, a level bar and "45%" (or "Muted").
 fn paint_volume(ink: &Ink, pct: u8, muted: bool, w: f32, h: f32, s: &Scale) -> Result<()> {
     let d = |v: f32| v * s.0;
     let (r, g, b) = timer_accent();
@@ -1758,7 +1758,7 @@ fn paint_volume(ink: &Ink, pct: u8, muted: bool, w: f32, h: f32, s: &Scale) -> R
     ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
     let icon = if muted || pct == 0 { Icon::Mute } else { Icon::Volume };
     ink.text(&glyph(icon).to_string(), dot, &TextStyle::new(Face::Icons, Weight::Regular, d(13.0), white(1.0)).centered())?;
-    let label = if muted { tr("Sessiz").to_string() } else { percent(pct) };
+    let label = if muted { "Muted".to_string() } else { percent(pct) };
     let text = TextStyle::new(Face::Display, Weight::Bold, d(13.0), white(1.0)).tabular().trailing();
     let label_w = d(46.0);
     ink.text(&label, rect(w - d(12.0) - label_w, 0.0, label_w, h), &text)?;
@@ -1853,14 +1853,14 @@ fn paint_match_moment(ink: &Ink, m: &MatchPill, mo: &PillMoment, w: f32, h: f32,
     let mut x = d(38.0);
     let [hr, hg, hb] = t.palette.headline;
     let (headline, style) = match mo.kind {
-        MomentKind::OurGoal => (tr("GOL!"), TextStyle::new(Face::Display, Weight::Bold, d(15.0), rgba(hr, hg, hb, 1.0))),
-        MomentKind::Goal => (tr("Gol"), TextStyle::new(Face::Display, Weight::Bold, d(15.0), white(1.0))),
-        MomentKind::Disallowed => (tr("Gol iptal"), TextStyle::new(Face::Text, Weight::SemiBold, d(13.0), white(1.0))),
+        MomentKind::OurGoal => ("GOAL!", TextStyle::new(Face::Display, Weight::Bold, d(15.0), rgba(hr, hg, hb, 1.0))),
+        MomentKind::Goal => ("Goal", TextStyle::new(Face::Display, Weight::Bold, d(15.0), white(1.0))),
+        MomentKind::Disallowed => ("No goal", TextStyle::new(Face::Text, Weight::SemiBold, d(13.0), white(1.0))),
         MomentKind::RedCard => {
             let card = rect(x, ((h - d(14.0)) / 2.0).round(), d(10.0), d(14.0));
             ink.rrect(card, d(2.0), rgba(0xF0, 0x32, 0x2D, 1.0))?;
             x += d(18.0);
-            (tr("Kırmızı kart"), TextStyle::new(Face::Text, Weight::SemiBold, d(13.0), white(1.0)))
+            ("Red card", TextStyle::new(Face::Text, Weight::SemiBold, d(13.0), white(1.0)))
         }
     };
     ink.text(headline, rect(x, 0.0, d(120.0), h), &style)?;
@@ -2033,7 +2033,7 @@ mod tests {
     #[test]
     fn claudes_pill_has_room_for_its_step() {
         let live = |claude| PillContent::Live { key: 1, title: "pebbly".into(), status: "3:12".into(), claude, state: LiveState::Run, action: String::new() };
-        assert_eq!(live(true).width_dip(), 300.0, "the project and \"Düzenliyor: app.rs\"");
+        assert_eq!(live(true).width_dip(), 300.0, "the project and \"Editing: app.rs\"");
         assert_eq!(live(false).width_dip(), 220.0);
     }
 
@@ -2067,8 +2067,8 @@ mod tests {
             id: 1,
             app_id: "Spotify.exe".into(),
             app_name: "Spotify".into(),
-            title: "Şarkı".into(),
-            artist: "Sanatçı".into(),
+            title: "Song".into(),
+            artist: "Artist".into(),
             playing: true,
             timeline: Some(Timeline { start: 0, end: 2_000_000_000, position, last_updated: 1, rate: Some(1.0), playing: true }),
             can: Caps::default(),

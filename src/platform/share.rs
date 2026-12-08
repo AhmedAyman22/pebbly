@@ -21,7 +21,7 @@ thread_local! {
     static LAST: RefCell<Option<(DataTransferManager, i64)>> = const { RefCell::new(None) };
 }
 
-/// Files looked up for the sheet, and what names them in it ("ekran.png", "3 dosya").
+/// Files looked up for the sheet, and what names them in it ("screen.png", "3 files").
 pub struct Prepared {
     list: AgileReference<IIterable<IStorageItem>>,
     title: String,

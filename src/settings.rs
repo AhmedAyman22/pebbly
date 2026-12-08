@@ -144,17 +144,15 @@ pub struct FollowedTeam {
 pub struct Settings {
     // Ana sayfa
     pub enabled: bool,
-    // Genel
+    // General
     pub autostart: bool,
-    /// The interface's language (`Auto`: Windows' own, Turkish or English).
-    pub language: crate::i18n::LanguagePick,
     pub hotkey_picker: Hotkey,
     /// Opens the question card (a quick question to Claude Code).
     pub hotkey_question: QuestionHotkey,
     pub tray_left_click: TrayClick,
     pub card_close_on_leave: bool,
     pub card_leave_close_ms: u32,
-    // Görünüm
+    // Appearance
     /// Moves the pill (and its cards) right (+) or left (−) of where v1 puts it.
     pub pill_offset_dip: i32,
     pub pill_size: PillSize,
@@ -180,7 +178,7 @@ pub struct Settings {
     pub match_enabled: bool,
     pub wheel_switches_activity: bool,
     pub keep_user_front: bool,
-    // Medya
+    // Media
     pub media_hidden_apps: Vec<String>,
     /// 0 = paused media stays until the player closes.
     pub media_paused_keep_min: u32,
@@ -195,7 +193,7 @@ pub struct Settings {
     /// Bars in the media pill that move with the sound.
     pub media_waveform: bool,
     pub output_hidden_devices: Vec<String>,
-    // Zamanlayıcı ve kronometre
+    // Timer and stopwatch
     /// A sound in C:\Windows\Media without ".wav", or "none".
     pub timer_sound: String,
     pub timer_done_open_card: bool,
@@ -217,14 +215,14 @@ pub struct Settings {
     /// The model id (with its colour) of the Buds last connected: the offer draws them before
     /// they connect.
     pub buds_model: Option<u16>,
-    // Canlı maç
+    // Live match
     pub match_teams: Vec<FollowedTeam>,
     pub match_show_before_min: u32,
     pub match_keep_after_min: u32,
     pub match_opponent_moment: bool,
     /// Played when a followed team scores ("none": silent).
     pub match_goal_sound: String,
-    // Sistem
+    // System
     /// The pill shows the level for a moment when the volume changes.
     pub volume_moment: bool,
     /// The pill shows the battery for a moment on plug-in and when it runs low.
@@ -262,7 +260,7 @@ pub struct Settings {
     pub capture_to_shelf: bool,
     /// Explorer copying, moving or deleting shows in the pill with its progress.
     pub transfer_on: bool,
-    /// Claude's permission requests get "İzin ver" / "Reddet" on its card.
+    /// Claude's permission requests get "Allow" / "Deny" on its card.
     pub claude_ask: bool,
     /// Other apps may ask to show notifications over loopback HTTP (DOCS.md); off until the
     /// user turns it on, in the setup or here: nothing listens before.
@@ -274,7 +272,7 @@ pub struct Settings {
     pub games_steam: bool,
     /// The new Epic Games launcher's games, from its folder.
     pub games_epic: bool,
-    /// A download or an update shows in the pill, and "Güncellendi" when done.
+    /// A download or an update shows in the pill, and "Updated" when done.
     pub games_downloads: bool,
     /// A game running (not fullscreen) shows in the pill, and how long it was played when it ends.
     pub games_playtime: bool,
@@ -293,10 +291,10 @@ pub struct Settings {
     pub wellbeing_limits: Vec<AppLimit>,
     /// How long the hook waits for the card's answer before Claude's own dialog takes over (10–300 s).
     pub claude_ask_wait_s: u32,
-    // Hakkında
+    // About
     /// Ask GitHub once a day whether a newer release is out.
     pub update_check: bool,
-    // Tam ekran
+    // Tam screen
     pub fullscreen_hide: bool,
     /// Executable names (e.g. "vlc.exe") that never count as fullscreen.
     pub fullscreen_exceptions: Vec<String>,
@@ -313,7 +311,6 @@ impl Default for Settings {
         Settings {
             enabled: true,
             autostart: true,
-            language: crate::i18n::LanguagePick::Auto,
             hotkey_picker: Hotkey::WinAltN,
             hotkey_question: QuestionHotkey::WinAltC,
             tray_left_click: TrayClick::Picker,
@@ -619,7 +616,6 @@ pub fn current() -> Arc<Settings> {
 }
 
 pub fn install(s: Settings) {
-    crate::i18n::set_language(crate::i18n::chosen(s.language));
     if let Ok(mut c) = CURRENT.write() {
         *c = Some(Arc::new(s));
     }
@@ -859,14 +855,14 @@ mod tests {
         assert!(old.media_lyrics && old.media_waveform && old.volume_moment && old.power_moment && old.privacy_on && old.headsets_on);
         assert!(old.weather_in_stack && old.weather_effects, "an older file: the weather in the stack, moving");
         assert!(old.brief_morning && old.brief_name.is_empty(), "an older file: the morning brief, the Windows name");
-        let s = Settings { brief_name: "  Ekin Mehmet Ali Yılmaz Uzun Bir Ad  ".into(), ..Settings::default() }.sanitized();
-        assert_eq!(s.brief_name, "Ekin Mehmet Ali Yılmaz U", "trimmed, 24 characters at most");
+        let s = Settings { brief_name: "  Ekin Mehmet Ali Yılmaz Long Name  ".into(), ..Settings::default() }.sanitized();
+        assert_eq!(s.brief_name, "Ekin Mehmet Ali Yılmaz L", "trimmed, 24 characters at most");
         assert!(old.rain_moment && old.buds_ear_pause && old.live_enabled && old.update_check);
         assert!(old.weather_alerts, "an older file: thunder, gales, heat, frost and the air warn");
         assert!(old.island_on, "an older file: the island over fullscreen apps");
         assert_eq!(old.power_low_pct, 15);
         let s = Settings { power_low_pct: 99, settings_page: 8, ..Settings::default() }.sanitized();
-        assert_eq!((s.power_low_pct, s.settings_page), (50, 8), "Sistem is page 8");
+        assert_eq!((s.power_low_pct, s.settings_page), (50, 8), "System is page 8");
         let s = Settings { power_low_pct: 1, settings_page: crate::settings_ui::LAST_PAGE + 1, ..Settings::default() }.sanitized();
         assert_eq!((s.power_low_pct, s.settings_page), (5, 0));
     }

@@ -66,7 +66,7 @@ fn main() -> Result<()> {
         for face in [Face::Display, Face::Text] {
             for weight in [Weight::Regular, Weight::Medium, Weight::SemiBold, Weight::Bold] {
                 let st = TextStyle::new(face, weight, 20.0, white(1.0)).tabular();
-                ink.text(&format!("09:04 11:11 Zamanlayıcı ĞÜŞİÖÇ ğüşıöç  {face:?} {weight:?}"), rect(20.0, y, 860.0, 34.0), &st)?;
+                ink.text(&format!("09:04 11:11 Timer ĞÜŞİÖÇ ğüşıöç  {face:?} {weight:?}"), rect(20.0, y, 860.0, 34.0), &st)?;
                 y += 40.0;
             }
         }

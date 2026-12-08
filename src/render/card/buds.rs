@@ -28,12 +28,12 @@ impl BudsPage {
     pub fn title(self) -> &'static str {
         match self {
             BudsPage::Home => "Galaxy Buds",
-            BudsPage::Noise => tr("Gürültü kontrolü"),
-            BudsPage::Equalizer => tr("Ekolayzer"),
-            BudsPage::Find => tr("Kulaklığımı bul"),
-            BudsPage::Touch => tr("Dokunmatik"),
-            BudsPage::Advanced => tr("Gelişmiş ayarlar"),
-            BudsPage::System => tr("Sistem"),
+            BudsPage::Noise => "Noise control",
+            BudsPage::Equalizer => "Equalizer",
+            BudsPage::Find => "Find my earbuds",
+            BudsPage::Touch => "Touch",
+            BudsPage::Advanced => "Advanced settings",
+            BudsPage::System => "System",
             BudsPage::Offer => "Galaxy Buds",
         }
     }
@@ -50,7 +50,7 @@ pub struct BudsCard {
     pub firmware: Option<String>,
     /// mAh
     pub capacity: Option<u16>,
-    /// "Yaklaşık 3 sa 20 dk", once the drain is known.
+    /// "About 3 h 20 min", once the drain is known.
     pub remaining: Option<String>,
     /// Find my earbuds rings, and which side is muted.
     pub finding: bool,
@@ -137,7 +137,7 @@ fn advanced_rows(b: &BudsSnapshot) -> f32 {
     sidetone + seamless + fit
 }
 
-/// Model, firmware, capacity, each bud's health, and Bağlantıyı kes.
+/// Model, firmware, capacity, each bud's health, and Disconnect.
 fn system_rows(c: &BudsCard) -> usize {
     3 + c.capacity.is_some() as usize + if c.health.is_some() { 2 } else { 0 }
 }
@@ -286,20 +286,20 @@ fn stem_case_svg(charging: bool) -> String {
 /// Where a bud is, in words.
 fn place_label(place: Place, charging: bool) -> &'static str {
     match (place, charging) {
-        (_, true) => tr("Şarjda"),
-        (Place::Worn, _) => tr("Kulakta"),
-        (Place::InCase, _) => tr("Kutuda"),
-        (Place::Out, _) => tr("Dışarıda"),
-        (Place::Off, _) => tr("Bağlı değil"),
+        (_, true) => "Charging",
+        (Place::Worn, _) => "In the ear",
+        (Place::InCase, _) => "In the case",
+        (Place::Out, _) => "Out",
+        (Place::Off, _) => "Not connected",
     }
 }
 
 fn pc_label(a: BudsPcAction) -> &'static str {
     match a {
-        BudsPcAction::MicMute => tr("Mikrofonu kapat"),
-        BudsPcAction::PlayPause => tr("Oynat / duraklat"),
-        BudsPcAction::Next => tr("Sonraki parça"),
-        BudsPcAction::Screenshot => tr("Ekran görüntüsü"),
+        BudsPcAction::MicMute => "Mute the microphone",
+        BudsPcAction::PlayPause => "Play / pause",
+        BudsPcAction::Next => "Next track",
+        BudsPcAction::Screenshot => "Screenshot",
     }
 }
 
@@ -338,12 +338,12 @@ impl Painter<'_, '_> {
         let title = TextStyle::new(Face::Text, Weight::SemiBold, d(16.0), white(1.0)).top();
         self.ink.text(name, rect(d(73.0), d(17.0), d(280.0), d(22.0)), &title)?;
         let sub = TextStyle::new(Face::Text, Weight::Regular, d(13.0), white(0.8)).top();
-        self.ink.text(tr("Bu bilgisayara bağlı"), rect(d(73.0), d(40.0), d(280.0), d(20.0)), &sub)?;
+        self.ink.text("Connected to this PC", rect(d(73.0), d(40.0), d(280.0), d(20.0)), &sub)?;
 
         self.buds_block(c)?;
         if let Some(left) = &c.remaining {
             let st = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).centered();
-            self.ink.text(&trf("{} dinleme", &[left]), rect(d(20.0), d(BLOCK_TOP + BUD_SIDE + 46.0), self.w - d(40.0), d(18.0)), &st)?;
+            self.ink.text(&crate::text::fill("{} of listening", &[left]), rect(d(20.0), d(BLOCK_TOP + BUD_SIDE + 46.0), self.w - d(40.0), d(18.0)), &st)?;
         }
         if let Some(mode) = b.noise {
             self.noise_control(mode, NOISE_TOP)?;
@@ -356,8 +356,8 @@ impl Painter<'_, '_> {
             let y = top + PANEL_PAD + i as f32 * HOME_ROW;
             let value = match page {
                 BudsPage::Equalizer => b.settings.map(|s| s.eq.label().to_string()),
-                BudsPage::Find if c.finding => Some(tr("Çalıyor").to_string()),
-                BudsPage::Touch => b.touch.map(|t| tr(if t.on { "Açık" } else { "Kapalı" }).to_string()),
+                BudsPage::Find if c.finding => Some("Ringing".to_string()),
+                BudsPage::Touch => b.touch.map(|t| if t.on { "On" } else { "Off" }.to_string()),
                 BudsPage::System => c.firmware.clone(),
                 _ => None,
             };
@@ -370,7 +370,7 @@ impl Painter<'_, '_> {
     }
 
     /// The offer, One UI's popup in the card: the header, the Buds drawn as on the home page, the
-    /// question (then how it goes), Şimdi değil / Bağlan (Kapat / Tekrar dene after a failure).
+    /// question (then how it goes), Not now / Connect (Close / Try again after a failure).
     fn buds_offer(&mut self, c: &BudsCard) -> Result<()> {
         let d = |v: f32| v * self.s.0;
         let (r, g, bl) = BUDS_ACCENT;
@@ -381,7 +381,7 @@ impl Painter<'_, '_> {
         self.ink.text(&glyph(Icon::Headphones).to_string(), badge, &TextStyle::new(Face::Icons, Weight::Regular, d(24.0), white(1.0)).centered())?;
         let name = c.b.model.map(model_name).filter(|n| n.starts_with("Galaxy")).unwrap_or("Galaxy Buds");
         self.ink.text(name, rect(d(73.0), d(17.0), d(280.0), d(22.0)), &TextStyle::new(Face::Text, Weight::SemiBold, d(16.0), white(1.0)).top())?;
-        self.ink.text(tr("Kutu açıldı"), rect(d(73.0), d(40.0), d(280.0), d(20.0)), &TextStyle::new(Face::Text, Weight::Regular, d(13.0), white(0.8)).top())?;
+        self.ink.text("Case opened", rect(d(73.0), d(40.0), d(280.0), d(20.0)), &TextStyle::new(Face::Text, Weight::Regular, d(13.0), white(0.8)).top())?;
 
         // The buds and the case, as on the home page, without numbers: they haven't said any yet.
         let (cr, cg, cb) = bud_colour(c.b.model);
@@ -401,7 +401,7 @@ impl Painter<'_, '_> {
         }
 
         let question = match offer {
-            Offer::Asking { .. } => tr("Bu bilgisayara bağlansın mı?"),
+            Offer::Asking { .. } => "Connect to this PC?",
             other => other.status(),
         };
         let st = TextStyle::new(Face::Text, Weight::SemiBold, d(15.0), white(1.0)).centered();
@@ -417,11 +417,11 @@ impl Painter<'_, '_> {
                 let failed = matches!(offer, Offer::Failed { .. });
                 let left = rect(x0.round(), top, half.round(), bh);
                 self.ink.rrect(left, bh / 2.0, white(0.12))?;
-                self.ink.text(if failed { tr("Kapat") } else { tr("Şimdi değil") }, left, &label)?;
+                self.ink.text(if failed { "Close" } else { "Not now" }, left, &label)?;
                 self.hits.push((left, CardAction::BudsDismiss));
                 let right = rect((x0 + half + gap).round(), top, (x1 - x0 - half - gap).round(), bh);
                 self.ink.rrect(right, bh / 2.0, rgba(r, g, bl, 1.0))?;
-                self.ink.text(if failed { tr("Tekrar dene") } else { tr("Bağlan") }, right, &label)?;
+                self.ink.text(if failed { "Try again" } else { "Connect" }, right, &label)?;
                 self.hits.push((right, CardAction::BudsConnect));
             }
             // The line above says how it goes; nothing to press meanwhile.
@@ -444,9 +444,9 @@ impl Painter<'_, '_> {
         let right_place = place_label(b.place[1], charging.right);
         // The middle column (no side) is the case.
         let columns = [
-            (mid - d(COLUMN_FROM_CENTRE), Some(0), Some(b.left).filter(|v| *v > 0), charging.left, if b.left == 0 { tr("Bağlı değil") } else { left_place }, c.health.map(|h| h.temp[0])),
-            (mid, None, b.case, charging.case, tr("Kutu"), None),
-            (mid + d(COLUMN_FROM_CENTRE), Some(1), Some(b.right).filter(|v| *v > 0), charging.right, if b.right == 0 { tr("Bağlı değil") } else { right_place }, c.health.map(|h| h.temp[1])),
+            (mid - d(COLUMN_FROM_CENTRE), Some(0), Some(b.left).filter(|v| *v > 0), charging.left, if b.left == 0 { "Not connected" } else { left_place }, c.health.map(|h| h.temp[0])),
+            (mid, None, b.case, charging.case, "Case", None),
+            (mid + d(COLUMN_FROM_CENTRE), Some(1), Some(b.right).filter(|v| *v > 0), charging.right, if b.right == 0 { "Not connected" } else { right_place }, c.health.map(|h| h.temp[1])),
         ];
         for (cx, bud, pct, charge, place, temp) in columns {
             let picture = rect((cx - side / 2.0).round(), d(BLOCK_TOP).round(), side.round(), side.round());
@@ -648,32 +648,32 @@ impl Painter<'_, '_> {
             let st = TextStyle::new(Face::Text, Weight::Regular, d(11.5), white(0.55));
             if trailing { st.trailing() } else { st }
         };
-        self.ink.text(tr("Ortam sesi düzeyi"), rect(d(28.0), d(y + 8.0), self.w - d(56.0), d(20.0)), &title)?;
+        self.ink.text("Ambient sound level", rect(d(28.0), d(y + 8.0), self.w - d(56.0), d(20.0)), &title)?;
         self.stops(36.0, 334.0, y + 40.0, 3, s.ambient, CardAction::BudsAmbient)?;
-        self.ink.text(tr("Düşük"), rect(d(28.0), d(y + 52.0), d(120.0), d(16.0)), &caption(false))?;
-        self.ink.text(tr("Yüksek"), rect(self.w - d(148.0), d(y + 52.0), d(120.0), d(16.0)), &caption(true))?;
+        self.ink.text("Low", rect(d(28.0), d(y + 52.0), d(120.0), d(16.0)), &caption(false))?;
+        self.ink.text("High", rect(self.w - d(148.0), d(y + 52.0), d(120.0), d(16.0)), &caption(true))?;
         y += LEVEL_ROW;
         if let Some(on) = s.anc_one {
             self.divider(y)?;
-            self.switch_row(y, SWITCH_ROW, tr("Tek kulaklıkla gürültü kontrolü"), None, on, Some(CardAction::BudsToggle(Toggle::AncOne, !on)))?;
+            self.switch_row(y, SWITCH_ROW, "Noise control with one earbud", None, on, Some(CardAction::BudsToggle(Toggle::AncOne, !on)))?;
             y += SWITCH_ROW;
         }
         if let Some(custom) = s.custom {
             self.divider(y)?;
-            self.switch_row(y, SWITCH_ROW, tr("Ortam sesini özelleştir"), None, custom.on, Some(CardAction::BudsCustom(AmbientCustom { on: !custom.on, ..custom })))?;
+            self.switch_row(y, SWITCH_ROW, "Customise ambient sound", None, custom.on, Some(CardAction::BudsCustom(AmbientCustom { on: !custom.on, ..custom })))?;
             y += SWITCH_ROW;
             if custom.on {
                 let label = TextStyle::new(Face::Text, Weight::Regular, d(13.0), white(0.85));
-                for (i, side) in [tr("Sol"), tr("Sağ")].into_iter().enumerate() {
+                for (i, side) in ["Left", "Right"].into_iter().enumerate() {
                     self.ink.text(side, rect(d(28.0), d(y), d(60.0), d(SIDE_ROW)), &label)?;
                     let value = if i == 0 { custom.left } else { custom.right };
                     self.stops(104.0, 334.0, y + SIDE_ROW / 2.0, 3, value, |v| CardAction::BudsCustom(if i == 0 { AmbientCustom { left: v, ..custom } } else { AmbientCustom { right: v, ..custom } }))?;
                     y += SIDE_ROW;
                 }
-                self.ink.text(tr("Ton"), rect(d(28.0), d(y), d(60.0), d(SIDE_ROW)), &label)?;
+                self.ink.text("Tone", rect(d(28.0), d(y), d(60.0), d(SIDE_ROW)), &label)?;
                 self.stops(104.0, 334.0, y + SIDE_ROW / 2.0, 5, custom.tone, |v| CardAction::BudsCustom(AmbientCustom { tone: v, ..custom }))?;
-                self.ink.text(tr("Yumuşak"), rect(d(96.0), d(y + 36.0), d(100.0), d(16.0)), &caption(false))?;
-                self.ink.text(tr("Net"), rect(self.w - d(128.0), d(y + 36.0), d(100.0), d(16.0)), &caption(true))?;
+                self.ink.text("Soft", rect(d(96.0), d(y + 36.0), d(100.0), d(16.0)), &caption(false))?;
+                self.ink.text("Clear", rect(self.w - d(128.0), d(y + 36.0), d(100.0), d(16.0)), &caption(true))?;
             }
         }
         Ok(())
@@ -702,13 +702,13 @@ impl Painter<'_, '_> {
         self.ink.rrect(button, side / 2.0, if c.finding { rgba(r, g, bl, 1.0) } else { white(if can { 0.14 } else { 0.06 }) })?;
         self.ink.text(&glyph(Icon::Bell).to_string(), button, &TextStyle::new(Face::Icons, Weight::Regular, d(36.0), white(if can { 1.0 } else { 0.35 })).centered())?;
         let label = TextStyle::new(Face::Text, Weight::SemiBold, d(15.0), white(if can { 1.0 } else { 0.4 })).centered();
-        self.ink.text(if c.finding { tr("Durdur") } else { tr("Başlat") }, rect(d(20.0), d(182.0), self.w - d(40.0), d(20.0)), &label)?;
+        self.ink.text(if c.finding { "Stop" } else { "Start" }, rect(d(20.0), d(182.0), self.w - d(40.0), d(20.0)), &label)?;
         let line = if c.finding {
-            tr("Kulaklıklar çalıyor")
+            "The earbuds are ringing"
         } else if can {
-            tr("Kulaklıklar yüksek sesle öter")
+            "The earbuds ring loudly"
         } else {
-            tr("Önce kulaklıkları kulağından çıkar")
+            "Take the earbuds out of your ears first"
         };
         let st = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.65)).centered();
         self.ink.text(line, rect(d(20.0), d(206.0), self.w - d(40.0), d(18.0)), &st)?;
@@ -717,7 +717,7 @@ impl Painter<'_, '_> {
         }
         if c.finding {
             let (cw, ch, gap) = (d(150.0), d(34.0), d(10.0));
-            for (i, (label, muted_label)) in [(tr("Solu sustur"), tr("Sol susturuldu")), (tr("Sağı sustur"), tr("Sağ susturuldu"))].into_iter().enumerate() {
+            for (i, (label, muted_label)) in [("Mute left", "Left muted"), ("Mute right", "Right muted")].into_iter().enumerate() {
                 let x = if i == 0 { self.w / 2.0 - gap / 2.0 - cw } else { self.w / 2.0 + gap / 2.0 };
                 let chip = rect(x.round(), d(240.0), cw.round(), ch);
                 let muted = c.muted[i];
@@ -735,13 +735,13 @@ impl Painter<'_, '_> {
         let (r, g, bl) = BUDS_ACCENT;
         self.panel(PAGE_TOP, panel_h(touch_rows(c)))?;
         let mut y = PAGE_TOP + PANEL_PAD;
-        self.switch_row(y, SWITCH_ROW, tr("Dokunmatik kontroller"), None, t.on, Some(CardAction::BudsTouch))?;
+        self.switch_row(y, SWITCH_ROW, "Touch controls", None, t.on, Some(CardAction::BudsTouch))?;
         y += SWITCH_ROW;
         self.divider(y)?;
         // Touch and hold is inert while touches are off.
         let a = if t.on { 1.0 } else { 0.4 };
         let section = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(0.6 * a));
-        self.ink.text(tr("Dokunup tutma"), rect(d(28.0), d(y + 12.0), self.w - d(56.0), d(18.0)), &section)?;
+        self.ink.text("Touch and hold", rect(d(28.0), d(y + 12.0), self.w - d(56.0), d(18.0)), &section)?;
         y += HOLD_TITLE;
         let chosen = t.hold_both();
         for action in HoldAction::ALL {
@@ -750,7 +750,7 @@ impl Painter<'_, '_> {
         }
         if chosen == Some(HoldAction::Pc) {
             let note = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.6 * a)).ellipsis();
-            self.ink.text(tr("Basılı tutunca bilgisayar şunu yapar:"), rect(d(28.0), d(y + 2.0), self.w - d(56.0), d(18.0)), &note)?;
+            self.ink.text("A long press makes the PC:", rect(d(28.0), d(y + 2.0), self.w - d(56.0), d(18.0)), &note)?;
             let (gap, ch) = (d(8.0), d(34.0));
             let cw = (self.w - d(56.0) - gap) / 2.0;
             for (i, action) in PC_ACTIONS.into_iter().enumerate() {
@@ -768,7 +768,7 @@ impl Painter<'_, '_> {
         }
         if let Some(on) = c.b.settings.and_then(|s| s.edge_tap) {
             self.divider(y)?;
-            self.switch_row(y, SWITCH_SUB_ROW, tr("Kenara çift dokunma"), Some(tr("Solda sesi kısar, sağda açar")), on, Some(CardAction::BudsToggle(Toggle::EdgeTap, !on)))?;
+            self.switch_row(y, SWITCH_SUB_ROW, "Double tap the edge", Some("Volume down on the left, up on the right"), on, Some(CardAction::BudsToggle(Toggle::EdgeTap, !on)))?;
         }
         Ok(())
     }
@@ -790,11 +790,11 @@ impl Painter<'_, '_> {
         };
         if let Some(on) = c.b.settings.and_then(|s| s.sidetone) {
             let at = next(self, SWITCH_SUB_ROW, &mut y)?;
-            self.switch_row(at, SWITCH_SUB_ROW, tr("Görüşmede kendi sesini duy"), Some(tr("Konuşurken sesin kulaklıktan da gelir")), on, Some(CardAction::BudsToggle(Toggle::Sidetone, !on)))?;
+            self.switch_row(at, SWITCH_SUB_ROW, "Hear your own voice in calls", Some("You hear yourself as you talk"), on, Some(CardAction::BudsToggle(Toggle::Sidetone, !on)))?;
         }
         if let Some(s) = c.b.settings {
             let at = next(self, SWITCH_SUB_ROW, &mut y)?;
-            self.switch_row(at, SWITCH_SUB_ROW, tr("Kesintisiz bağlantı"), Some(tr("Galaxy cihazların arasında kendiliğinden geçer")), s.seamless, Some(CardAction::BudsToggle(Toggle::Seamless, !s.seamless)))?;
+            self.switch_row(at, SWITCH_SUB_ROW, "Seamless connection", Some("Switches between your Galaxy devices by itself"), s.seamless, Some(CardAction::BudsToggle(Toggle::Seamless, !s.seamless)))?;
         }
         if c.b.touch.is_some() {
             let row = next(self, FIT_ROW, &mut y)?;
@@ -806,7 +806,7 @@ impl Painter<'_, '_> {
             let button = rect((x1 - bw).round(), (d(row + FIT_ROW / 2.0) - ch / 2.0).round(), bw, ch);
             let text_w = button.left - d(12.0) - d(28.0);
             let title = TextStyle::new(Face::Text, Weight::SemiBold, d(13.5), white(1.0)).ellipsis();
-            self.ink.text(tr("Uyum testi"), rect(d(28.0), d(row + 11.0), text_w, d(18.0)), &title)?;
+            self.ink.text("Fit test", rect(d(28.0), d(row + 11.0), text_w, d(18.0)), &title)?;
             let sub = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.6)).ellipsis();
             self.ink.text(&fit_line(c.fit, c.b.worn), rect(d(28.0), d(row + 30.0), text_w, d(17.0)), &sub)?;
             self.ink.rrect(button, ch / 2.0, if running { rgba(r, g, bl, 1.0) } else { white(if can { 0.12 } else { 0.05 }) })?;
@@ -822,12 +822,12 @@ impl Painter<'_, '_> {
     fn buds_system(&mut self, c: &BudsCard) -> Result<()> {
         let d = |v: f32| v * self.s.0;
         let name = c.b.model.map(model_name).filter(|n| n.starts_with("Galaxy")).unwrap_or("Galaxy Buds").to_string();
-        let mut rows: Vec<(&str, String)> = vec![(tr("Model"), name), (tr("Yazılım sürümü"), c.firmware.clone().unwrap_or_else(|| "—".into()))];
+        let mut rows: Vec<(&str, String)> = vec![("Model", name), ("Software version", c.firmware.clone().unwrap_or_else(|| "—".into()))];
         if let Some(mah) = c.capacity {
-            rows.push((tr("Pil"), format!("{mah} mAh")));
+            rows.push(("Pill", format!("{mah} mAh")));
         }
         if let Some(h) = c.health {
-            for (i, side) in [tr("Sol kulaklık"), tr("Sağ kulaklık")].into_iter().enumerate() {
+            for (i, side) in ["Left earbud", "Right earbud"].into_iter().enumerate() {
                 let mut v = temp_text(h.temp[i]);
                 if let Some(volt) = volt_text(h.volt[i]) {
                     v = format!("{v} · {volt}");
@@ -850,7 +850,7 @@ impl Painter<'_, '_> {
         let y = PAGE_TOP + PANEL_PAD + rows.len() as f32 * ROW;
         self.divider(y)?;
         let (lr, lg, lb) = LOW_ACCENT;
-        self.ink.text(tr("Bağlantıyı kes"), rect(d(28.0), d(y), self.w - d(56.0), d(ROW)), &TextStyle::new(Face::Text, Weight::SemiBold, d(13.5), rgba(lr, lg, lb, 1.0)))?;
+        self.ink.text("Disconnect", rect(d(28.0), d(y), self.w - d(56.0), d(ROW)), &TextStyle::new(Face::Text, Weight::SemiBold, d(13.5), rgba(lr, lg, lb, 1.0)))?;
         self.hits.push((rect(d(12.0), d(y), self.w - d(24.0), d(ROW)), CardAction::BudsDisconnect));
         Ok(())
     }
@@ -925,8 +925,8 @@ mod tests {
 
     #[test]
     fn where_the_buds_are_in_words() {
-        assert_eq!(place_label(Place::Worn, false), "Kulakta");
-        assert_eq!(place_label(Place::InCase, true), "Şarjda");
-        assert_eq!(place_label(Place::Out, false), "Dışarıda");
+        assert_eq!(place_label(Place::Worn, false), "In the ear");
+        assert_eq!(place_label(Place::InCase, true), "Charging");
+        assert_eq!(place_label(Place::Out, false), "Out");
     }
 }

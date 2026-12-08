@@ -779,11 +779,11 @@ mod tests {
 
     #[test]
     fn head_parses_and_finds_headers_case_insensitively() {
-        let raw = "PUT /v1/activities/yedek HTTP/1.1\r\nHost: 127.0.0.1:20034\r\ncontent-type: application/json\r\nContent-Length: 12\r\n\r\n";
+        let raw = "PUT /v1/activities/backup HTTP/1.1\r\nHost: 127.0.0.1:20034\r\ncontent-type: application/json\r\nContent-Length: 12\r\n\r\n";
         assert_eq!(head_end(raw.as_bytes()), Some(raw.len()));
         assert_eq!(head_end(format!("{raw}{{\"a\":1}}").as_bytes()), Some(raw.len()), "the body follows");
         let h = head(raw);
-        assert_eq!((h.method.as_str(), h.path.as_str()), ("PUT", "/v1/activities/yedek"));
+        assert_eq!((h.method.as_str(), h.path.as_str()), ("PUT", "/v1/activities/backup"));
         assert_eq!(h.header("Content-Type"), Some("application/json"));
         assert_eq!(h.body(), Ok(Body::Length(12)));
         assert_eq!(head("GET /v1 HTTP/1.1\r\nHost: localhost:20034\r\n\r\n").body(), Ok(Body::None));
@@ -819,7 +819,7 @@ mod tests {
     fn screen_refuses_browsers() {
         let with = |extra: &str| head(&format!("POST /v1/notify HTTP/1.1\r\nHost: 127.0.0.1:20034\r\nContent-Type: application/json\r\n{extra}\r\n"));
         assert_eq!(screen(&with(""), 20034), Ok(()));
-        assert_eq!(screen(&with("Origin: https://ornek.test\r\n"), 20034), Err(Reject::Forbidden));
+        assert_eq!(screen(&with("Origin: https://example.test\r\n"), 20034), Err(Reject::Forbidden));
         assert_eq!(screen(&with("Origin: null\r\n"), 20034), Err(Reject::Forbidden));
         assert_eq!(screen(&with("Sec-Fetch-Site: cross-site\r\n"), 20034), Err(Reject::Forbidden));
         assert_eq!(screen(&with("sec-fetch-dest: image\r\n"), 20034), Err(Reject::Forbidden));
@@ -849,12 +849,12 @@ mod tests {
         assert_eq!(route("GET", "/v1/"), Ok(Route::Info));
         assert_eq!(route("POST", "/v1/notify"), Ok(Route::Notify));
         assert_eq!(route("POST", "/v1/notify?x=1"), Ok(Route::Notify), "a query is ignored");
-        assert_eq!(route("PUT", "/v1/activities/yedek"), Ok(Route::Activity("yedek".into())));
+        assert_eq!(route("PUT", "/v1/activities/backup"), Ok(Route::Activity("backup".into())));
         assert_eq!(route("POST", "/v1/events"), Ok(Route::Events));
         assert_eq!(route("OPTIONS", "/v1/notify"), Err(Reject::Method));
         assert_eq!(route("GET", "/v1/notify"), Err(Reject::Method));
         assert_eq!(route("POST", "/v1"), Err(Reject::Method));
-        assert_eq!(route("DELETE", "/v1/activities/yedek"), Err(Reject::Method));
+        assert_eq!(route("DELETE", "/v1/activities/backup"), Err(Reject::Method));
         assert_eq!(route("GET", "/v2"), Err(Reject::NotFound));
         assert_eq!(route("GET", "/"), Err(Reject::NotFound));
         assert_eq!(route("PUT", "/v1/activities/"), Err(Reject::BadRequest("id")));
@@ -864,15 +864,15 @@ mod tests {
 
     #[test]
     fn notify_parses_with_defaults() {
-        let r = notify(r#"{"app":"Ekin","title":"Yedek bitti"}"#).unwrap();
-        assert_eq!((r.app.as_str(), r.title.as_str(), r.text.as_str(), r.id.as_deref(), r.wait_s), ("Ekin", "Yedek bitti", "", None, 0));
+        let r = notify(r#"{"app":"Ekin","title":"Backup done"}"#).unwrap();
+        assert_eq!((r.app.as_str(), r.title.as_str(), r.text.as_str(), r.id.as_deref(), r.wait_s), ("Ekin", "Backup done", "", None, 0));
         assert_eq!(r.kind, Kind::Notify { life_ms: 5_000 });
         assert_eq!((r.icon, r.accent, r.buttons.len()), (IconSpec::Exe, None, 0));
         let life = |extra: &str| match notify(&format!(r#"{{"app":"Ekin","title":"t"{extra}}}"#)).unwrap().kind {
             Kind::Notify { life_ms } => life_ms,
             k => panic!("{k:?}"),
         };
-        assert_eq!(life(r#","buttons":[{"id":"ac","label":"Aç"}]"#), 60_000, "with buttons");
+        assert_eq!(life(r#","buttons":[{"id":"ac","label":"Open"}]"#), 60_000, "with buttons");
         assert_eq!(life(r#","duration":1"#), 2_000);
         assert_eq!(life(r#","duration":9999"#), 600_000);
         assert_eq!(life(r#","duration":12"#), 12_000);
@@ -882,20 +882,20 @@ mod tests {
 
     #[test]
     fn activity_reads_state_and_progress() {
-        let a = parse_activity("yedek", br#"{"app":"Ekin","title":"Yedekleme","progress":140,"state":"wait"}"#).unwrap();
-        assert_eq!(a.id.as_deref(), Some("yedek"));
+        let a = parse_activity("backup", br#"{"app":"Ekin","title":"Backing up","progress":140,"state":"wait"}"#).unwrap();
+        assert_eq!(a.id.as_deref(), Some("backup"));
         assert_eq!(a.kind, Kind::Activity { state: LiveState::Wait, progress: Some(100) });
-        let plain = parse_activity("yedek", br#"{"app":"Ekin","title":"t"}"#).unwrap();
+        let plain = parse_activity("backup", br#"{"app":"Ekin","title":"t"}"#).unwrap();
         assert_eq!(plain.kind, Kind::Activity { state: LiveState::Run, progress: None });
-        assert_eq!(parse_activity("yedek", br#"{"app":"Ekin","title":"t","state":"nap"}"#), Err(Reject::BadRequest("state")));
-        assert_eq!(parse_activity("yedek", br#"{"app":"Ekin","title":"t","progress":-3}"#), Err(Reject::BadRequest("progress")));
-        let clear = parse_activity("yedek", br#"{"app":"Ekin","state":"clear"}"#).unwrap();
+        assert_eq!(parse_activity("backup", br#"{"app":"Ekin","title":"t","state":"nap"}"#), Err(Reject::BadRequest("state")));
+        assert_eq!(parse_activity("backup", br#"{"app":"Ekin","title":"t","progress":-3}"#), Err(Reject::BadRequest("progress")));
+        let clear = parse_activity("backup", br#"{"app":"Ekin","state":"clear"}"#).unwrap();
         assert_eq!(clear.kind, Kind::Activity { state: LiveState::Clear, progress: None }, "clear needs no title");
     }
 
     #[test]
     fn fields_are_cut_and_checked() {
-        let long = notify(&format!(r#"{{"app":"Ekin","title":"{}","text":"{}"}}"#, "ş".repeat(50), "a".repeat(200))).unwrap();
+        let long = notify(&format!(r#"{{"app":"Ekin","title":"{}","text":"{}"}}"#, "é".repeat(50), "a".repeat(200))).unwrap();
         assert_eq!(long.title.chars().count(), 40);
         assert!(long.title.ends_with('…'));
         assert_eq!(long.text.chars().count(), 120);
@@ -913,9 +913,9 @@ mod tests {
         assert_eq!(notify(r#"{"app":"Ekin","title":"t","buttons":[{"id":"a","label":" "}]}"#), Err(Reject::BadRequest("buttons")));
         assert_eq!(notify(r#"{"app":"Ekin","title":"t","buttons":[{"id":"a","label":"A"},{"id":"a","label":"B"}]}"#), Err(Reject::BadRequest("buttons")), "the same id twice");
         assert_eq!(notify(r#"{"app":"Ekin","title":"t","buttons":[{"id":"a","label":"A","uri":"file:///C:/x.exe"}]}"#), Err(Reject::BadRequest("uri")));
-        let label = notify(r#"{"app":"Ekin","title":"t","buttons":[{"id":"a","label":"Çok uzun bir düğme adı","uri":"https://ornek.test"}]}"#).unwrap();
+        let label = notify(r#"{"app":"Ekin","title":"t","buttons":[{"id":"a","label":"A really long button name","uri":"https://example.test"}]}"#).unwrap();
         assert_eq!(label.buttons[0].label.chars().count(), 16);
-        assert_eq!(label.buttons[0].uri.as_deref(), Some("https://ornek.test"));
+        assert_eq!(label.buttons[0].uri.as_deref(), Some("https://example.test"));
         assert_eq!(notify(r#"{"app":"Ekin","title":"t","wait":500}"#).unwrap().wait_s, 120);
         assert_eq!(notify(r#"{"app":"Ekin","title":"t","wait":"x"}"#), Err(Reject::BadRequest("wait")));
         assert_eq!(notify(r#"{"app":"Ekin","title":"t","id":"a/b"}"#), Err(Reject::BadRequest("id")));
@@ -934,7 +934,7 @@ mod tests {
         assert_eq!(icon(r#""data:image/gif;base64,R0lG""#), Err(Reject::BadRequest("icon")));
         assert_eq!(icon(r#""data:image/png;base64,***""#), Err(Reject::BadRequest("icon")));
         assert_eq!(icon(&format!(r#""data:image/png;base64,{}""#, b64(b"not an image"))), Err(Reject::BadRequest("icon")));
-        assert_eq!(icon(r#""https://ornek.test/a.png""#), Err(Reject::BadRequest("icon")));
+        assert_eq!(icon(r#""https://example.test/a.png""#), Err(Reject::BadRequest("icon")));
         let big = format!(r#""data:image/png;base64,{}""#, "A".repeat(MAX_ICON_BYTES / 3 * 4 + 400));
         assert_eq!(icon(&big), Err(Reject::TooLarge));
         assert_eq!(icon("null"), Ok(IconSpec::Exe));
@@ -950,23 +950,23 @@ mod tests {
 
     #[test]
     fn app_names() {
-        for ok in ["Ekin", "Yedekleyici", "Ekin's Tool 2", "Çalışma Saati", &"a".repeat(32)] {
+        for ok in ["Ekin", "Backupper", "Ekin's Tool 2", "Café Hours", &"a".repeat(32)] {
             assert!(app_name_ok(ok), "{ok}");
         }
         for bad in ["", "   ", &"a".repeat(33), "Windows Update", "pebbly", "Pebbly", "Now Bar", "CLAUDE", "Microsoft Defender", "Sam sung", "Anthropic", "a\u{7}b"] {
             assert!(!app_name_ok(bad), "{bad}");
         }
         // What could make the card's "name · exe" lie: invisible marks, turned-around text, its own dot.
-        for bad in ["Ekin\u{200B}", "Ek\u{202E}exe.nik", "Ekin · ekin.exe", "Ekin • x", "Ekin\u{00A0}Uygulama", "\u{FEFF}Ekin", "Ekin\u{2066}x", "Ek\u{00AD}in"] {
+        for bad in ["Ekin\u{200B}", "Ek\u{202E}exe.nik", "Ekin · ekin.exe", "Ekin • x", "Ekin\u{00A0}App", "\u{FEFF}Ekin", "Ekin\u{2066}x", "Ek\u{00AD}in"] {
             assert!(!app_name_ok(bad), "{bad:?}");
         }
-        assert_eq!(notify(r#"{"app":"Windows Güvenlik","title":"t"}"#), Err(Reject::BadRequest("app")));
+        assert_eq!(notify(r#"{"app":"Windows Security","title":"t"}"#), Err(Reject::BadRequest("app")));
         assert_eq!(notify(r#"{"app":"  Ekin  ","title":"t"}"#).map(|r| r.app), Ok("Ekin".into()), "trimmed");
     }
 
     #[test]
     fn uris() {
-        for ok in ["https://ornek.test/a", "http://127.0.0.1:8080/", "mailto:ekin@ornek.test", "ekin-app://sohbet/3", "ekin.app:open"] {
+        for ok in ["https://example.test/a", "http://127.0.0.1:8080/", "mailto:ekin@example.test", "ekin-app://chat/3", "ekin.app:open"] {
             assert!(uri_allowed(ok), "{ok}");
         }
         for bad in [
@@ -994,9 +994,9 @@ mod tests {
     fn item_ids_are_scoped_per_caller() {
         let a = Caller { app: "Ekin".into(), exe: r"C:\Apps\ekin.exe".into() };
         let b = Caller { app: "Ekin".into(), exe: r"C:\Apps\baska.exe".into() };
-        assert_ne!(item_id(&a, "yedek"), item_id(&b, "yedek"));
-        assert!(item_id(&a, "yedek").starts_with("app:") && item_id(&a, "yedek").ends_with(":yedek"));
-        assert_eq!(item_id(&a, "yedek"), item_id(&Caller { app: "Ekin".into(), exe: r"c:\apps\EKIN.exe".into() }, "yedek"), "Windows paths ignore case");
+        assert_ne!(item_id(&a, "backup"), item_id(&b, "backup"));
+        assert!(item_id(&a, "backup").starts_with("app:") && item_id(&a, "backup").ends_with(":backup"));
+        assert_eq!(item_id(&a, "backup"), item_id(&Caller { app: "Ekin".into(), exe: r"c:\apps\EKIN.exe".into() }, "backup"), "Windows paths ignore case");
         assert!(prompt_id(&a).starts_with("ask:"));
         assert_eq!(a.owner().len(), 16, "64 bits: no name can be made to look like another app");
         assert_eq!(a.exe_file(), "ekin.exe");
@@ -1062,13 +1062,13 @@ mod tests {
         assert!(!String::from_utf8(response(200, "{}", None)).unwrap().contains("Retry-After"));
         let d: serde_json::Value = serde_json::from_str(&reject_json(Reject::BadRequest("title"), None)).unwrap();
         assert_eq!((d["error"].as_str(), d["detail"].as_str()), (Some("bad_request"), Some("title")));
-        let ok: serde_json::Value = serde_json::from_str(&ok_json("yedek", None)).unwrap();
-        assert_eq!((ok["ok"].as_bool(), ok["id"].as_str(), ok.get("event")), (Some(true), Some("yedek"), None));
-        let timed_out: serde_json::Value = serde_json::from_str(&ok_json("yedek", Some(None))).unwrap();
+        let ok: serde_json::Value = serde_json::from_str(&ok_json("backup", None)).unwrap();
+        assert_eq!((ok["ok"].as_bool(), ok["id"].as_str(), ok.get("event")), (Some(true), Some("backup"), None));
+        let timed_out: serde_json::Value = serde_json::from_str(&ok_json("backup", Some(None))).unwrap();
         assert!(timed_out.get("event").is_some_and(|e| e.is_null()), "waited, nothing came");
-        let click = Event { id: "yedek".into(), kind: EventKind::Button("ac".into()), at_ms: 5 };
-        let clicked: serde_json::Value = serde_json::from_str(&ok_json("yedek", Some(Some(&click)))).unwrap();
-        assert_eq!(clicked["event"], serde_json::json!({"type": "button", "id": "yedek", "button": "ac"}));
+        let click = Event { id: "backup".into(), kind: EventKind::Button("ac".into()), at_ms: 5 };
+        let clicked: serde_json::Value = serde_json::from_str(&ok_json("backup", Some(Some(&click)))).unwrap();
+        assert_eq!(clicked["event"], serde_json::json!({"type": "button", "id": "backup", "button": "ac"}));
         let list: serde_json::Value = serde_json::from_str(&events_json(&[Event { id: "n1".into(), kind: EventKind::Dismissed, at_ms: 0 }])).unwrap();
         assert_eq!(list, serde_json::json!({"ok": true, "events": [{"type": "dismissed", "id": "n1"}]}));
         let pending: serde_json::Value = serde_json::from_str(&pending_json()).unwrap();

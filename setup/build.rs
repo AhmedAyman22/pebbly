@@ -14,16 +14,7 @@ fn main() {
     // At run time, as in the app's build.rs: a compiled build script is shared between checkouts.
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
-    // The app's English, bundled under this crate's name (Slint looks for <crate>.po).
-    let po = root.join("..").join("i18n").join("en").join("LC_MESSAGES").join("pebbly-ui.po");
-    println!("cargo:rerun-if-changed={}", po.display());
-    let bundle = out.join("i18n").join("en").join("LC_MESSAGES");
-    std::fs::create_dir_all(&bundle).expect("i18n bundle dir");
-    std::fs::copy(&po, bundle.join("pebbly-setup.po")).expect("pebbly-ui.po");
-    let config = slint_build::CompilerConfiguration::new()
-        .with_bundled_translations(out.join("i18n"))
-        .with_default_translation_context(slint_build::DefaultTranslationContext::None);
-    slint_build::compile_with_config("ui/setup.slint", config).expect("setup/ui/setup.slint");
+    slint_build::compile("ui/setup.slint").expect("setup/ui/setup.slint");
 
     println!("cargo:rerun-if-env-changed=PEBBLY_SETUP_PAYLOAD");
     println!("cargo:rerun-if-env-changed=PEBBLY_VERSION");

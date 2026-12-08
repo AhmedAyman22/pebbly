@@ -4,7 +4,6 @@
 use super::basketball::period_text;
 use super::football::{civil_from_days, minute_text, MatchSnapshot, MatchStatus};
 use super::weather::{fx_of, WeatherFx};
-use crate::i18n::{n_, tr, trc, trf};
 
 /// The day starts here: an unlock at 2 am is still last night.
 const DAY_STARTS_H: i64 = 5;
@@ -14,23 +13,23 @@ const RESULTS_FOR_S: i64 = 20 * 3600;
 /// The greeting for a local hour.
 pub fn greeting(hour: u32) -> &'static str {
     match hour {
-        5..=11 => tr("Günaydın"),
-        12..=17 => tr("İyi günler"),
-        18..=22 => tr("İyi akşamlar"),
-        _ => tr("İyi geceler"),
+        5..=11 => "Good morning",
+        12..=17 => "Good afternoon",
+        18..=22 => "Good evening",
+        _ => "Good night",
     }
 }
 
-/// "Perşembe, 22 Ekim".
+/// "Thursday, 22 October".
 pub fn date_line(local: i64) -> String {
-    const DAYS: [&str; 7] = [n_("Pazartesi"), n_("Salı"), n_("Çarşamba"), n_("Perşembe"), n_("Cuma"), n_("Cumartesi"), n_("Pazar")];
+    const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
     const MONTHS: [&str; 12] = [
-        n_("Ocak"), n_("Şubat"), n_("Mart"), n_("Nisan"), n_("Mayıs"), n_("Haziran"), n_("Temmuz"), n_("Ağustos"), n_("Eylül"), n_("Ekim"), n_("Kasım"), n_("Aralık"),
+        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
     ];
     let days = local.div_euclid(86_400);
     let (_, month, day) = civil_from_days(days);
     // 1 January 1970 was a Thursday (index 3).
-    format!("{}, {day} {}", tr(DAYS[(days + 3).rem_euclid(7) as usize]), tr(MONTHS[(month - 1) as usize]))
+    format!("{}, {day} {}", DAYS[(days + 3).rem_euclid(7) as usize], MONTHS[(month - 1) as usize])
 }
 
 /// "2026-10-22": the day a brief was shown.
@@ -55,15 +54,15 @@ pub fn should_auto_open(enabled: bool, due: bool, fullscreen: bool, card_open: b
     enabled && due && !fullscreen && !card_open
 }
 
-/// The first hour later today (local) with rain or snow: "15:00 civarı yağmur". `hourly` is
+/// The first hour later today (local) with rain or snow: "Rain around 15:00". `hourly` is
 /// the forecast's (unix time, temperature, code, day) from the current hour on.
 pub fn rain_later(hourly: &[(i64, f32, u8, bool)], now_utc: i64, offset_s: i64) -> Option<String> {
     let today = (now_utc + offset_s).div_euclid(86_400);
     let (t, _, code, day) = hourly.iter().find(|(t, _, code, day)| {
         *t > now_utc && (t + offset_s).div_euclid(86_400) == today && matches!(fx_of(*code, *day), WeatherFx::Rain | WeatherFx::Storm | WeatherFx::Snow)
     })?;
-    let what = if fx_of(*code, *day) == WeatherFx::Snow { tr("kar") } else { tr("yağmur") };
-    Some(trf("{} civarı {}", &[&format!("{:02}:00", (t + offset_s).rem_euclid(86_400) / 3600), &what]))
+    let what = if fx_of(*code, *day) == WeatherFx::Snow { "snow" } else { "rain" };
+    Some(crate::text::fill("{1} around {0}", &[&format!("{:02}:00", (t + offset_s).rem_euclid(86_400) / 3600), &what]))
 }
 
 /// One match row of the brief: which snapshot, and what its right side says.
@@ -89,17 +88,17 @@ pub fn pick_matches(matches: &[MatchSnapshot], now_utc: i64, now_ms: u64, offset
             if m.status.is_live() {
                 let at = match (&m.period, &m.clock, m.status) {
                     (Some((q, left)), _, _) => period_text(*q, left),
-                    (_, _, MatchStatus::HalfTime) => tr("Devre arası").into(),
+                    (_, _, MatchStatus::HalfTime) => "Half-time".into(),
                     (_, Some(c), _) => minute_text(c, now_ms),
-                    _ => return Some((0, m.kickoff_utc, row(tr("Canlı").into(), true))),
+                    _ => return Some((0, m.kickoff_utc, row("Live".into(), true))),
                 };
-                Some((0, m.kickoff_utc, row(trf("{} · Canlı", &[&at]), true)))
+                Some((0, m.kickoff_utc, row(crate::text::fill("{} · Live", &[&at]), true)))
             } else if m.status.is_finished() {
-                let label = if day(m.kickoff_utc) == today { trc("maç", "Bitti") } else { tr("Dün") };
+                let label = if day(m.kickoff_utc) == today { "Final" } else { "Yesterday" };
                 (now_utc - m.kickoff_utc <= RESULTS_FOR_S).then(|| (2, -m.kickoff_utc, row(format!("{}–{} · {label}", m.score.0, m.score.1), false)))
             } else {
                 let local = m.kickoff_utc + offset_s;
-                let at = if m.time_known { format!("{:02}:{:02}", local.rem_euclid(86_400) / 3600, local.rem_euclid(3600) / 60) } else { tr("Bugün").into() };
+                let at = if m.time_known { format!("{:02}:{:02}", local.rem_euclid(86_400) / 3600, local.rem_euclid(3600) / 60) } else { "Today".into() };
                 (day(m.kickoff_utc) == today).then(|| (1, m.kickoff_utc, row(format!("{at} · {}", m.competition), false)))
             }
         })
@@ -122,15 +121,15 @@ mod tests {
     #[test]
     fn greeting_by_hour() {
         let at = |h| greeting(h);
-        assert_eq!((at(4), at(5), at(11)), ("İyi geceler", "Günaydın", "Günaydın"));
-        assert_eq!((at(12), at(17)), ("İyi günler", "İyi günler"));
-        assert_eq!((at(18), at(22), at(23)), ("İyi akşamlar", "İyi akşamlar", "İyi geceler"));
+        assert_eq!((at(4), at(5), at(11)), ("Good night", "Good morning", "Good morning"));
+        assert_eq!((at(12), at(17)), ("Good afternoon", "Good afternoon"));
+        assert_eq!((at(18), at(22), at(23)), ("Good evening", "Good evening", "Good night"));
     }
 
     #[test]
-    fn date_in_full_turkish() {
-        assert_eq!(date_line(OCT22_0800), "Perşembe, 22 Ekim");
-        assert_eq!(date_line(JAN4_0900), "Pazar, 4 Ocak");
+    fn date_in_full() {
+        assert_eq!(date_line(OCT22_0800), "Thursday, 22 October");
+        assert_eq!(date_line(JAN4_0900), "Sunday, 4 January");
     }
 
     #[test]
@@ -167,13 +166,13 @@ mod tests {
         let now = h13 + 20 * 60;
         let hour = |t: i64, code: u8| (t, 12.0, code, true);
         let mut hours = vec![hour(h13, 61), hour(h13 + 3600, 0), hour(h13 + 7200, 61), hour(h13 + 12 * 3600, 73)];
-        assert_eq!(rain_later(&hours, now, TR).as_deref(), Some("15:00 civarı yağmur"), "not the hour it already is");
+        assert_eq!(rain_later(&hours, now, TR).as_deref(), Some("rain around 15:00"), "not the hour it already is");
         hours[2].2 = 0;
         assert_eq!(rain_later(&hours, now, TR), None, "tomorrow's snow is tomorrow's");
         hours[2].2 = 73;
-        assert_eq!(rain_later(&hours, now, TR).as_deref(), Some("15:00 civarı kar"));
+        assert_eq!(rain_later(&hours, now, TR).as_deref(), Some("snow around 15:00"));
         hours[2].2 = 95;
-        assert_eq!(rain_later(&hours, now, TR).as_deref(), Some("15:00 civarı yağmur"), "a storm rains");
+        assert_eq!(rain_later(&hours, now, TR).as_deref(), Some("rain around 15:00"), "a storm rains");
     }
 
     mod matches {
@@ -233,13 +232,13 @@ mod tests {
             let hidden = vec!["hid".to_string()];
             assert_eq!(
                 ids(&pick_matches(&all, NOW, TICK, TR, &hidden)),
-                vec![("live", "65′ · Canlı"), ("up18", "18:00 · Süper Lig"), ("up20", "20:00 · Süper Lig")]
+                vec![("live", "65′ · Live"), ("up18", "18:00 · Süper Lig"), ("up20", "20:00 · Süper Lig")]
             );
             assert!(pick_matches(&all, NOW, TICK, TR, &hidden)[0].live);
             let results: Vec<MatchSnapshot> = all.iter().filter(|x| x.status == MatchStatus::FullTime).cloned().collect();
-            assert_eq!(ids(&pick_matches(&results, NOW, TICK, TR, &hidden)), vec![("yest", "2–1 · Dün")], "21 h ago is too old");
+            assert_eq!(ids(&pick_matches(&results, NOW, TICK, TR, &hidden)), vec![("yest", "2–1 · Yesterday")], "21 h ago is too old");
             let today = vec![m("early", NOW_LOCAL - 3 * 3600, MatchStatus::FullTime, (1, 0))];
-            assert_eq!(ids(&pick_matches(&today, NOW, TICK, TR, &[])), vec![("early", "1–0 · Bitti")]);
+            assert_eq!(ids(&pick_matches(&today, NOW, TICK, TR, &[])), vec![("early", "1–0 · Final")]);
             let off = vec![m("pp", NOW_LOCAL + 3600, MatchStatus::Postponed, (0, 0))];
             assert!(pick_matches(&off, NOW, TICK, TR, &[]).is_empty(), "called off");
         }

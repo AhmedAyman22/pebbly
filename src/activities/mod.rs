@@ -75,12 +75,12 @@ pub enum ActivityKind {
     Capture,
     /// Sent by another program (`pebbly.exe push`, Claude Code's hooks): the key of its id.
     Live(u32),
-    /// A Steam or Epic game downloading or running, or its moment ("Güncellendi", how long it
+    /// A Steam or Epic game downloading or running, or its moment ("Updated", how long it
     /// was played): its key.
     Game(u32),
     /// An app went past its daily limit (Dijital Denge): for a moment.
     Usage,
-    /// Back from a lock: "Sen yokken · 4 şey", for a moment.
+    /// Back from a lock: "While you were away · 4 things", for a moment.
     Away,
     /// Explorer copying, moving or deleting (its dialog, minimised or not), and its end for a moment.
     Transfer,
@@ -114,7 +114,7 @@ pub struct Presence {
 }
 
 /// The settings window's page for an activity (a right-click on its pill opens it):
-/// 2 Medya, 3 Zamanlayıcı, 4 Galaxy Buds, 5 Canlı maç, 8 Sistem, 9 Oyunlar, 10 Dijital Denge.
+/// 2 Media, 3 Timer, 4 Galaxy Buds, 5 Live match, 8 System, 9 Games, 10 Digital Wellbeing.
 pub fn settings_page_for(kind: ActivityKind) -> u8 {
     match kind {
         ActivityKind::Media(_) => 2,
@@ -486,7 +486,7 @@ mod tests {
         assert_eq!(kinds(&idle), vec![Clock], "idle: the clock carries the weather");
         let mut idle = vec![];
         add_idle(&mut idle, 0, false, true);
-        assert_eq!(kinds(&idle), vec![], "\"Boşta göster\" off: nothing when nothing is on");
+        assert_eq!(kinds(&idle), vec![], "\"Show when idle\" off: nothing when nothing is on");
         let mut busy = vec![p(Media(1), Playing, 0)];
         add_idle(&mut busy, 0, false, true);
         assert_eq!(kinds(&busy), vec![Media(1), Weather]);

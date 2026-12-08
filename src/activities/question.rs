@@ -47,7 +47,7 @@ pub fn plain(text: &str) -> String {
         .lines()
         .filter(|l| !l.trim_start().starts_with("```"))
         .map(|l| {
-            // "## Adımlar": the heading's words (not "#1", a number).
+            // "## Steps": the heading's words (not "#1", a number).
             let hashes = l.len() - l.trim_start_matches('#').len();
             let l = if hashes > 0 { l[hashes..].strip_prefix(' ').unwrap_or(l) } else { l };
             let t = l.trim_start();
@@ -182,10 +182,10 @@ mod tests {
 
     #[test]
     fn the_stream_says_its_pieces_and_its_end() {
-        let delta = r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"İki"}},"session_id":"s"}"#;
-        assert_eq!(parse_line(delta), Some(Event::Delta("İki".into())));
-        let message = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Merhaba"},{"type":"text","text":" dünya"}]},"session_id":"s"}"#;
-        assert_eq!(parse_line(message), Some(Event::Message("Merhaba dünya".into())));
+        let delta = r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Two"}},"session_id":"s"}"#;
+        assert_eq!(parse_line(delta), Some(Event::Delta("Two".into())));
+        let message = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hello"},{"type":"text","text":" world"}]},"session_id":"s"}"#;
+        assert_eq!(parse_line(message), Some(Event::Message("Hello world".into())));
         let done = r#"{"type":"result","subtype":"success","is_error":false,"result":"2","session_id":"s"}"#;
         assert_eq!(parse_line(done), Some(Event::Done { text: "2".into(), error: false }));
         let failed = r#"{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}"#;
@@ -194,7 +194,7 @@ mod tests {
         assert_eq!(parse_line(ran_out), Some(Event::Done { text: String::new(), error: true }));
         assert_eq!(parse_line(r#"{"type":"system","subtype":"init","session_id":"s"}"#), None);
         assert_eq!(parse_line(r#"{"type":"stream_event","event":{"type":"message_start"}}"#), None);
-        assert_eq!(parse_line("yarım {"), None);
+        assert_eq!(parse_line("half {"), None);
     }
 
     #[test]
@@ -206,8 +206,8 @@ mod tests {
 
     #[test]
     fn markdown_reads_as_plain_text() {
-        assert_eq!(plain("**Kısa** yanıt: `cargo t` çalıştır."), "Kısa yanıt: cargo t çalıştır.");
-        assert_eq!(plain("## Adımlar\n- birinci\n* ikinci\n1. üçüncü"), "Adımlar\n• birinci\n• ikinci\n1. üçüncü");
+        assert_eq!(plain("**Short** answer: run `cargo t`."), "Short answer: run cargo t.");
+        assert_eq!(plain("## Steps\n- first\n* second\n1. third"), "Steps\n• first\n• second\n1. third");
         assert_eq!(plain("```\nlet x = 1;\n```"), "let x = 1;");
         assert_eq!(plain("2 * 3 = 6"), "2 * 3 = 6", "a lone star is arithmetic");
     }
@@ -215,14 +215,14 @@ mod tests {
     #[test]
     fn the_field_takes_keys() {
         let mut f = Field::default();
-        for c in "Merhaba dünya".encode_utf16() {
+        for c in "Hello world".encode_utf16() {
             assert_eq!(f.key(c), Edit::Changed);
         }
-        assert_eq!(f.text, "Merhaba dünya");
+        assert_eq!(f.text, "Hello world");
         assert_eq!(f.key(0x08), Edit::Changed);
-        assert_eq!(f.text, "Merhaba düny", "Backspace: a character");
+        assert_eq!(f.text, "Hello worl", "Backspace: a character");
         assert_eq!(f.key(0x7F), Edit::Changed);
-        assert_eq!(f.text, "Merhaba ", "Ctrl+Backspace: the word");
+        assert_eq!(f.text, "Hello ", "Ctrl+Backspace: the word");
         assert_eq!(f.key(0x7F), Edit::Changed);
         assert_eq!(f.text, "", "and the one before, with its space");
         assert_eq!(f.key(0x08), Edit::None, "nothing to delete");
@@ -241,9 +241,9 @@ mod tests {
     #[test]
     fn a_paste_is_one_line_and_has_an_end() {
         let mut f = Field::default();
-        f.insert("ilk satır\r\nikinci\tsatır");
-        assert_eq!(f.text, "ilk satır ikinci satır");
-        f.insert(&"ş".repeat(5000));
+        f.insert("first line\r\nsecond\tline");
+        assert_eq!(f.text, "first line second line");
+        f.insert(&"é".repeat(5000));
         assert_eq!(f.text.chars().count(), MAX_QUESTION);
         assert_eq!(f.key('x' as u16), Edit::None, "full");
     }
@@ -264,8 +264,8 @@ mod tests {
     #[test]
     fn lines_by_words() {
         assert_eq!(lines_estimate("", 10), 1);
-        assert_eq!(lines_estimate("kısa", 10), 1);
-        assert_eq!(lines_estimate("bir iki üç dört", 10), 2, "words stay whole: 'bir iki üç' and 'dört'");
+        assert_eq!(lines_estimate("short", 10), 1);
+        assert_eq!(lines_estimate("an old cat sleeps", 10), 2, "words stay whole: 'an old cat' and 'sleeps'");
         assert_eq!(lines_estimate("a\n\nb", 10), 3, "line breaks count");
         assert_eq!(lines_estimate(&"x".repeat(25), 10), 3, "a long word breaks");
     }

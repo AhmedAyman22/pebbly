@@ -7,7 +7,6 @@ use windows::Win32::UI::Shell::{Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TI
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use super::windows::WM_TRAY;
-use crate::i18n::{tr, trf};
 
 pub const MENU_TIMER: u32 = 1;
 pub const MENU_STOPWATCH: u32 = 2;
@@ -101,26 +100,26 @@ pub fn show_menu(owner: HWND, autostart: bool, match_items: bool, update: Option
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return 0 };
         if let Some(version) = update {
-            let _ = AppendMenuW(menu, MF_STRING, MENU_UPDATE as usize, &HSTRING::from(trf("Güncelle: {}", &[&version])));
+            let _ = AppendMenuW(menu, MF_STRING, MENU_UPDATE as usize, &HSTRING::from(crate::text::fill("Update: {}", &[&version])));
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         }
         if match_items {
-            let _ = AppendMenuW(menu, MF_STRING, MENU_MATCH_OPEN as usize, &HSTRING::from(tr("Maç sayfasını aç")));
-            let _ = AppendMenuW(menu, MF_STRING, MENU_MATCH_HIDE as usize, &HSTRING::from(tr("Maçı gizle")));
+            let _ = AppendMenuW(menu, MF_STRING, MENU_MATCH_OPEN as usize, &HSTRING::from("Open the match page"));
+            let _ = AppendMenuW(menu, MF_STRING, MENU_MATCH_HIDE as usize, &HSTRING::from("Hide the match"));
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         }
         let _ = AppendMenuW(menu, MF_STRING, MENU_BRIEF as usize, w!("Now Brief"));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_WELLBEING as usize, &HSTRING::from(tr("Dijital Denge")));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_MUSIC as usize, &HSTRING::from(tr("Haftanın müziği")));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_QUESTION as usize, &HSTRING::from(tr("Claude'a sor")));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_TIMER as usize, &HSTRING::from(tr("Zamanlayıcı başlat")));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_STOPWATCH as usize, &HSTRING::from(tr("Kronometre başlat")));
+        let _ = AppendMenuW(menu, MF_STRING, MENU_WELLBEING as usize, &HSTRING::from("Digital Wellbeing"));
+        let _ = AppendMenuW(menu, MF_STRING, MENU_MUSIC as usize, &HSTRING::from("The week's music"));
+        let _ = AppendMenuW(menu, MF_STRING, MENU_QUESTION as usize, &HSTRING::from("Ask Claude"));
+        let _ = AppendMenuW(menu, MF_STRING, MENU_TIMER as usize, &HSTRING::from("Start a timer"));
+        let _ = AppendMenuW(menu, MF_STRING, MENU_STOPWATCH as usize, &HSTRING::from("Start the stopwatch"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         let check = if autostart { MF_CHECKED } else { MF_UNCHECKED };
-        let _ = AppendMenuW(menu, MF_STRING | check, MENU_AUTOSTART as usize, &HSTRING::from(tr("Windows ile başlat")));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_SETTINGS as usize, &HSTRING::from(tr("Ayarlar…")));
+        let _ = AppendMenuW(menu, MF_STRING | check, MENU_AUTOSTART as usize, &HSTRING::from("Start with Windows"));
+        let _ = AppendMenuW(menu, MF_STRING, MENU_SETTINGS as usize, &HSTRING::from("Settings…"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-        let _ = AppendMenuW(menu, MF_STRING, MENU_QUIT as usize, &HSTRING::from(tr("Çıkış")));
+        let _ = AppendMenuW(menu, MF_STRING, MENU_QUIT as usize, &HSTRING::from("Quit"));
         let mut p = POINT::default();
         let _ = GetCursorPos(&mut p);
         // Required so the menu closes when the user clicks elsewhere.

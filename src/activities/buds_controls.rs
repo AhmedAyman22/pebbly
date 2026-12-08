@@ -66,14 +66,13 @@ impl Equalizer {
     }
 
     pub fn label(self) -> &'static str {
-        use crate::i18n::tr;
         match self {
-            Equalizer::Normal => tr("Normal"),
-            Equalizer::BassBoost => tr("Bas güçlendirme"),
-            Equalizer::Soft => tr("Yumuşak"),
-            Equalizer::Dynamic => tr("Dinamik"),
-            Equalizer::Clear => tr("Net"),
-            Equalizer::TrebleBoost => tr("Tiz güçlendirme"),
+            Equalizer::Normal => "Normal",
+            Equalizer::BassBoost => "Bass boost",
+            Equalizer::Soft => "Soft",
+            Equalizer::Dynamic => "Dynamic",
+            Equalizer::Clear => "Clear",
+            Equalizer::TrebleBoost => "Treble boost",
         }
     }
 }
@@ -209,12 +208,12 @@ pub fn is_private(f: &Frame) -> bool {
 
 /// "35,9 °C"
 pub fn temp_text(t: f32) -> String {
-    format!("{} °C", crate::i18n::decimal1(t as f64))
+    format!("{} °C", crate::text::decimal1(t as f64))
 }
 
 /// "4,30 V", for a reading a lithium cell can have.
 pub fn volt_text(v: f32) -> Option<String> {
-    (2.5..=4.6).contains(&v).then(|| format!("{:.2} V", v).replace('.', &crate::i18n::decimal_sep().to_string()))
+    (2.5..=4.6).contains(&v).then(|| format!("{:.2} V", v).replace('.', &crate::text::decimal_sep().to_string()))
 }
 
 /// The firmware as Samsung writes it ("R177XXU0AXL3"), from the left bud's version; Buds2's prefix
@@ -371,10 +370,10 @@ pub fn rated_remaining_min(b: &crate::activities::buds::BudsSnapshot) -> Option<
     Some(full * level / 100)
 }
 
-/// "Yaklaşık 3 sa 20 dk", in tens of minutes.
+/// "About 3 h 20 min", in tens of minutes.
 pub fn remaining_text(minutes: u32) -> String {
     let rounded = (minutes / 10 * 10).max(10) as u64;
-    crate::i18n::trf("Yaklaşık {}", &[&crate::activities::timer::format_duration_label(rounded * 60_000)])
+    crate::text::fill("About {}", &[&crate::activities::timer::format_duration_label(rounded * 60_000)])
 }
 
 #[cfg(test)]
@@ -470,7 +469,7 @@ mod tests {
         assert_eq!(Equalizer::from_byte(5), Some(Equalizer::TrebleBoost));
         assert_eq!(Equalizer::from_byte(7), None, "custom: not on Buds2");
         assert_eq!(Equalizer::ALL.len(), 6);
-        assert_eq!(Equalizer::BassBoost.label(), "Bas güçlendirme");
+        assert_eq!(Equalizer::BassBoost.label(), "Bass boost");
     }
 
     /// A made-up GET_ALL_DATA answer: thermistors 35.9 / 34.1 °C, cells 4.30 / 4.01 V.
@@ -496,11 +495,11 @@ mod tests {
 
     #[test]
     fn health_texts() {
-        assert_eq!(temp_text(35.94), "35,9 °C");
-        assert_eq!(volt_text(4.3), Some("4,30 V".to_string()));
+        assert_eq!(temp_text(35.94), "35.9 °C");
+        assert_eq!(volt_text(4.3), Some("4.30 V".to_string()));
         assert_eq!(volt_text(0.0), None, "not a cell's voltage");
         assert_eq!(volt_text(6.1), None);
-        crate::i18n::in_language(crate::i18n::Language::English, || assert_eq!(volt_text(4.3), Some("4.30 V".to_string())));
+        assert_eq!(volt_text(4.3), Some("4.30 V".to_string()));
     }
 
     #[test]
@@ -604,8 +603,8 @@ mod tests {
 
     #[test]
     fn the_remaining_time_in_words() {
-        assert_eq!(remaining_text(430), "Yaklaşık 7 sa 10 dk");
-        assert_eq!(remaining_text(44), "Yaklaşık 40 dk");
-        assert_eq!(remaining_text(181), "Yaklaşık 3 sa");
+        assert_eq!(remaining_text(430), "About 7 h 10 min");
+        assert_eq!(remaining_text(44), "About 40 min");
+        assert_eq!(remaining_text(181), "About 3 h");
     }
 }

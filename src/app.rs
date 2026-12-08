@@ -15,7 +15,7 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, KillTimer, PostQuitMessage, SetTimer};
 
-use crate::i18n::{percent, tr, trc, trf};
+use crate::text::percent;
 use crate::activities::timer::{format_duration_label, format_elapsed, format_stopwatch, format_timer, RunState, Stopwatch, Timer};
 use crate::activities::buds::{ear_action, is_low, BudsSnapshot, EarAction, EarPause, FitTest, NoiseControl, EAR_RESUME_MS};
 use crate::activities::buds_controls::{Drain, FindState, Health};
@@ -477,22 +477,22 @@ fn capsule_text(m: &MatchSnapshot, now: u64) -> String {
         Scheduled => {
             let left = m.kickoff_utc - unix_now();
             match left {
-                l if l < 60 => tr("Başlıyor").into(),
-                l if l < 3600 => trf("{} dk sonra", &[&(l / 60)]),
-                l if l < 24 * 3600 => trf("{} sa {} dk sonra", &[&(l / 3600), &(l % 3600 / 60)]),
+                l if l < 60 => "Starting".into(),
+                l if l < 3600 => crate::text::fill("in {} min", &[&(l / 60)]),
+                l if l < 24 * 3600 => crate::text::fill("in {} h {} min", &[&(l / 3600), &(l % 3600 / 60)]),
                 _ => centre_text(m, now, tz_offset_s()),
             }
         }
         Live1 | Live2 | Et1 | Et2 => m.clock.map(|c| minute_text(&c, now)).unwrap_or_default(),
-        HalfTime => tr("Devre arası").into(),
-        EtBreak => tr("Uzatma arası").into(),
-        Pens => trf("Penaltılar{}", &[&pens]),
-        FullTime => tr("Maç sonu").into(),
-        FullTimeAet => tr("Uzatmalar sonunda").into(),
-        FullTimePens => trf("Penaltılarla{}", &[&pens]),
-        Postponed => tr("Ertelendi").into(),
-        Cancelled => tr("İptal edildi").into(),
-        Abandoned | Suspended => tr("Tatil edildi").into(),
+        HalfTime => "Half-time".into(),
+        EtBreak => "Extra-time break".into(),
+        Pens => crate::text::fill("Penalties{}", &[&pens]),
+        FullTime => "Full time".into(),
+        FullTimeAet => "After extra time".into(),
+        FullTimePens => crate::text::fill("On penalties{}", &[&pens]),
+        Postponed => "Postponed".into(),
+        Cancelled => "Cancelled".into(),
+        Abandoned | Suspended => "Abandoned".into(),
     }
 }
 
@@ -511,11 +511,11 @@ fn pill_moment(m: &MatchSnapshot, moment: Moment) -> PillMoment {
     let event = m.events.iter().rev().find(wanted);
     let player = match (kind, event) {
         (MomentKind::Disallowed, _) => "VAR".to_string(),
-        (MomentKind::RedCard, Some(e)) => e.player.clone().unwrap_or_else(|| tr("Teknik ekip").into()),
+        (MomentKind::RedCard, Some(e)) => e.player.clone().unwrap_or_else(|| "Coaching staff".into()),
         (_, Some(e)) => {
             let suffix = match e.kind {
                 EventKind::PenaltyGoal => " (P)",
-                EventKind::OwnGoal => trc("maç", " (KK)"),
+                EventKind::OwnGoal => " (OG)",
                 _ => "",
             };
             format!("{}{suffix}", e.player.clone().unwrap_or_else(|| team.short.clone()))
@@ -575,17 +575,17 @@ fn visible_outputs() -> Vec<OutputDevice> {
 fn queue_page_content(m: &MediaSnapshot, scroll: usize) -> QueuePage {
     let q = spotify::queue();
     let subtitle = match q.note {
-        Some(spotify::QueueNote::NoLink) => tr("Panoda Spotify bağlantısı yok").to_string(),
-        Some(spotify::QueueNote::Failed) => tr("Sıra okunamadı").to_string(),
+        Some(spotify::QueueNote::NoLink) => "No Spotify link copied".to_string(),
+        Some(spotify::QueueNote::Failed) => "Couldn't read the queue".to_string(),
         None => format!("{} · {}", m.app_name, m.title),
     };
     let status = q.items.is_empty().then(|| {
         if q.loading {
-            tr("Sıra okunuyor…")
+            "Reading the queue…"
         } else if q.note == Some(spotify::QueueNote::Failed) {
-            tr("Spotify'ın sırası okunamadı. Spotify'da bir şey çalıyor mu?")
+            "Couldn't read Spotify's queue. Is something playing in Spotify?"
         } else {
-            tr("Sırada bir şey yok. Spotify'da bir şarkının bağlantısını kopyalayıp Bağlantı ekle'ye basın.")
+            "Nothing in the queue. Copy a song's link in Spotify, then press Add link."
         }
         .to_string()
     });
@@ -929,7 +929,7 @@ pub struct App {
     usage_moment: Option<(String, u32, u64)>,
     app_icons: HashMap<PathBuf, Option<Crest>>,
     /// The question card: the field, Claude's answer (as its worker last left it), the caret's
-    /// blink, the answer's scroll (`None`: its end), when "Kopyala" was last clicked (ms).
+    /// blink, the answer's scroll (`None`: its end), when "Copy" was last clicked (ms).
     question: Field,
     /// The question last asked, while the field still holds it.
     question_asked: Option<String>,
@@ -1666,7 +1666,7 @@ impl App {
             .away
             .as_ref()
             .filter(|r| s.away_summary && unix_now() - r.until_utc <= away::BRIEF_ROW_S)
-            .and_then(|r| Some((format!("{} · {}", tr("Sen yokken"), away::count_text(r.items.len())), r.items.first()?.text.clone())));
+            .and_then(|r| Some((format!("{} · {}", "While you were away", away::count_text(r.items.len())), r.items.first()?.text.clone())));
         let screen = (s.wellbeing_on && s.wellbeing_in_brief && away.is_none()).then(|| self.brief_screen(local)).flatten();
         BriefCard { greeting: name.map_or_else(|| hello.to_string(), |n| format!("{hello}, {n}")), date: date_line(local), weather, matches, music, screen, away }
     }
@@ -1677,13 +1677,13 @@ impl App {
         let u = &self.wellbeing.usage;
         let day = local.div_euclid(86_400);
         let morning = local.rem_euclid(86_400) / 3600 < 12 && u.total(day) < 600;
-        let (day, word) = if morning && u.total(day - 1) > 0 { (day - 1, tr("Dün")) } else { (day, tr("Bugün")) };
+        let (day, word) = if morning && u.total(day - 1) > 0 { (day - 1, "Yesterday") } else { (day, "Today") };
         let total = u.total(day);
         if total == 0 {
             return None;
         }
         let top = u.top(day, 1).first().map(|(exe, secs)| format!(" · {} {}", self.app_display(exe), played_text(*secs as i64))).unwrap_or_default();
-        Some((trf("Ekran süresi · {}", &[&played_text(total as i64)]), format!("{word}{top}")))
+        Some((crate::text::fill("Screen time · {}", &[&played_text(total as i64)]), format!("{word}{top}")))
     }
 
     /// The away card, a match row with its followed team's crest (while the match is still known).
@@ -1723,8 +1723,8 @@ impl App {
             })
             .collect();
         WellbeingCard {
-            total: if total == 0 { trf("{} dk", &[&0]) } else { played_text(total as i64) },
-            caption: if compare.is_empty() { tr("Bugün").into() } else { trf("Bugün · {}", &[&compare]) },
+            total: if total == 0 { crate::text::fill("{} min", &[&0]) } else { played_text(total as i64) },
+            caption: if compare.is_empty() { "Today".into() } else { crate::text::fill("Today · {}", &[&compare]) },
             week: week.map(|t| t as f32 / longest_day as f32),
             days: std::array::from_fn(|i| weekday(day - 6 + i as i64)),
             apps,
@@ -1864,7 +1864,7 @@ impl App {
                 let state = slot.t.state(now);
                 PillContent::Timer {
                     text: format_timer(slot.t.remaining_ms(now)),
-                    label: if state == RunState::Done { tr("Süre doldu") } else { tr("Zamanlayıcı") },
+                    label: if state == RunState::Done { "Time's up" } else { "Timer" },
                     paused: state == RunState::Paused,
                 }
             }),
@@ -1951,7 +1951,7 @@ impl App {
                 let done = state == RunState::Done;
                 CardContent::Timer(TimerCard {
                     text: format_timer(slot.t.remaining_ms(now)),
-                    label: if done { tr("Süre doldu").into() } else { trf("Zamanlayıcı · {}", &[&format_duration_label(slot.t.total_ms())]) },
+                    label: if done { "Time's up".into() } else { crate::text::fill("Timer · {}", &[&format_duration_label(slot.t.total_ms())]) },
                     paused: state == RunState::Paused,
                     done,
                 })
@@ -2073,8 +2073,8 @@ impl App {
             paused,
         };
         match self.game_moment(key, now) {
-            Some(GameEvent::Updated(g)) => Some(pill(g, tr("Güncellendi").into(), None, true, false)),
-            Some(GameEvent::Played(g, secs)) => Some(pill(g, trf("{} oynadın", &[&played_text(*secs)]), None, false, false)),
+            Some(GameEvent::Updated(g)) => Some(pill(g, "Updated".into(), None, true, false)),
+            Some(GameEvent::Played(g, secs)) => Some(pill(g, crate::text::fill("Played {}", &[&played_text(*secs)]), None, false, false)),
             None => {
                 let n = self.game_now(key)?;
                 let (line, progress) = pill_line(n, unix_now());
@@ -2094,10 +2094,10 @@ impl App {
             progress,
             paused: false,
         };
-        let started = |n: &GameNow| trf("Başladı {}", &[&clock_text(n.since_utc + tz_offset_s()).0]);
+        let started = |n: &GameNow| crate::text::fill("Started {}", &[&clock_text(n.since_utc + tz_offset_s()).0]);
         match self.game_moment(key, now) {
-            Some(GameEvent::Updated(g)) => Some(card(g, tr("Güncellendi").into(), tr("Oynamaya hazır").into(), None)),
-            Some(GameEvent::Played(g, secs)) => Some(card(g, trf("{} oynadın", &[&played_text(*secs)]), String::new(), None)),
+            Some(GameEvent::Updated(g)) => Some(card(g, "Updated".into(), "Ready to play".into(), None)),
+            Some(GameEvent::Played(g, secs)) => Some(card(g, crate::text::fill("Played {}", &[&played_text(*secs)]), String::new(), None)),
             None => {
                 let n = self.game_now(key)?;
                 Some(match n.state {
@@ -2108,11 +2108,11 @@ impl App {
                             parts.push(eta_text(total.saturating_sub(done), s));
                         }
                         let pct = (done as f64 / total as f64 * 100.0).floor() as u32;
-                        let status = if paused { trf("Duraklatıldı · {}", &[&percent(pct)]) } else { trf("İndiriliyor · {}", &[&percent(pct)]) };
+                        let status = if paused { crate::text::fill("Paused · {}", &[&percent(pct)]) } else { crate::text::fill("Downloading · {}", &[&percent(pct)]) };
                         GameCard { paused, ..card(&n.game, status, parts.join(" · "), pill_line(n, unix_now()).1) }
                     }
                     GameState::Downloading { .. } => card(&n.game, pill_line(n, unix_now()).0, started(n), None),
-                    GameState::Playing => card(&n.game, trf("Oynuyor · {}", &[&played_text(unix_now() - n.since_utc)]), started(n), None),
+                    GameState::Playing => card(&n.game, crate::text::fill("Playing · {}", &[&played_text(unix_now() - n.since_utc)]), started(n), None),
                 })
             }
         }
@@ -2205,7 +2205,7 @@ impl App {
     /// A Claude session's card from its item.
     fn claude_card(&self, i: &crate::activities::live::LiveItem, now: u64) -> ClaudeCard {
         let status = match i.state {
-            LiveState::Run => trf("Çalışıyor · {}", &[&pill_status(i, now)]),
+            LiveState::Run => crate::text::fill("Running · {}", &[&pill_status(i, now)]),
             LiveState::Done => done_status(&i.text, i.changed_ms.saturating_sub(i.started_ms), i.info.files.len()),
             _ => i.text.clone(),
         };
@@ -2274,7 +2274,7 @@ impl App {
     }
 
     /// The shelf's pill: the newest three, the newest one's name and the count; with `drop_hint`
-    /// (a file drag over the pill, whatever is in front) the accent ring, "Rafa bırak" while empty.
+    /// (a file drag over the pill, whatever is in front) the accent ring, "Drop on the shelf" while empty.
     fn shelf_pill(&self, drop_hint: bool) -> PillContent {
         let thumbs = self
             .shelf
@@ -2283,7 +2283,7 @@ impl App {
             .take(3)
             .map(|i| PillThumb { thumb: self.shelf_thumbs.get(&i.path).cloned().flatten(), kind: i.kind })
             .collect();
-        let label = self.shelf.items().first().map_or_else(|| tr("Rafa bırak").to_string(), |i| i.name.clone());
+        let label = self.shelf.items().first().map_or_else(|| "Drop on the shelf".to_string(), |i| i.name.clone());
         let min_width_dip = if drop_hint { self.front.as_ref().map_or(0.0, |f| f.width_dip()) } else { 0.0 };
         PillContent::Shelf { label, count: self.shelf.items().len(), thumbs, drop_hint, min_width_dip }
     }
@@ -2331,7 +2331,7 @@ impl App {
                 let files: Vec<PathBuf> = self.shelf.targets().iter().filter(|i| i.kind != FileKind::Folder).map(|i| i.path.clone()).collect();
                 let title = match files.as_slice() {
                     [one] => one.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-                    many => trf("{} dosya", &[&many.len()]),
+                    many => crate::text::fill("{} files", &[&many.len()]),
                 };
                 crate::platform::share::prepare(files, title, self.share_box.clone(), crate::platform::windows::post_shelf_tool);
             }
@@ -2339,7 +2339,7 @@ impl App {
             _ if self.shelf_status.as_ref().is_some_and(|(_, _, until)| *until == u64::MAX) => {}
             ShelfOp::CopyText => {
                 if let Some(path) = targets.into_iter().next() {
-                    self.shelf_status = Some((op, tr("Okunuyor…").to_string(), u64::MAX));
+                    self.shelf_status = Some((op, "Reading…".to_string(), u64::MAX));
                     self.tool_worker.send(ToolJob::Read(path));
                 }
             }
@@ -2352,7 +2352,7 @@ impl App {
                     pictures.push((src.clone(), dest));
                 }
                 self.note_made(pictures.iter().map(|(_, d)| d.clone()));
-                self.shelf_status = Some((op, tr("Küçültülüyor…").to_string(), u64::MAX));
+                self.shelf_status = Some((op, "Shrinking…".to_string(), u64::MAX));
                 self.tool_worker.send(ToolJob::Shrink(pictures));
             }
             // Beside the newest, named after it, as Explorer's "Compress to ZIP file" does.
@@ -2361,7 +2361,7 @@ impl App {
                 let (Some(dir), Some(name)) = (newest.parent(), newest.file_name()) else { return };
                 let out = unique_path(dir, &zip_name(&name.to_string_lossy(), newest.is_dir(), targets.len()), Path::exists);
                 self.note_made([out.clone()]);
-                self.shelf_status = Some((op, tr("Sıkıştırılıyor…").to_string(), u64::MAX));
+                self.shelf_status = Some((op, "Zipping…".to_string(), u64::MAX));
                 self.tool_worker.send(ToolJob::Zip { files: targets, out });
             }
         }
@@ -2383,27 +2383,27 @@ impl App {
                 if let Some(Err(e)) = shown {
                     log(&format!("shelf: share failed ({e})"));
                 }
-                self.shelf_say(ShelfOp::Share, tr("Paylaşılamadı"));
+                self.shelf_say(ShelfOp::Share, "Couldn't share");
             }
         }
         let done: Vec<ToolDone> = self.tool_mailbox.lock().map(|mut m| std::mem::take(&mut *m)).unwrap_or_default();
         for d in done {
             match d {
-                ToolDone::Text { text, .. } if text.trim().is_empty() => self.shelf_say(ShelfOp::CopyText, tr("Metin bulunamadı")),
+                ToolDone::Text { text, .. } if text.trim().is_empty() => self.shelf_say(ShelfOp::CopyText, "No text found"),
                 ToolDone::Text { text, missing } => match crate::platform::clipboard::set_text(self.main.hwnd, &text) {
                     Ok(()) => {
                         log(&format!("shelf: {} characters copied", text.chars().count()));
-                        // Read by another language's recogniser: ş, ğ and ı may be off.
-                        let said = missing.map_or_else(|| tr("Kopyalandı").to_string(), |lang| trf("Kopyalandı · {} tanıyıcı yok", &[&lang]));
+                        // Read by another language's recogniser: some letters may be off.
+                        let said = missing.map_or_else(|| "Copied".to_string(), |lang| crate::text::fill("Copied · no {} recogniser", &[&lang]));
                         self.shelf_say(ShelfOp::CopyText, &said);
                     }
                     Err(e) => {
                         log(&format!("shelf: clipboard ({e})"));
-                        self.shelf_say(ShelfOp::CopyText, tr("Kopyalanamadı"));
+                        self.shelf_say(ShelfOp::CopyText, "Couldn't copy");
                     }
                 },
                 ToolDone::Made { op, files, not_smaller } if files.is_empty() => {
-                    self.shelf_say(op, if not_smaller > 0 { tr("Zaten küçük") } else { tr("Küçültülemedi") });
+                    self.shelf_say(op, if not_smaller > 0 { "Already small" } else { "Couldn't shrink" });
                 }
                 // Onto the shelf, selected: the footer now shares what was just made.
                 ToolDone::Made { op, files, not_smaller } => {
@@ -2418,20 +2418,20 @@ impl App {
                     }
                     self.forget_shelf_thumbs();
                     let said = match op {
-                        ShelfOp::Zip => tr("Zip hazır").to_string(),
-                        _ if not_smaller > 0 => trf("{} küçültüldü", &[&files.len()]),
-                        _ => tr("Küçültüldü").to_string(),
+                        ShelfOp::Zip => "Zip ready".to_string(),
+                        _ if not_smaller > 0 => crate::text::fill("{} shrunk", &[&files.len()]),
+                        _ => "Shrunk".to_string(),
                     };
                     self.shelf_say(op, &said);
                 }
                 ToolDone::Failed { op, why } => self.shelf_say(
                     op,
                     match (op, why) {
-                        (_, ToolWhy::NoRecognizer) => tr("Metin tanıma yok"),
-                        (_, ToolWhy::TooBig) => tr("Zip için çok büyük"),
-                        (ShelfOp::Zip, _) => tr("Zip yapılamadı"),
-                        (ShelfOp::Shrink, _) => tr("Küçültülemedi"),
-                        _ => tr("Açılamadı"),
+                        (_, ToolWhy::NoRecognizer) => "No text recognition",
+                        (_, ToolWhy::TooBig) => "Too big for a zip",
+                        (ShelfOp::Zip, _) => "Couldn't zip",
+                        (ShelfOp::Shrink, _) => "Couldn't shrink",
+                        _ => "Couldn't open",
                     },
                 ),
             }
@@ -2838,7 +2838,7 @@ impl App {
                 sooner(TRANSFER_DONE_MS - age + 5);
             }
         }
-        // "Kopyalandı" goes back to "Kopyala".
+        // "Copied" goes back to "Copy".
         let copied = now.saturating_sub(self.question_copied_ms);
         if self.open == Some(OpenCard::Question) && copied < SHELF_SAY_MS {
             sooner(SHELF_SAY_MS - copied + 5);
@@ -3306,11 +3306,11 @@ impl App {
     /// activity says where it is.
     fn app_status(i: &LiveItem, app: &AppMeta, now: u64) -> String {
         match i.state {
-            _ if app.prompt => tr("İzin istiyor").to_string(),
+            _ if app.prompt => "Asking permission".to_string(),
             _ if app.life_ms.is_some() => String::new(),
             LiveState::Run => pill_status(i, now),
-            LiveState::Wait => tr("Bekliyor").to_string(),
-            LiveState::Done => tr("Bitti").to_string(),
+            LiveState::Wait => "Waiting".to_string(),
+            LiveState::Done => "Done".to_string(),
             LiveState::Clear => String::new(),
         }
     }
@@ -3570,11 +3570,11 @@ impl App {
             .map(|(i, d)| {
                 let buds = buds_for(d);
                 let (sub, tone) = if ui.switching.as_deref() == Some(d.id.as_str()) {
-                    (tr("Geçiliyor…").to_string(), SubTone::Busy)
+                    ("Switching…".to_string(), SubTone::Busy)
                 } else if ui.failed.as_ref().is_some_and(|(id, at)| id == &d.id && now.saturating_sub(*at) < SWITCH_FAILED_SHOW_MS) {
-                    (tr("Geçilemedi · tekrar deneyin").to_string(), SubTone::Failed)
+                    ("Couldn't switch · try again".to_string(), SubTone::Failed)
                 } else if i == 0 && buds.is_none() {
-                    (tr("Şu anda çalıyor").to_string(), SubTone::Normal)
+                    ("Playing now".to_string(), SubTone::Normal)
                 } else {
                     (output_subline(d.bus, buds), SubTone::Normal)
                 };
@@ -3674,10 +3674,10 @@ impl App {
             AskState::Idle => (QuestionShow::Idle, String::new()),
             AskState::Thinking => (QuestionShow::Thinking, String::new()),
             AskState::Writing | AskState::Done => (QuestionShow::Answer, plain(&b.answer)),
-            AskState::NoClaude => (QuestionShow::Problem, tr("Claude Code bu bilgisayarda bulunamadı.").to_string()),
-            AskState::NotSignedIn => (QuestionShow::Problem, tr("Claude Code'a giriş yapılmamış: terminalde claude yazıp /login ile bir kez gir.").to_string()),
-            AskState::Failed => (QuestionShow::Problem, tr("Claude yanıt veremedi.").to_string()),
-            AskState::TimedOut => (QuestionShow::Problem, tr("Yanıt gelmedi.").to_string()),
+            AskState::NoClaude => (QuestionShow::Problem, "Claude Code wasn't found on this PC.".to_string()),
+            AskState::NotSignedIn => (QuestionShow::Problem, "Claude Code isn't signed in: type claude in a terminal and sign in once with /login.".to_string()),
+            AskState::Failed => (QuestionShow::Problem, "Claude couldn't answer.".to_string()),
+            AskState::TimedOut => (QuestionShow::Problem, "No answer came.".to_string()),
         };
         let lines = match show {
             QuestionShow::Idle => 0,
@@ -3693,7 +3693,7 @@ impl App {
             answer,
             lines,
             scroll: self.question_scroll,
-            copy: whole.then(|| if copied { tr("Kopyalandı") } else { tr("Kopyala") }.to_string()),
+            copy: whole.then(|| if copied { "Copied" } else { "Copy" }.to_string()),
         }
     }
 
@@ -3834,7 +3834,7 @@ impl App {
         let artists = self.music.top_artists(day, 3);
         let rgb = |c: [u8; 3]| (c[0], c[1], c[2]);
         MusicCard {
-            total: if secs == 0 { trf("{} dk", &[&0]) } else { played_text(secs as i64) },
+            total: if secs == 0 { crate::text::fill("{} min", &[&0]) } else { played_text(secs as i64) },
             caption: week_caption(self.music.week_tracks(day), artists.first().map(|(a, _)| a.as_str())),
             accent: tracks.first().map_or(MUSIC_ACCENT, |t| rgb(t.accent)),
             tracks: tracks.iter().map(|t| MusicRow { title: t.title.clone(), artist: t.artist.clone(), plays: plays_text(t.plays), accent: rgb(t.accent) }).collect(),
@@ -3848,7 +3848,7 @@ impl App {
         let (secs, _) = self.music.week_total(day);
         let top = self.music.top_tracks(day, 1).into_iter().next()?;
         let sub = if top.artist.trim().is_empty() { top.title } else { format!("{} · {}", top.title, top.artist) };
-        (settings::current().music_week && secs > 0).then(|| (trf("Haftanın müziği · {}", &[&played_text(secs as i64)]), sub))
+        (settings::current().music_week && secs > 0).then(|| (crate::text::fill("The week's music · {}", &[&played_text(secs as i64)]), sub))
     }
 
     /// The output's volume changed: the level shows in the pill for a moment, unless the
@@ -3907,7 +3907,7 @@ impl App {
             city,
             symbol: symbol(w.code, w.is_day).to_string(),
             temp: deg(w.temp),
-            summary: trf("{} · En düşük {} · En yüksek {}", &[&describe(w.code), &deg(w.min), &deg(w.max)]),
+            summary: crate::text::fill("{} · Low {} · High {}", &[&describe(w.code), &deg(w.min), &deg(w.max)]),
             hours,
             fx: fx_of(w.code, w.is_day),
             alert,
@@ -4895,27 +4895,27 @@ mod tests {
         use crate::render::card::{BriefCard, BriefMatchRow, BriefMusic, BriefWeather, CardTeam};
         let team = || CardTeam { name: "FB".into(), code: "FB".into(), palette: crate::render::color::team_palette([0, 0, 0], [255, 255, 255]), crest: None };
         let full = BriefCard {
-            greeting: "Günaydın, Ekin".into(),
-            date: "Perşembe, 22 Ekim".into(),
+            greeting: "Good morning, Ekin".into(),
+            date: "Thursday, October 22".into(),
             weather: Some(BriefWeather {
                 symbol: "⛅".into(),
                 temp: "17°".into(),
-                summary: "Parçalı bulutlu".into(),
+                summary: "Partly cloudy".into(),
                 hours: vec![],
-                rain: Some("14:00 civarı yağmur".into()),
+                rain: Some("Rain around 14:00".into()),
                 fx: WeatherFx::Clouds,
             }),
             matches: (0..3).map(|_| BriefMatchRow { home: team(), away: team(), status: "20:00".into(), live: false }).collect(),
             music: Some(BriefMusic { title: "t".into(), artist: "a".into(), art: None, art_size: (0, 0), playing: true }),
-            screen: Some(("Ekran süresi · 3 sa 40 dk".into(), "Bugün · VS Code 1 sa 50 dk".into())),
+            screen: Some(("Screen time · 3 h 40 min".into(), "Today · VS Code 1 h 50 min".into())),
             away: None,
         };
         let (w, h) = card_size_dip(&CardContent::Brief(Box::new(full.clone())));
         assert!(w <= CARD_FRAME_W_DIP && h <= CARD_FRAME_H_DIP, "a full brief is {w}×{h}");
         // The away row takes the screen time's place.
-        let back = BriefCard { screen: None, away: Some(("Sen yokken · 4 şey".into(), "Claude bitti · pebbly".into())), ..full };
+        let back = BriefCard { screen: None, away: Some(("While you were away · 4 things".into(), "Claude bitti · pebbly".into())), ..full };
         assert_eq!(card_size_dip(&CardContent::Brief(Box::new(back))).1, h);
-        let row = || AwayRow { kind: AwayKind::Timer, text: "Zamanlayıcı bitti".into(), time: "17:05".into(), crest: None };
+        let row = || AwayRow { kind: AwayKind::Timer, text: "Timer finished".into(), time: "17:05".into(), crest: None };
         let card = AwayCard { span: "14:02 – 17:14 · 3 sa 12 dk".into(), rows: (0..away::CARD_ROWS).map(|_| row()).collect(), more: 14 };
         let (w, h) = card_size_dip(&CardContent::Away(Box::new(card)));
         assert!(w <= CARD_FRAME_W_DIP && h <= CARD_FRAME_H_DIP, "a full away card is {w}×{h}");
@@ -4931,7 +4931,7 @@ mod tests {
         let r = AwayReport { since_utc: 0, until_utc: 3 * 3600 + 720, items };
         let c = away_card(&r, 3 * 3600);
         assert_eq!((c.rows.len(), c.more), (6, 3));
-        assert_eq!(c.span, "03:00 – 06:12 · 3 sa 12 dk", "in local time");
+        assert_eq!(c.span, "03:00 – 06:12 · 3 h 12 min", "in local time");
         assert_eq!((c.rows[0].text.as_str(), c.rows[0].time.as_str()), ("t0", "03:16"));
     }
 
@@ -4975,7 +4975,7 @@ mod tests {
         assert_eq!(super::goal_sound(Moment::Goal(Side::Home), Some(Side::Away), "tada"), None, "the other side scored");
         assert_eq!(super::goal_sound(Moment::RedCard(Side::Away), Some(Side::Away), "tada"), None);
         assert_eq!(super::goal_sound(Moment::Disallowed(Side::Away), Some(Side::Away), "tada"), None);
-        assert_eq!(super::goal_sound(Moment::Goal(Side::Away), Some(Side::Away), "none"), None, "Sessiz");
+        assert_eq!(super::goal_sound(Moment::Goal(Side::Away), Some(Side::Away), "none"), None, "Muted");
         assert_eq!(super::goal_sound(Moment::Goal(Side::Home), None, "tada"), None, "no followed side");
     }
 

@@ -3,7 +3,6 @@
 use pebbly::activities::claude::{card_can_answer, decision_json};
 use pebbly::activities::live::{claude_msg, parse_push};
 use pebbly::app::App;
-use pebbly::i18n::{tr, trf};
 use pebbly::platform::ipc::{self, Command};
 use pebbly::platform::autostart::{autostart_enabled, set_autostart};
 use pebbly::platform::log::{log, log_path};
@@ -125,18 +124,16 @@ fn forward(args: &[String]) -> bool {
 /// (the exe has no console).
 fn claude_hooks_command(what: Option<&str>) {
     use pebbly::claude_hooks::{install, remove, rewrite};
-    // Run from a shell, before any settings are installed: the language they pick.
-    pebbly::i18n::set_language(pebbly::i18n::chosen(pebbly::settings::load().language));
     let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let (done, text) = match what {
-        Some("install") => (rewrite(|v| install(v, &exe)), tr("Claude Code hook'ları kuruldu. Yeni oturumlarda pilde görünür.")),
-        Some("remove") => (rewrite(|v| Some(remove(v))), tr("Claude Code hook'ları kaldırıldı.")),
-        _ => (Ok(true), tr("Kullanım: pebbly.exe claude-hooks install | remove")),
+        Some("install") => (rewrite(|v| install(v, &exe)), "Claude Code hooks installed. New sessions show in the pill."),
+        Some("remove") => (rewrite(|v| Some(remove(v))), "Claude Code hooks removed."),
+        _ => (Ok(true), "Usage: pebbly.exe claude-hooks install | remove"),
     };
     let text = match done {
-        Err(e) => trf("Claude Code ayarları yazılamadı: {}", &[&e]),
+        Err(e) => pebbly::text::fill("Couldn't write Claude Code's settings: {}", &[&e]),
         // Only install declines: its "hooks" isn't an object.
-        Ok(false) => tr("Claude Code ayarlarındaki \"hooks\" alanı tanınmadı; dosyaya dokunulmadı.").to_string(),
+        Ok(false) => "Claude Code's settings have a \"hooks\" field Pebbly doesn't recognise; the file was left as it was.".to_string(),
         Ok(true) => text.to_string(),
     };
     message_box(&text);
@@ -255,8 +252,7 @@ fn main() {
         log(&format!("now bar: {line}"));
     }
     if build.is_some_and(|b| !pebbly::platform::os::supported(b)) {
-        pebbly::i18n::set_language(pebbly::i18n::chosen(pebbly::settings::load().language));
-        return message_box(tr("Pebbly, Windows 10 sürüm 1809 veya sonrasını gerektirir."));
+        return message_box("Pebbly needs Windows 10 version 1809 or later.");
     }
     // The app was moved: Claude's hooks still point at the old exe, which is gone.
     if let Ok(exe) = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()) {
@@ -267,7 +263,7 @@ fn main() {
     }
     if let Err(e) = run() {
         log(&format!("fatal: {e:?}"));
-        message_box(&trf("Pebbly açılamadı: {}\nAyrıntılar: {}", &[&e, &log_path().display()]));
+        message_box(&pebbly::text::fill("Pebbly couldn't start: {}\nDetails: {}", &[&e, &log_path().display()]));
     }
     // An update quit the loop: start the new Pebbly (it waits for this one's mutex).
     pebbly::platform::updater::restart_after_update();

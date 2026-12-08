@@ -107,24 +107,24 @@ fn main() -> Result<()> {
     let theirs = PillMoment { kind: MomentKind::Goal, side: Side::Away, player: "Cardona".into(), minute: "29′".into() };
     let red = PillMoment { kind: MomentKind::RedCard, side: Side::Away, player: "Kacor".into(), minute: "58′".into() };
     let pills: Vec<(&str, MatchPill)> = vec![
-        ("Maç öncesi", pill(&pre, &s, None, None)),
-        ("Canlı", pill(&live, &s, None, None)),
-        ("Devre arası", pill(&ht, &s, None, None)),
-        ("Maç sonu", pill(&fin, &s, None, None)),
+        ("Before the match", pill(&pre, &s, None, None)),
+        ("Live", pill(&live, &s, None, None)),
+        ("Half-time", pill(&ht, &s, None, None)),
+        ("Full time", pill(&fin, &s, None, None)),
         ("Taze gol", pill(&fb_live, &s, None, Some(Side::Home))),
-        ("Gol anı (bizim)", pill(&fb_live, &s, Some(ours), None)),
-        ("Gol anı (rakip)", pill(&live, &s, Some(theirs), None)),
-        ("Kırmızı kart", pill(&fb_live, &s, Some(red), None)),
-        ("Basketbol canlı", pill(&bb_live, &s, None, None)),
+        ("Goal (ours)", pill(&fb_live, &s, Some(ours), None)),
+        ("Goal (theirs)", pill(&live, &s, Some(theirs), None)),
+        ("Red card", pill(&fb_live, &s, Some(red), None)),
+        ("Basketball live", pill(&bb_live, &s, None, None)),
         ("Basketbol sonu", pill(&bb_over, &s, None, None)),
     ];
     let cards = [
-        CardContent::Match(Box::new(card(&pre, &s, "5 gün sonra", None))),
+        CardContent::Match(Box::new(card(&pre, &s, "In 5 days", None))),
         CardContent::Match(Box::new(card(&live, &s, "33′", None))),
         CardContent::Match(Box::new(card(&fb_live, &s, "67′", Some(Side::Home)))),
-        CardContent::Match(Box::new(card(&fin, &s, "Maç sonu", None))),
-        CardContent::Match(Box::new(card(&bb_live, &s, "3. çeyrek · 04:12", None))),
-        CardContent::Match(Box::new(card(&bb_over, &s, "Maç sonu", None))),
+        CardContent::Match(Box::new(card(&fin, &s, "Full time", None))),
+        CardContent::Match(Box::new(card(&bb_live, &s, "Q3 · 04:12", None))),
+        CardContent::Match(Box::new(card(&bb_over, &s, "Full time", None))),
     ];
 
     let text = TextKit::new()?;

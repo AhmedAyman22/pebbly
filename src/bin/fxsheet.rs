@@ -76,7 +76,7 @@ fn card(fx: WeatherFx, code: u8, day: bool, temp: &str) -> CardContent {
         city: "İstanbul".into(),
         symbol: symbol(code, day).into(),
         temp: temp.into(),
-        summary: format!("{} · En düşük 8° · En yüksek 21°", describe(code)),
+        summary: format!("{} · Low 8° · High 21°", describe(code)),
         hours: vec![hour("14:00", code, temp), hour("15:00", code, temp), hour("16:00", 2, "15°"), hour("17:00", 3, "15°"), hour("18:00", 61, "14°"), hour("19:00", 45, "13°")],
         fx,
         alert: None,

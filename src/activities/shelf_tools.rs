@@ -3,10 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::i18n::{tr, trf};
 
 /// The recogniser to read with: the first of the user's languages Windows has one for, else the
-/// first it has (a Latin one still reads most of a Turkish screenshot); and whether the user's
+/// first it has (a Latin one still reads most screenshots); and whether the user's
 /// first language had none. Tags compare by their language ("tr" is "tr-TR").
 pub fn pick_recognizer(available: &[String], preferred: &[String]) -> Option<(String, bool)> {
     let language = |tag: &str| tag.split('-').next().unwrap_or(tag).to_ascii_lowercase();
@@ -59,18 +58,18 @@ fn stem(name: &str) -> &str {
     }
 }
 
-/// "ekran.png" → "ekran (küçük).jpg".
+/// "screen.png" → "screen (small).jpg".
 pub fn shrunk_name(name: &str) -> String {
-    format!("{} ({}).jpg", stem(name), tr("küçük"))
+    format!("{} ({}).jpg", stem(name), "small")
 }
 
-/// The zip's name after the newest of what goes in: "Fotoğraflar.zip", "ekran.zip",
-/// "ekran ve 2 dosya.zip".
+/// The zip's name after the newest of what goes in: "Photos.zip", "screen.zip",
+/// "screen and 2 more.zip".
 pub fn zip_name(first: &str, first_is_dir: bool, count: usize) -> String {
     let base = if first_is_dir { first } else { stem(first) };
     match count {
         0 | 1 => format!("{base}.zip"),
-        n => format!("{}.zip", trf("{} ve {} dosya", &[&base, &(n - 1)])),
+        n => format!("{}.zip", crate::text::fill("{} and {} more", &[&base, &(n - 1)])),
     }
 }
 
@@ -107,25 +106,25 @@ mod tests {
 
     #[test]
     fn made_files_are_named_after_theirs() {
-        assert_eq!(shrunk_name("ekran.png"), "ekran (küçük).jpg");
-        assert_eq!(shrunk_name("tatil.JPEG"), "tatil (küçük).jpg");
-        assert_eq!(shrunk_name("grafik"), "grafik (küçük).jpg");
-        assert_eq!(zip_name("Fotoğraflar", true, 1), "Fotoğraflar.zip");
-        assert_eq!(zip_name("rapor.v2.pdf", false, 1), "rapor.v2.zip");
-        assert_eq!(zip_name("ekran.png", false, 3), "ekran ve 2 dosya.zip");
-        crate::i18n::in_language(crate::i18n::Language::English, || {
-            assert_eq!(shrunk_name("ekran.png"), "ekran (small).jpg");
-            assert_eq!(zip_name("ekran.png", false, 3), "ekran and 2 more.zip");
-        });
+        assert_eq!(shrunk_name("screen.png"), "screen (small).jpg");
+        assert_eq!(shrunk_name("holiday.JPEG"), "holiday (small).jpg");
+        assert_eq!(shrunk_name("grafik"), "grafik (small).jpg");
+        assert_eq!(zip_name("Photos", true, 1), "Photos.zip");
+        assert_eq!(zip_name("report.v2.pdf", false, 1), "report.v2.zip");
+        assert_eq!(zip_name("screen.png", false, 3), "screen and 2 more.zip");
+        {
+            assert_eq!(shrunk_name("screen.png"), "screen (small).jpg");
+            assert_eq!(zip_name("screen.png", false, 3), "screen and 2 more.zip");
+        };
     }
 
     #[test]
     fn a_taken_name_gets_a_number() {
-        let dir = Path::new(r"C:\Raf");
-        assert_eq!(unique_path(dir, "ekran.zip", |_| false), PathBuf::from(r"C:\Raf\ekran.zip"));
-        let taken = [PathBuf::from(r"C:\Raf\ekran.zip"), PathBuf::from(r"C:\Raf\ekran (2).zip")];
-        assert_eq!(unique_path(dir, "ekran.zip", |p| taken.iter().any(|t| t == p)), PathBuf::from(r"C:\Raf\ekran (3).zip"));
-        assert_eq!(unique_path(dir, "Makefile", |p| p == Path::new(r"C:\Raf\Makefile")), PathBuf::from(r"C:\Raf\Makefile (2)"));
+        let dir = Path::new(r"C:\Shelf");
+        assert_eq!(unique_path(dir, "screen.zip", |_| false), PathBuf::from(r"C:\Shelf\screen.zip"));
+        let taken = [PathBuf::from(r"C:\Shelf\screen.zip"), PathBuf::from(r"C:\Shelf\screen (2).zip")];
+        assert_eq!(unique_path(dir, "screen.zip", |p| taken.iter().any(|t| t == p)), PathBuf::from(r"C:\Shelf\screen (3).zip"));
+        assert_eq!(unique_path(dir, "Makefile", |p| p == Path::new(r"C:\Shelf\Makefile")), PathBuf::from(r"C:\Shelf\Makefile (2)"));
     }
 
 
@@ -141,7 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn without_turkish_another_reads_and_says_so() {
+    fn without_the_first_language_another_reads_and_says_so() {
         assert_eq!(pick_recognizer(&tags(&["en-US"]), &tags(&["tr-TR"])), Some(("en-US".into(), true)));
         assert_eq!(pick_recognizer(&tags(&["de-DE", "en-US"]), &tags(&["tr-TR", "en-US"])), Some(("en-US".into(), true)), "the second choice before any");
         assert_eq!(pick_recognizer(&tags(&["de-DE"]), &[]), Some(("de-DE".into(), false)), "no languages known: nothing missing");
@@ -158,7 +157,7 @@ mod tests {
 
     #[test]
     fn lines_keep_their_breaks() {
-        assert_eq!(join_lines(&tags(&["Hata 0x80070005", "Erişim engellendi."])), "Hata 0x80070005\r\nErişim engellendi.");
+        assert_eq!(join_lines(&tags(&["Error 0x80070005", "Access is denied."])), "Error 0x80070005\r\nAccess is denied.");
         assert_eq!(join_lines(&[]), "");
     }
 }

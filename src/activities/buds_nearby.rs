@@ -19,7 +19,7 @@ pub const COOLDOWN_MS: u64 = 8_000;
 pub const OFFER_MS: u64 = 30_000;
 /// A connection that doesn't come by then failed.
 pub const CONNECT_MS: u64 = 20_000;
-/// How long "Bağlandı" and "Bağlanamadı" stay.
+/// How long "Connected" and "Couldn't connect" stay.
 pub const CONNECTED_MS: u64 = 4_000;
 pub const FAILED_MS: u64 = 10_000;
 
@@ -87,12 +87,11 @@ impl Offer {
     }
 
     pub fn status(self) -> &'static str {
-        use crate::i18n::tr;
         match self {
-            Offer::Asking { .. } => tr("Bağlansın mı?"),
-            Offer::Connecting { .. } => tr("Bağlanıyor…"),
-            Offer::Connected { .. } => tr("Bağlandı"),
-            Offer::Failed { .. } => tr("Bağlanamadı"),
+            Offer::Asking { .. } => "Connect?",
+            Offer::Connecting { .. } => "Connecting…",
+            Offer::Connected { .. } => "Connected",
+            Offer::Failed { .. } => "Couldn't connect",
         }
     }
 }
@@ -175,10 +174,10 @@ mod tests {
 
     #[test]
     fn the_offers_words() {
-        assert_eq!(Offer::Asking { since: 0 }.status(), "Bağlansın mı?");
-        assert_eq!(Offer::Connecting { since: 0 }.status(), "Bağlanıyor…");
-        assert_eq!(Offer::Connected { at: 0 }.status(), "Bağlandı");
-        assert_eq!(Offer::Failed { at: 0 }.status(), "Bağlanamadı");
+        assert_eq!(Offer::Asking { since: 0 }.status(), "Connect?");
+        assert_eq!(Offer::Connecting { since: 0 }.status(), "Connecting…");
+        assert_eq!(Offer::Connected { at: 0 }.status(), "Connected");
+        assert_eq!(Offer::Failed { at: 0 }.status(), "Couldn't connect");
     }
 
     #[test]

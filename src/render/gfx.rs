@@ -840,7 +840,7 @@ mod tests {
         assert_eq!(first_installed(&TEXT_FAMILIES, |_| true, true), "Segoe UI");
     }
 
-    /// "Yazılar tam ortada durmuyor": DirectWrite centres the line box, which puts Segoe
+    /// "The text isn't quite centred": DirectWrite centres the line box, which puts Segoe
     /// UI's capitals and digits about a pixel low; the cap height is what should be centred.
     #[test]
     fn caps_centre_on_the_box_with_ties_going_up() {

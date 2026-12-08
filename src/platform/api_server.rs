@@ -492,7 +492,7 @@ mod tests {
         let (s, mailbox) = server(Duration::from_secs(1));
         let p = s.port();
         let body = r#"{"app":"Ekin","title":"t"}"#;
-        let origin = ask(p, &format!("POST /v1/notify HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nOrigin: https://ornek.test\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
+        let origin = ask(p, &format!("POST /v1/notify HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nOrigin: https://example.test\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
         assert!(origin.starts_with("HTTP/1.1 403"), "{origin}");
         let plain = ask(p, &format!("POST /v1/notify HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
         assert!(plain.starts_with("HTTP/1.1 415"), "{plain}");
@@ -506,7 +506,7 @@ mod tests {
         let (s, mailbox) = server(Duration::from_secs(5));
         let seen = ui(mailbox, |_| true, Reply::ok("{}".into()), Duration::ZERO);
         let p = s.port();
-        let body = r#"{"app":"Ekin","title":"Parça parça"}"#;
+        let body = r#"{"app":"Ekin","title":"Piece by piece"}"#;
         let (a, b) = body.split_at(10);
         let raw = format!("POST /v1/notify HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{a}\r\n{:x}\r\n{b}\r\n0\r\n\r\n", a.len(), b.len());
         let r = ask(p, &raw);

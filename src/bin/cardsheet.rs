@@ -83,28 +83,28 @@ fn shelf(n: usize, hover: Option<usize>, selected: &[usize], said: Option<(Shelf
     let side = Scale(1.25).px(75.0) as u32;
     let photo = [([0xE8, 0x6A, 0x3A], [0x8E, 0x2B, 0x5C]), ([0x2F, 0x80, 0xED], [0x56, 0xCC, 0xF2]), ([0x11, 0x99, 0x8E], [0x38, 0xEF, 0x7D])];
     let files = [
-        ("ekran-goruntusu-2026-10-21.png", Some(0)),
-        ("rapor.pdf", None),
-        ("Ekran görüntüleri", None),
-        ("sunum-son-hali-final.mp4", Some(1)),
-        ("yedek.zip", None),
-        ("notlar.txt", None),
+        ("screenshot-2026-10-21.png", Some(0)),
+        ("report.pdf", None),
+        ("Screenshots", None),
+        ("presentation-final-final.mp4", Some(1)),
+        ("backup.zip", None),
+        ("notes.txt", None),
         ("main.rs", None),
-        ("tema.mp3", None),
-        ("tatil.jpg", Some(2)),
-        ("kurulum.exe", None),
-        ("klip.mkv", None),
+        ("theme.mp3", None),
+        ("holiday.jpg", Some(2)),
+        ("setup.exe", None),
+        ("clip.mkv", None),
         ("logo.png", Some(1)),
     ];
     let tiles = (0..n)
         .map(|i| {
             let (name, hue) = files[i % files.len()];
-            let kind = file_kind(name, name == "Ekran görüntüleri");
+            let kind = file_kind(name, name == "Screenshots");
             let thumb = hue.map(|h: usize| swatch(side, photo[h].0, photo[h].1));
             ShelfTile { name: name.to_string(), thumb, kind, selected: selected.contains(&i) }
         })
         .collect::<Vec<_>>();
-    let items: Vec<ShelfItem> = tiles.iter().map(|t| ShelfItem { path: format!(r"C:\Raf\{}", t.name).into(), name: t.name.clone(), kind: t.kind }).collect();
+    let items: Vec<ShelfItem> = tiles.iter().map(|t| ShelfItem { path: format!(r"C:\Shelf\{}", t.name).into(), name: t.name.clone(), kind: t.kind }).collect();
     let targets: Vec<&ShelfItem> = if selected.is_empty() { items.iter().collect() } else { selected.iter().map(|i| &items[*i]).collect() };
     let chips = ops(&targets)
         .into_iter()
@@ -126,7 +126,7 @@ fn epic(md5: &str) -> String {
 fn game_card(store: Store, title: &str, cover: &str, status: &str, detail: &str, progress: Option<f32>, s: &Scale) -> CardContent {
     let (w, h) = (s.px(GAME_COVER_DIP.0).round() as u32, s.px(GAME_COVER_DIP.1).round() as u32);
     let cover = pebbly::render::crest::load_cover(std::path::Path::new(cover), w, h);
-    let paused = status.starts_with("Duraklatıldı");
+    let paused = status.starts_with("Paused");
     CardContent::Game(Box::new(GameCard { store, title: title.into(), cover, status: status.into(), detail: detail.into(), progress, paused }))
 }
 
@@ -138,7 +138,7 @@ fn question(show: QuestionShow, asked: &str, answer: &str) -> CardContent {
         QuestionShow::Thinking => 1,
         _ => pebbly::activities::question::lines_estimate(&answer, 46),
     };
-    let copy = (show == QuestionShow::Answer).then(|| "Kopyala".to_string());
+    let copy = (show == QuestionShow::Answer).then(|| "Copy".to_string());
     CardContent::Question(Box::new(QuestionCard { question: asked.into(), caret: true, show, answer, lines, scroll: None, copy }))
 }
 
@@ -153,7 +153,7 @@ fn away_card() -> AwayCard {
             row(AwayKind::Match, away::goal_text("GS", "FB", (1, 0), "67′"), "16:52"),
             row(AwayKind::Rain { snow: false }, away::rain_text(false).into(), "16:20"),
             row(AwayKind::Game(Store::Epic), away::download_done("Rocket League"), "15:41"),
-            row(AwayKind::App((0x58, 0x65, 0xF2)), away::app_text("Discord", "Ekin: akşam maç var mı?"), "15:03"),
+            row(AwayKind::App((0x58, 0x65, 0xF2)), away::app_text("Discord", "Ekin: is there a match tonight?"), "15:03"),
             row(AwayKind::Battery, away::battery_text(15), "14:30"),
         ],
         more: 2,
@@ -165,9 +165,9 @@ fn claude_card(state: LiveState, thinking: bool, ask: bool, focus: bool) -> Clau
         vec![]
     } else {
         vec![
-            (StepKind::Edit, "Düzenliyor: pill.rs".to_string()),
-            (StepKind::Run, "Çalıştırıyor: Run the tests".to_string()),
-            (StepKind::Search, "Arıyor: paint_shelf".to_string()),
+            (StepKind::Edit, "Editing: pill.rs".to_string()),
+            (StepKind::Run, "Running: Run the tests".to_string()),
+            (StepKind::Search, "Searching: paint_shelf".to_string()),
         ]
     };
     ClaudeCard {
@@ -175,24 +175,20 @@ fn claude_card(state: LiveState, thinking: bool, ask: bool, focus: bool) -> Clau
         title: "pebbly".into(),
         state,
         status: match state {
-            LiveState::Run => "Çalışıyor · 3:12".into(),
-            LiveState::Wait => "İzin istiyor".into(),
+            LiveState::Run => "Working · 3:12".into(),
+            LiveState::Wait => "Asking permission".into(),
             _ => "Bitti · 12 dk · 9 dosya".into(),
         },
-        tasks: (!thinking && state == LiveState::Run).then(|| (3, 7, Some("Pill ve kart çizimleri".to_string()))),
+        tasks: (!thinking && state == LiveState::Run).then(|| (3, 7, Some("Pill and card drawings".to_string()))),
         steps,
-        summary: (state == LiveState::Done).then(|| "Raf artık ShareX'in ekran görüntülerini de alıyor; testler ve clippy temiz, Pebbly yeniden başladı.".to_string()),
+        summary: (state == LiveState::Done).then(|| "The shelf now takes ShareX's screenshots too; tests and clippy are clean, Pebbly restarted.".to_string()),
         ask: ask.then(|| ClaudeAsk { key: 7, tool: "Bash".into(), detail: "cargo build --profile quick --bin pebbly --bin pebbly-settings".into(), answerable: true }),
         can_focus: focus,
     }
 }
 
 fn main() -> Result<()> {
-    // --en: the painters' own words in English (the samples' lines stay as written).
-    if std::env::args().any(|a| a == "--en") {
-        pebbly::i18n::set_language(pebbly::i18n::Language::English);
-    }
-    let out = std::env::args().skip(1).find(|a| a != "--en").unwrap_or_else(|| std::env::temp_dir().join("cardsheet.png").to_string_lossy().into_owned());
+    let out = std::env::args().nth(1).unwrap_or_else(|| std::env::temp_dir().join("cardsheet.png").to_string_lossy().into_owned());
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
     let s = Scale(1.25);
     // The Buds manager: a Buds2 (made-up readings) on every page, then a model whose settings
@@ -251,7 +247,7 @@ fn main() -> Result<()> {
         .map(|(i, &d)| {
             let d = &devices[d];
             let is_buds = d.bus == OutputBus::Bluetooth && d.name.contains("Buds");
-            let sub = if i == 0 && !is_buds { "Şu anda çalıyor".to_string() } else { output_subline(d.bus, is_buds.then_some(&buds.b)) };
+            let sub = if i == 0 && !is_buds { "Playing now".to_string() } else { output_subline(d.bus, is_buds.then_some(&buds.b)) };
             let tone = if i == 2 { SubTone::Busy } else { SubTone::Normal };
             OutputRow { name: d.name.clone(), kind: d.kind, earbuds: d.kind == OutputKind::Bluetooth && is_buds, sub, tone }
         })
@@ -272,8 +268,8 @@ fn main() -> Result<()> {
     let mut lyrics = MediaCard::new(media(accent), 0, Some("SteelSeries Sonar - Gaming".into()), None, (0, 2), None);
     lyrics.pinned = true;
     lyrics.lyrics = Some(LyricsView {
-        prev: Some("Gece boyunca yürüdük".into()),
-        current: Some("Şehrin ışıkları sönerken bile ellerimiz hiç ayrılmadı".into()),
+        prev: Some("We walked all night".into()),
+        current: Some("Even as the city lights went out, our hands never parted".into()),
         next: Some("Sabah olunca".into()),
         before: None,
         progress: 1.0,
@@ -282,10 +278,10 @@ fn main() -> Result<()> {
     // The same, halfway through moving up to a new line.
     let mut moving = MediaCard::new(media(accent), 0, Some("SteelSeries Sonar - Gaming".into()), None, (0, 2), None);
     moving.lyrics = Some(LyricsView {
-        before: Some("Gece boyunca yürüdük".into()),
-        prev: Some("Şehrin ışıkları sönerken bile ellerimiz hiç ayrılmadı".into()),
+        before: Some("We walked all night".into()),
+        prev: Some("Even as the city lights went out, our hands never parted".into()),
         current: Some("Sabah olunca".into()),
-        next: Some("Yine aynı yerdeydik".into()),
+        next: Some("We were in the same place again".into()),
         progress: 0.4,
     });
     moving.show_lyrics = true;
@@ -296,14 +292,14 @@ fn main() -> Result<()> {
     liked.liked = true;
     liked.lyrics = Some(LyricsView { before: None, prev: None, current: None, next: None, progress: 1.0 });
     let mut queue = liked.clone();
-    let rows = [("Sabah olunca", "Gece Yolcuları"), ("GEM DELÍRIO (Slowed)", "ZXVRF"), ("Şehrin ışıkları sönerken bile ellerimiz hiç ayrılmadı", "Uzun Bir Sanatçı Adı, Bir Başkası"), ("Midnight City", "M83"), ("Bir podcast bölümü", "Bir Program"), ("Altıncı", "Kaydırınca")];
+    let rows = [("When Morning Comes", "Night Riders"), ("GEM DELÍRIO (Slowed)", "ZXVRF"), ("Even as the city lights went out, our hands never parted", "A Long Artist Name, Another One"), ("Midnight City", "M83"), ("A podcast episode", "A Show"), ("Sixth", "On scroll")];
     let rows = rows.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
     queue.page = MediaPage::Queue(Box::new(QueuePage { subtitle: "Spotify · HEAVENLY JUMPSTYLE".into(), rows, status: None, scroll: 0 }));
     let mut queue_empty = liked.clone();
     queue_empty.page = MediaPage::Queue(Box::new(QueuePage {
-        subtitle: pebbly::i18n::tr("Panoda Spotify bağlantısı yok").into(),
+        subtitle: "No Spotify link copied".into(),
         rows: vec![],
-        status: Some(pebbly::i18n::tr("Sırada bir şey yok. Spotify'da bir şarkının bağlantısını kopyalayıp Bağlantı ekle'ye basın.").into()),
+        status: Some("Nothing in the queue. Copy a song's link in Spotify, then press Add link.".into()),
         scroll: 0,
     }));
     let hour =|h: &str, s: &str, t: &str| (h.to_string(), s.to_string(), t.to_string());
@@ -311,49 +307,49 @@ fn main() -> Result<()> {
         city: "İstanbul".into(),
         symbol: "🌙".into(),
         temp: "18°".into(),
-        summary: "Açık · En düşük 11° · En yüksek 21°".into(),
+        summary: "Clear · Low 11° · High 21°".into(),
         hours: vec![hour("20:00", "🌙", "18°"), hour("21:00", "🌙", "17°"), hour("22:00", "⛅", "15°"), hour("23:00", "☁\u{FE0F}", "15°"), hour("00:00", "🌧\u{FE0F}", "14°"), hour("01:00", "🌫\u{FE0F}", "14°")],
         fx: pebbly::activities::weather::WeatherFx::ClearNight,
         alert: None,
     };
     let windy = WeatherCard {
-        summary: "Kapalı · En düşük 9° · En yüksek 14°".into(),
+        summary: "Overcast · Low 9° · High 14°".into(),
         symbol: "☁\u{FE0F}".into(),
         temp: "12°".into(),
         fx: pebbly::activities::weather::WeatherFx::Clouds,
-        alert: Some((pebbly::activities::weather_alert::AlertKind::Wind, "Kuvvetli rüzgâr".into(), "65 km/sa · 21:00".into())),
+        alert: Some((pebbly::activities::weather_alert::AlertKind::Wind, "Strong wind".into(), "65 km/sa · 21:00".into())),
         ..weather.clone()
     };
     let team = |code: &str, primary: [u8; 3], secondary: [u8; 3]| CardTeam { name: code.into(), code: code.into(), palette: pebbly::render::color::team_palette(primary, secondary), crest: None };
     let (fb, gs, efes) = (team("FB", [0x0B, 0x1E, 0x5B], [0xFF, 0xED, 0x00]), team("GS", [0xA9, 0x00, 0x32], [0xFD, 0xB9, 0x12]), team("EFS", [0x00, 0x2E, 0x6D], [0xE3, 0x1E, 0x24]));
     let cover = swatch(120, [0xE8, 0x6A, 0x3A], [0x8E, 0x2B, 0x5C]);
     let full = BriefCard {
-        greeting: "Günaydın, Ekin".into(),
-        date: "Perşembe, 22 Ekim".into(),
+        greeting: "Good morning, Ekin".into(),
+        date: "Thursday, October 22".into(),
         weather: Some(BriefWeather {
             symbol: "⛅".into(),
             temp: "17°".into(),
-            summary: "Parçalı bulutlu · 11° / 21°".into(),
+            summary: "Partly cloudy · 11° / 21°".into(),
             hours: vec![hour("09:00", "⛅", "17°"), hour("10:00", "⛅", "18°"), hour("11:00", "☀\u{FE0F}", "19°"), hour("12:00", "☀\u{FE0F}", "20°"), hour("13:00", "☁\u{FE0F}", "20°"), hour("14:00", "🌧\u{FE0F}", "18°")],
-            rain: Some("14:00 civarı yağmur".into()),
+            rain: Some("Rain around 14:00".into()),
             fx: pebbly::activities::weather::WeatherFx::Clouds,
         }),
         matches: vec![
-            BriefMatchRow { home: efes.clone(), away: fb.clone(), status: "Ç3 04:12 · Canlı".into(), live: true },
+            BriefMatchRow { home: efes.clone(), away: fb.clone(), status: "Q3 04:12 · Live".into(), live: true },
             BriefMatchRow { home: fb.clone(), away: gs.clone(), status: "20:00 · Süper Lig".into(), live: false },
-            BriefMatchRow { home: gs.clone(), away: fb.clone(), status: "2–1 · Dün".into(), live: false },
+            BriefMatchRow { home: gs.clone(), away: fb.clone(), status: "2–1 · Yesterday".into(), live: false },
         ],
         music: Some(BriefMusic { title: "GEM DELÍRIO (Slowed)".into(), artist: "ZXVRF".into(), art: Some(cover.px.clone()), art_size: cover.size, playing: false }),
         screen: None,
-        away: Some((format!("{} · {}", pebbly::i18n::tr("Sen yokken"), pebbly::activities::away::count_text(4)), pebbly::activities::away::claude_done("pebbly"))),
+        away: Some((format!("{} · {}", "While you were away", pebbly::activities::away::count_text(4)), pebbly::activities::away::claude_done("pebbly"))),
     };
     let short = BriefCard {
-        greeting: "İyi akşamlar".into(),
+        greeting: "Good evening".into(),
         date: "Pazar, 4 Ocak".into(),
         weather: None,
         matches: vec![],
-        music: Some(BriefMusic { title: "Sabah olunca".into(), artist: "Gece Yolcuları".into(), art: None, art_size: (0, 0), playing: true }),
-        screen: Some(("Ekran süresi · 3 sa 40 dk".into(), "Bugün · VS Code 1 sa 50 dk".into())),
+        music: Some(BriefMusic { title: "Sabah olunca".into(), artist: "Night Riders".into(), art: None, art_size: (0, 0), playing: true }),
+        screen: Some(("Screen time · 3 h 40 min".into(), "Today · VS Code 1 h 50 min".into())),
         away: None,
     };
     let cards = [
@@ -386,62 +382,62 @@ fn main() -> Result<()> {
         CardContent::Weather(Box::new(windy)),
         CardContent::Wellbeing(Box::new(WellbeingCard {
             total: "3 sa 40 dk".into(),
-            caption: "Bugün · dünden 25 dk az".into(),
+            caption: "Today · 25 min less than yesterday".into(),
             week: [0.62, 0.8, 0.45, 1.0, 0.7, 0.55, 0.68],
-            days: ["Pe", "Cu", "Ct", "Pz", "Pt", "Sa", "Ça"],
-            apps: [("VS Code", "1 sa 50 dk", 1.0), ("Brave", "52 dk", 0.47), ("Discord", "31 dk", 0.28), ("Fortnite", "20 dk", 0.18), ("Dosya Gezgini", "7 dk", 0.06)]
+            days: ["Th", "Fr", "Sa", "Su", "Mo", "Tu", "We"],
+            apps: [("VS Code", "1 sa 50 dk", 1.0), ("Brave", "52 dk", 0.47), ("Discord", "31 dk", 0.28), ("Fortnite", "20 dk", 0.18), ("File Explorer", "7 dk", 0.06)]
                 .into_iter()
                 .map(|(name, time, share)| WellbeingApp { name: name.into(), icon: None, time: time.into(), share })
                 .collect(),
-            music: Some(("Haftanın müziği · 6 sa 20 dk".into(), "Gece Yarısı Treni · Deniz Kaya".into())),
+            music: Some(("This week's music · 6 h 20 min".into(), "Midnight Train · Dana Kay".into())),
         })),
         CardContent::Music(Box::new(MusicCard {
             total: "6 sa 20 dk".into(),
-            caption: pebbly::activities::music::week_caption(142, Some("Deniz Kaya")),
+            caption: pebbly::activities::music::week_caption(142, Some("Dana Kay")),
             tracks: [
-                ("Gece Yarısı Treni", "Deniz Kaya", 14, (0x1D, 0xB9, 0x54)),
-                ("Sabah Olunca", "Gece Yolcuları", 11, (0xE8, 0x6A, 0x3A)),
-                ("Mavi Kapılar", "Ekin & Lale", 9, (0x2F, 0x80, 0xED)),
-                ("Uzun Bir Şarkının Gerçekten Çok Uzun Adı (Akustik Versiyon)", "Deniz Kaya", 7, (0x9B, 0x6B, 0xFF)),
+                ("Midnight Train", "Dana Kay", 14, (0x1D, 0xB9, 0x54)),
+                ("Sabah Olunca", "Night Riders", 11, (0xE8, 0x6A, 0x3A)),
+                ("Blue Doors", "Ekin & Lale", 9, (0x2F, 0x80, 0xED)),
+                ("The Really Very Long Name of a Long Song (Acoustic Version)", "Dana Kay", 7, (0x9B, 0x6B, 0xFF)),
                 ("Kuzey", "Lale", 1, (0x8A, 0x93, 0xB4)),
             ]
             .into_iter()
             .map(|(title, artist, plays, accent)| MusicRow { title: title.into(), artist: artist.into(), plays: pebbly::activities::music::plays_text(plays), accent })
             .collect(),
-            artists: vec![("Deniz Kaya".into(), "2 sa 10 dk".into()), ("Gece Yolcuları".into(), "1 sa 5 dk".into()), ("Ekin".into(), "48 dk".into())],
+            artists: vec![("Dana Kay".into(), "2 sa 10 dk".into()), ("Night Riders".into(), "1 sa 5 dk".into()), ("Ekin".into(), "48 dk".into())],
             accent: (0x1D, 0xB9, 0x54),
         })),
         CardContent::Away(Box::new(away_card())),
         question(QuestionShow::Idle, "", ""),
-        question(QuestionShow::Thinking, "Rust'ta bir Vec'i nasıl ters çeviririm?", ""),
+        question(QuestionShow::Thinking, "How do I reverse a Vec in Rust?", ""),
         question(
             QuestionShow::Answer,
-            "Rust'ta bir Vec'i nasıl ters çeviririm?",
-            "**Yerinde** ters çevirmek için `v.reverse()` kullan.\n\nYeni bir vektör istersen:\n- `v.iter().rev().cloned().collect::<Vec<_>>()`\n- ya da `v.into_iter().rev().collect()`",
+            "How do I reverse a Vec in Rust?",
+            "Use `v.reverse()` to reverse it **in place**.\n\nIf you want a new vector:\n- `v.iter().rev().cloned().collect::<Vec<_>>()`\n- or `v.into_iter().rev().collect()`",
         ),
-        question(QuestionShow::Answer, &"Çok uzun bir soru, kutuya sığmayınca sonu görünür ve imleç onun ardında durur ".repeat(2), &"Uzun bir yanıt kaydırılır; kart en çok on dört satır büyür, gerisi tekerlekle okunur. ".repeat(12)),
-        question(QuestionShow::Problem, "merhaba", "Claude Code'a giriş yapılmamış: terminalde claude yazıp /login ile bir kez gir."),
-        game_card(Store::Steam, "THE FINALS", r"C:\Program Files (x86)\Steam\appcache\librarycache\2073850\6d9cfdeaea9f822d8f4af42d8f0dbd083e81f64e\library_capsule.jpg", "İndiriliyor · %48", "1,2 GB / 2,5 GB · 18 MB/sn · ~2 dk kaldı", Some(0.48), &s),
-        game_card(Store::Epic, "Fortnite", &epic("39cbca1529a42219a35ddece5acaf84f"), "Güncelleniyor · 4:12", "Başladı 22:41", None, &s),
-        game_card(Store::Epic, "Rocket League", "", "Oynuyor · 34 dk", "Başladı 21:10", None, &s),
-        game_card(Store::Epic, "Arcade Paradise", &epic("060836f13d8973394299024e8a0df87a"), "Duraklatıldı · %18", "482 MB / 2,5 GB", Some(0.189), &s),
+        question(QuestionShow::Answer, &"A very long question shows its end when it outgrows the box, with the caret after it ".repeat(2), &"A long answer scrolls; the card grows to fourteen lines, the rest is read with the wheel. ".repeat(12)),
+        question(QuestionShow::Problem, "merhaba", "Claude Code isn't signed in: type claude in a terminal and sign in once with /login."),
+        game_card(Store::Steam, "THE FINALS", r"C:\Program Files (x86)\Steam\appcache\librarycache\2073850\6d9cfdeaea9f822d8f4af42d8f0dbd083e81f64e\library_capsule.jpg", "Downloading · 48%", "1.2 GB / 2.5 GB · 18 MB/s · ~2 min left", Some(0.48), &s),
+        game_card(Store::Epic, "Fortnite", &epic("39cbca1529a42219a35ddece5acaf84f"), "Updating · 4:12", "Started 22:41", None, &s),
+        game_card(Store::Epic, "Rocket League", "", "Oynuyor · 34 dk", "Started 21:10", None, &s),
+        game_card(Store::Epic, "Arcade Paradise", &epic("060836f13d8973394299024e8a0df87a"), "Paused · 18%", "482 MB / 2,5 GB", Some(0.189), &s),
         CardContent::Shelf(shelf(1, None, &[], None)),
-        CardContent::Shelf(shelf(5, Some(1), &[0], Some((ShelfOp::CopyText, "Kopyalandı")))),
+        CardContent::Shelf(shelf(5, Some(1), &[0], Some((ShelfOp::CopyText, "Copied")))),
         CardContent::Shelf(shelf(12, None, &[0, 8, 11], None)),
         CardContent::Shelf(shelf(12, Some(5), &[], None)),
-        CardContent::Shelf(shelf(1, None, &[], Some((ShelfOp::CopyText, "Kopyalandı · Türkçe tanıyıcı yok")))),
+        CardContent::Shelf(shelf(1, None, &[], Some((ShelfOp::CopyText, "Copied · no recognizer for this language")))),
         CardContent::Claude(Box::new(claude_card(LiveState::Run, true, false, false))),
         CardContent::Claude(Box::new(claude_card(LiveState::Run, false, false, true))),
         CardContent::Claude(Box::new(claude_card(LiveState::Wait, false, true, true))),
         CardContent::Claude(Box::new(claude_card(LiveState::Done, false, false, true))),
-        CardContent::Live(LiveCard { key: 2, title: "cargo build --release".into(), text: "pebbly-settings derleniyor".into(), status: "%40".into(), progress: Some(40), claude: false, state: LiveState::Run }),
-        app_card("Deploy hazır", "main dalı staging'e gönderilsin mi? Testler geçti, 3 commit.", "", None, Some(AppIcon::Glyph('\u{E8B7}')), &["Hayır", "Gönder"], false),
-        app_card("Yedekleme", "Belgeler klasörü", "%40", Some(40), Some(AppIcon::Image { id: 1, src: swatch(s.px(40.0) as u32, [0x2F, 0x80, 0xED], [0x56, 0xCC, 0xF2]) }), &["Durdur"], false),
+        CardContent::Live(LiveCard { key: 2, title: "cargo build --release".into(), text: "pebbly-settings derleniyor".into(), status: "40%".into(), progress: Some(40), claude: false, state: LiveState::Run }),
+        app_card("Deploy ready", "Push main to staging? Tests passed, 3 commits.", "", None, Some(AppIcon::Glyph('\u{E8B7}')), &["No", "Send"], false),
+        app_card("Backing up", "Documents folder", "40%", Some(40), Some(AppIcon::Image { id: 1, src: swatch(s.px(40.0) as u32, [0x2F, 0x80, 0xED], [0x56, 0xCC, 0xF2]) }), &["Stop"], false),
         app_card("Ekin", r"C:\Apps\Ekin\ekin.exe", "", None, Some(AppIcon::Image { id: 2, src: swatch(s.px(40.0) as u32, [0xF2, 0x99, 0x4A], [0xEB, 0x57, 0x57]) }), &[], true),
-        app_card("Yedekleme bitti", &"12 dosya kopyalandı, 48 MB; eski yedeklerden üçü silindi ve disk alanı açıldı. ".repeat(2), "", None, None, &[], false),
+        app_card("Backup finished", &"12 files copied, 48 MB; three old backups deleted to free disk space. ".repeat(2), "", None, None, &[], false),
         // The worst a name, a path and labels can do: the exe and Sustur still show whole.
-        app_card_from(&"W".repeat(32), "Uzun adlar", "Düğmeler ve ad sığmazsa kesilir.", "%40", Some(40), None, &["Daha sonra hatır", "Şimdi indir ve k"], false),
-        app_card_from(&"W".repeat(32), &"W".repeat(32), r"C:\Users\Ekin\AppData\Local\Programs\Uzun Bir Klasör Adı\Bir Alt Klasör Daha\ekin.exe", "", None, None, &[], true),
+        app_card_from(&"W".repeat(32), "Uzun adlar", "Buttons and the name are cut when they don't fit.", "40%", Some(40), None, &["Remind me later", "Download now and"], false),
+        app_card_from(&"W".repeat(32), &"W".repeat(32), r"C:\Users\Ekin\AppData\Local\Programs\A Long Folder Name\Another Subfolder\ekin.exe", "", None, None, &[], true),
     ];
 
     let text = TextKit::new()?;

@@ -5,7 +5,6 @@
 use serde::{Deserialize, Serialize};
 
 use super::lyrics::first_artist;
-use crate::i18n::{tr, trf};
 
 /// A track counts as played once this much of it played in one go.
 pub const PLAY_AFTER_S: u64 = 30;
@@ -189,14 +188,14 @@ pub fn save(path: &std::path::Path, log: &MusicLog) -> std::io::Result<()> {
 
 /// "12 kez", "1 kez".
 pub fn plays_text(n: u32) -> String {
-    if n == 1 { tr("1 kez").to_string() } else { trf("{} kez", &[&n]) }
+    if n == 1 { "1 play".to_string() } else { crate::text::fill("{} plays", &[&n]) }
 }
 
-/// "142 parça · en çok Tarkan" (the week's tracks, each once); without an artist, the count alone.
+/// "142 tracks · mostly Tarkan" (the week's tracks, each once); without an artist, the count alone.
 pub fn week_caption(tracks: usize, top_artist: Option<&str>) -> String {
-    let count = if tracks == 1 { tr("1 parça").to_string() } else { trf("{} parça", &[&tracks]) };
+    let count = if tracks == 1 { "1 track".to_string() } else { crate::text::fill("{} tracks", &[&tracks]) };
     match top_artist {
-        Some(a) => trf("{} · en çok {}", &[&count, &a]),
+        Some(a) => crate::text::fill("{} · mostly {}", &[&count, &a]),
         None => count,
     }
 }
@@ -291,19 +290,19 @@ mod tests {
         play(&mut log, &mut l, T0 + 40, Some(("Şımarık", "Tarkan")));
         save(&path, &log).unwrap();
         assert_eq!(load(&path), log);
-        std::fs::write(&path, "{ yarım").unwrap();
+        std::fs::write(&path, "{ half").unwrap();
         assert_eq!(load(&path), MusicLog::default(), "a broken file starts the week again");
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
     #[test]
     fn words() {
-        assert_eq!((plays_text(1), plays_text(12)), ("1 kez".to_string(), "12 kez".to_string()));
-        assert_eq!(week_caption(142, Some("Tarkan")), "142 parça · en çok Tarkan");
-        assert_eq!(week_caption(1, None), "1 parça");
-        crate::i18n::in_language(crate::i18n::Language::English, || {
+        assert_eq!((plays_text(1), plays_text(12)), ("1 play".to_string(), "12 plays".to_string()));
+        assert_eq!(week_caption(142, Some("Tarkan")), "142 tracks · mostly Tarkan");
+        assert_eq!(week_caption(1, None), "1 track");
+        {
             assert_eq!(plays_text(12), "12 plays");
             assert_eq!(week_caption(142, Some("Tarkan")), "142 tracks · mostly Tarkan");
-        });
+        };
     }
 }

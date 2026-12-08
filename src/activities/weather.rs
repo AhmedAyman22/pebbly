@@ -1,12 +1,11 @@
 //! The idle pill's clock and weather: Open-Meteo's forecast for the city picked in the settings
 //! or where the PC is (named by OpenStreetMap), its geocoding search for that city, WMO weather
-//! codes as a symbol and a Turkish word, and the local clock and date. No keys. The pure part;
+//! codes as a symbol and a word, and the local clock and date. No keys. The pure part;
 //! weather_worker.rs asks.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::i18n::{n_, tr, trc, trf};
 use crate::settings::WeatherCity;
 
 /// The weather now and the next hours, in the city's own time.
@@ -81,11 +80,11 @@ impl RainWatch {
     }
 }
 
-/// "~20 dk içinde", to the nearest five minutes.
+/// "in ~20 min", to the nearest five minutes.
 pub fn rain_when(minutes: u32) -> String {
     match ((minutes + 2) / 5 * 5).max(5) {
-        60.. => tr("~1 saat içinde").to_string(),
-        m => trf("~{} dk içinde", &[&m]),
+        60.. => "in ~1 hour".to_string(),
+        m => crate::text::fill("in ~{} min", &[&m]),
     }
 }
 
@@ -107,7 +106,7 @@ pub fn geocode_url(name: &str) -> String {
             _ => q.push_str(&format!("%{b:02X}")),
         }
     }
-    format!("https://geocoding-api.open-meteo.com/v1/search?name={q}&count=5&language={}&format=json", crate::i18n::lang().code())
+    format!("https://geocoding-api.open-meteo.com/v1/search?name={q}&count=5&language=en&format=json")
 }
 
 /// The forecast answer: now, the next `hours` hours from now (`now_utc`), today's low and high.
@@ -194,7 +193,7 @@ pub fn rough(v: f64) -> f64 {
 /// OpenStreetMap's name for a point (Nominatim: no key, a question every few hours): city level,
 /// names in the interface's language.
 pub fn reverse_url(lat: f64, lon: f64) -> String {
-    format!("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={:.2}&lon={:.2}&zoom=10&accept-language={}", rough(lat), rough(lon), crate::i18n::lang().code())
+    format!("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={:.2}&lon={:.2}&zoom=10&accept-language=en", rough(lat), rough(lon))
 }
 
 /// The place a reverse answer names: the district or town ("Kadıköy"), else the city, the village
@@ -230,7 +229,7 @@ pub struct Located {
     pub city: Option<WeatherCity>,
 }
 
-/// The settings window's location row: its note ("Kadıköy · Türkiye", "Windows'ta konum kapalı")
+/// The settings window's location row: its note ("Kadıköy · Türkiye", "Location is off in Windows")
 /// and the place's name ("" while there is none).
 pub fn located_text(l: &Located) -> (String, String) {
     let place = |c: &WeatherCity| {
@@ -239,9 +238,9 @@ pub fn located_text(l: &Located) -> (String, String) {
     };
     match (l.state, &l.city) {
         (LocateState::Found | LocateState::Failed, Some(c)) => place(c),
-        (LocateState::Failed, None) => (tr("Konum bulunamadı").into(), String::new()),
-        (LocateState::Denied, _) => (tr("Windows'ta konum kapalı").into(), String::new()),
-        _ => (tr("Bulunuyor…").into(), String::new()),
+        (LocateState::Failed, None) => ("Location not found".into(), String::new()),
+        (LocateState::Denied, _) => ("Location is off in Windows".into(), String::new()),
+        _ => ("Finding…".into(), String::new()),
     }
 }
 
@@ -323,33 +322,33 @@ pub fn symbol(code: u8, is_day: bool) -> &'static str {
     }
 }
 
-/// The code in a word or two ("Kapalı" is the sky's, hence the context).
+/// The code in a word or two ("Clear" is also a verb, hence the context).
 pub fn describe(code: u8) -> &'static str {
     match code {
-        0 => trc("hava", "Açık"),
-        1 => trc("hava", "Az bulutlu"),
-        2 => trc("hava", "Parçalı bulutlu"),
-        3 => trc("hava", "Kapalı"),
-        45 | 48 => trc("hava", "Sisli"),
-        51..=57 => trc("hava", "Çiseleme"),
-        61..=67 => trc("hava", "Yağmurlu"),
-        71..=77 => trc("hava", "Karlı"),
-        80..=82 => trc("hava", "Sağanak"),
-        85 | 86 => trc("hava", "Kar sağanağı"),
-        95..=99 => trc("hava", "Gök gürültülü"),
+        0 => "Clear",
+        1 => "Mostly clear",
+        2 => "Partly cloudy",
+        3 => "Overcast",
+        45 | 48 => "Foggy",
+        51..=57 => "Drizzle",
+        61..=67 => "Rainy",
+        71..=77 => "Snowy",
+        80..=82 => "Showers",
+        85 | 86 => "Snow showers",
+        95..=99 => "Thunderstorm",
         _ => "",
     }
 }
 
 /// "19:42" and "Sal 21 Eki" for a local time (unix seconds already shifted to local).
 pub fn clock_text(local: i64) -> (String, String) {
-    const DAYS: [&str; 7] = [n_("Pzt"), n_("Sal"), n_("Çar"), n_("Per"), n_("Cum"), n_("Cmt"), n_("Paz")];
-    const MONTHS: [&str; 12] = [n_("Oca"), n_("Şub"), n_("Mar"), n_("Nis"), n_("May"), n_("Haz"), n_("Tem"), n_("Ağu"), n_("Eyl"), n_("Eki"), n_("Kas"), n_("Ara")];
+    const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let (days, secs) = (local.div_euclid(86_400), local.rem_euclid(86_400));
     let (_, month, day) = super::football::civil_from_days(days);
     // 1 January 1970 was a Thursday (index 3).
-    let weekday = tr(DAYS[(days + 3).rem_euclid(7) as usize]);
-    (format!("{:02}:{:02}", secs / 3600, secs % 3600 / 60), format!("{weekday} {day} {}", tr(MONTHS[(month - 1) as usize])))
+    let weekday = DAYS[(days + 3).rem_euclid(7) as usize];
+    (format!("{:02}:{:02}", secs / 3600, secs % 3600 / 60), format!("{weekday} {day} {}", MONTHS[(month - 1) as usize]))
 }
 
 /// Whether an answer fetched at `fetched_utc` still says what the weather is now (two hours).
@@ -466,10 +465,10 @@ mod tests {
 
     #[test]
     fn rain_when_rounds_to_five_minutes() {
-        assert_eq!(rain_when(1), "~5 dk içinde");
-        assert_eq!(rain_when(22), "~20 dk içinde");
-        assert_eq!(rain_when(23), "~25 dk içinde");
-        assert_eq!(rain_when(58), "~1 saat içinde");
+        assert_eq!(rain_when(1), "in ~5 min");
+        assert_eq!(rain_when(22), "in ~20 min");
+        assert_eq!(rain_when(23), "in ~25 min");
+        assert_eq!(rain_when(58), "in ~1 hour");
     }
 
     #[test]
@@ -487,13 +486,12 @@ mod tests {
 
     #[test]
     fn weather_words_in_english() {
-        use crate::i18n::{in_language, Language};
-        in_language(Language::English, || {
+        {
             assert_eq!((describe(3), describe(95), describe(0)), ("Overcast", "Thunderstorm", "Clear"));
             assert_eq!((rain_when(22), rain_when(58)), ("in ~20 min".to_string(), "in ~1 hour".to_string()));
             // Wednesday 21 October 2026, 19:42.
             assert_eq!(clock_text(1_792_611_720), ("19:42".to_string(), "Wed 21 Oct".to_string()));
-        });
+        };
     }
 
     #[test]
@@ -514,16 +512,14 @@ mod tests {
     fn only_a_rough_point_leaves_the_pc() {
         assert_eq!(rough(40.98765), 40.99);
         assert_eq!(rough(-0.004), -0.0);
-        let url = crate::i18n::in_language(crate::i18n::Language::Turkish, || reverse_url(40.98765, 29.03123));
-        assert_eq!(url, "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=40.99&lon=29.03&zoom=10&accept-language=tr");
+        let url = reverse_url(40.98765, 29.03123);
+        assert_eq!(url, "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=40.99&lon=29.03&zoom=10&accept-language=en");
     }
 
     #[test]
-    fn place_names_come_in_the_interfaces_language() {
-        use crate::i18n::{in_language, Language};
-        assert!(in_language(Language::English, || reverse_url(48.14, 11.58)).ends_with("&accept-language=en"), "Munich, not München or Münih");
-        assert!(in_language(Language::English, || geocode_url("Munich")).contains("&language=en&"));
-        assert!(in_language(Language::Turkish, || geocode_url("Münih")).contains("&language=tr&"));
+    fn place_names_come_in_english() {
+        assert!(reverse_url(48.14, 11.58).ends_with("&accept-language=en"), "Munich, not München");
+        assert!(geocode_url("Munich").contains("&language=en&"));
     }
 
     #[test]
@@ -532,10 +528,10 @@ mod tests {
         let l = |state, city: Option<&WeatherCity>| Located { state, city: city.cloned() };
         assert_eq!(located_text(&l(LocateState::Found, Some(&kadikoy))), ("Kadıköy · Türkiye".into(), "Kadıköy".into()));
         assert_eq!(located_text(&l(LocateState::Failed, Some(&kadikoy))), ("Kadıköy · Türkiye".into(), "Kadıköy".into()), "the last place stands");
-        assert_eq!(located_text(&l(LocateState::Failed, None)), ("Konum bulunamadı".into(), String::new()));
-        assert_eq!(located_text(&l(LocateState::Denied, None)), ("Windows'ta konum kapalı".into(), String::new()));
-        assert_eq!(located_text(&l(LocateState::Finding, None)), ("Bulunuyor…".into(), String::new()));
-        assert_eq!(located_text(&l(LocateState::Off, None)), ("Bulunuyor…".into(), String::new()), "just switched on: Pebbly hasn't looked yet");
+        assert_eq!(located_text(&l(LocateState::Failed, None)), ("Location not found".into(), String::new()));
+        assert_eq!(located_text(&l(LocateState::Denied, None)), ("Location is off in Windows".into(), String::new()));
+        assert_eq!(located_text(&l(LocateState::Finding, None)), ("Finding…".into(), String::new()));
+        assert_eq!(located_text(&l(LocateState::Off, None)), ("Finding…".into(), String::new()), "just switched on: Pebbly hasn't looked yet");
         let unnamed = WeatherCity { name: "Konumun".into(), country: String::new(), lat: 40.99, lon: 29.03 };
         assert_eq!(located_text(&l(LocateState::Found, Some(&unnamed))).0, "Konumun", "no country, no dot");
         let file: Located = serde_json::from_str(r#"{"state": "found", "city": {"name": "Berlin", "country": "Almanya", "lat": 52.52, "lon": 13.4}}"#).expect("parses");
@@ -555,18 +551,18 @@ mod tests {
     #[test]
     fn codes_in_colour_emoji_and_words() {
         // Emoji presentation (U+FE0F) so the colour font draws them, not the text glyphs.
-        assert_eq!((symbol(0, true), describe(0)), ("☀\u{FE0F}", "Açık"));
+        assert_eq!((symbol(0, true), describe(0)), ("☀\u{FE0F}", "Clear"));
         assert_eq!(symbol(0, false), "🌙");
         assert_eq!(symbol(1, true), "🌤\u{FE0F}");
-        assert_eq!((symbol(2, true), describe(2)), ("⛅", "Parçalı bulutlu"));
+        assert_eq!((symbol(2, true), describe(2)), ("⛅", "Partly cloudy"));
         assert_eq!(symbol(2, false), "☁\u{FE0F}", "no sun at night");
-        assert_eq!((symbol(3, true), describe(3)), ("☁\u{FE0F}", "Kapalı"));
-        assert_eq!((symbol(63, true), describe(63)), ("🌧\u{FE0F}", "Yağmurlu"));
+        assert_eq!((symbol(3, true), describe(3)), ("☁\u{FE0F}", "Overcast"));
+        assert_eq!((symbol(63, true), describe(63)), ("🌧\u{FE0F}", "Rainy"));
         assert_eq!(symbol(81, true), "🌦\u{FE0F}", "showers with sun");
-        assert_eq!((symbol(73, true), describe(73)), ("❄\u{FE0F}", "Karlı"));
-        assert_eq!((symbol(95, true), describe(95)), ("⛈\u{FE0F}", "Gök gürültülü"));
+        assert_eq!((symbol(73, true), describe(73)), ("❄\u{FE0F}", "Snowy"));
+        assert_eq!((symbol(95, true), describe(95)), ("⛈\u{FE0F}", "Thunderstorm"));
         // Segoe's fog emoji is a pale square: at 20 DIP it reads as a missing glyph.
-        assert_eq!((symbol(45, true), describe(45)), ("☁\u{FE0F}", "Sisli"));
+        assert_eq!((symbol(45, true), describe(45)), ("☁\u{FE0F}", "Foggy"));
     }
 
     #[test]
@@ -596,9 +592,9 @@ mod tests {
     }
 
     #[test]
-    fn clock_and_date_in_turkish() {
+    fn clock_and_date() {
         // 21 Oct 2026 20:00 in İstanbul.
-        assert_eq!(clock_text(1_792_602_000 + 10_800), ("20:00".to_string(), "Çar 21 Eki".to_string()));
-        assert_eq!(clock_text(0), ("00:00".to_string(), "Per 1 Oca".to_string()), "1 Jan 1970 was a Thursday");
+        assert_eq!(clock_text(1_792_602_000 + 10_800), ("20:00".to_string(), "Wed 21 Oct".to_string()));
+        assert_eq!(clock_text(0), ("00:00".to_string(), "Thu 1 Jan".to_string()), "1 Jan 1970 was a Thursday");
     }
 }

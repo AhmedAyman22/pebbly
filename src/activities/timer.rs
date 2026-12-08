@@ -129,9 +129,9 @@ pub fn format_elapsed(ms: u64) -> String {
     clock(ms / 1000)
 }
 
-/// Elapsed time with tenths and a Turkish decimal comma: "00:12,4".
+/// Elapsed time with tenths: "00:12.4".
 pub fn format_stopwatch(ms: u64) -> String {
-    format!("{}{}{}", clock(ms / 1000), crate::i18n::decimal_sep(), ms / 100 % 10)
+    format!("{}{}{}", clock(ms / 1000), crate::text::decimal_sep(), ms / 100 % 10)
 }
 
 /// Human length for labels: "10 dk", "1 sa 30 dk", "45 sn".
@@ -140,15 +140,15 @@ pub fn format_duration_label(ms: u64) -> String {
     let (h, m, s) = (total_s / 3600, total_s / 60 % 60, total_s % 60);
     let mut parts = Vec::new();
     if h > 0 {
-        parts.push(crate::i18n::trf("{} sa", &[&h]));
+        parts.push(crate::text::fill("{} h", &[&h]));
     }
     if m > 0 {
-        parts.push(crate::i18n::trf("{} dk", &[&m]));
+        parts.push(crate::text::fill("{} min", &[&m]));
     }
     if s > 0 && h == 0 {
-        parts.push(crate::i18n::trf("{} sn", &[&s]));
+        parts.push(crate::text::fill("{} s", &[&s]));
     }
-    if parts.is_empty() { crate::i18n::trf("{} sn", &[&0]) } else { parts.join(" ") }
+    if parts.is_empty() { crate::text::fill("{} s", &[&0]) } else { parts.join(" ") }
 }
 
 #[cfg(test)]
@@ -208,8 +208,8 @@ mod tests {
         assert_eq!(s.lap(12_400), 12_400);
         assert_eq!(s.lap(20_000), 7_600);
         assert_eq!(s.laps(), &[12_400, 7_600]);
-        assert_eq!(format_stopwatch(12_449), "00:12,4");
-        assert_eq!(format_stopwatch(3_612_400), "1:00:12,4");
+        assert_eq!(format_stopwatch(12_449), "00:12.4");
+        assert_eq!(format_stopwatch(3_612_400), "1:00:12.4");
     }
 
     #[test]
@@ -229,8 +229,8 @@ mod tests {
 
     #[test]
     fn labels() {
-        assert_eq!(format_duration_label(600_000), "10 dk");
-        assert_eq!(format_duration_label(5_400_000), "1 sa 30 dk");
-        assert_eq!(format_duration_label(45_000), "45 sn");
+        assert_eq!(format_duration_label(600_000), "10 min");
+        assert_eq!(format_duration_label(5_400_000), "1 h 30 min");
+        assert_eq!(format_duration_label(45_000), "45 s");
     }
 }

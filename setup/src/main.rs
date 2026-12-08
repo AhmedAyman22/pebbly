@@ -26,7 +26,6 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, MessageBoxW, SetForegroundWindow, MB_ICONERROR, MB_OK};
 
 use install::Options;
-use pebbly::i18n::{tr, trf};
 use plan::{kind, short_path, Kind};
 use system::Places;
 
@@ -35,9 +34,6 @@ slint::include_modules!();
 static PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload.bin"));
 const VERSION: &str = pebbly::platform::updater::VERSION;
 const SIZE: (f32, f32) = (700.0, 496.0);
-/// payload.rs's DAMAGED (the build script shares that file, so it can't reach i18n): marked here,
-/// and shown through tr like the other step messages.
-const _DAMAGED: &str = pebbly::i18n::n_("Kurulum dosyası bozuk; yeniden indir.");
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -51,18 +47,10 @@ fn main() {
     if bridged && plan::app_command(&args) {
         return;
     }
-    // The language Pebbly's settings pick (Now Bar's before it moves; a first install has none:
-    // Windows' own).
-    let settings = pebbly::settings::settings_path();
-    let settings = match (settings.exists(), settings.parent().and_then(Path::parent)) {
-        (false, Some(roaming)) => roaming.join(pebbly::legacy::NAME).join("settings.json"),
-        _ => settings,
-    };
-    pebbly::i18n::set_language(pebbly::i18n::chosen(pebbly::settings::load_from(&settings).language));
     // Older Windows 10s lack what Pebbly runs on; removing it still works there.
     if !uninstalling && pebbly::platform::os::build().is_some_and(|b| !pebbly::platform::os::supported(b)) {
         if !quiet {
-            message(tr("Pebbly, Windows 10 sürüm 1809 veya sonrasını gerektirir."));
+            message("Pebbly needs Windows 10 version 1809 or later.");
         }
         std::process::exit(1);
     }
@@ -101,7 +89,7 @@ fn main() {
         std::process::exit(if ok { 0 } else { 1 });
     }
     if let Err(e) = window(places, uninstalling, launch) {
-        message(&trf("Kurulum penceresi açılamadı: {}", &[&e]));
+        message(&pebbly::text::fill("The setup window couldn't open: {}", &[&e]));
     }
     if from.is_some() {
         delete_self_later(None);
@@ -197,19 +185,19 @@ fn describe(ui: &SetupWindow, places: &Places, uninstalling: bool) {
     ui.set_claude_available(places.claude.is_some());
     if uninstalling {
         ui.set_mode("uninstall".into());
-        ui.set_heading(tr("Pebbly'yi kaldır").into());
-        ui.set_subtitle(tr("Pebbly, kısayolları ve Claude Code bağlantısı kaldırılacak.").into());
-        ui.set_primary(tr("Kaldır").into());
+        ui.set_heading("Uninstall Pebbly".into());
+        ui.set_subtitle("Pebbly, its shortcuts and its Claude Code connection will be removed.".into());
+        ui.set_primary("Uninstall".into());
         return;
     }
     let installed = places.installed();
     let old = installed.as_ref().map(|(_, v)| v.clone()).unwrap_or_default();
     let (subtitle, primary) = match kind(installed.as_ref().map(|(_, v)| v.as_str()), VERSION) {
-        Kind::Fresh => (tr("Görev çubuğunda canlı etkinlikler").to_string(), tr("Kur")),
-        Kind::Upgrade if places.upgrades_now_bar() => (trf("Now Bar v{} kurulu · Pebbly'ye geçecek", &[&old]), tr("Güncelle")),
-        Kind::Upgrade => (trf("v{} kurulu · v{} sürümüne güncellenecek", &[&old, &VERSION]), tr("Güncelle")),
-        Kind::Repair => (tr("Bu sürüm zaten kurulu; dosyalar yeniden yazılacak.").to_string(), tr("Onar")),
-        Kind::Downgrade => (trf("Daha yeni bir sürüm kurulu (v{}).", &[&old]), tr("Yine de kur")),
+        Kind::Fresh => ("Live activities in the taskbar".to_string(), "Install"),
+        Kind::Upgrade if places.upgrades_now_bar() => (pebbly::text::fill("Now Bar v{} installed · moves to Pebbly", &[&old]), "Update"),
+        Kind::Upgrade => (pebbly::text::fill("v{} installed · will update to v{}", &[&old, &VERSION]), "Update"),
+        Kind::Repair => ("This version is already installed; its files will be written again.".to_string(), "Repair"),
+        Kind::Downgrade => (pebbly::text::fill("A newer version is installed (v{}).", &[&old]), "Install anyway"),
     };
     ui.set_subtitle(subtitle.into());
     ui.set_primary(primary.into());
@@ -236,7 +224,6 @@ fn window(places: Places, uninstalling: bool, launch: bool) -> Result<(), slint:
     let ui = SetupWindow::new()?;
     // Windows 10 has no Segoe Fluent Icons: the glyphs would be boxes.
     pebbly::set_slint_faces!(ui.global::<Theme>());
-    let _ = slint::select_bundled_translation(if pebbly::i18n::lang() == pebbly::i18n::Language::English { "en" } else { "" });
     let (position, scale) = centre_at_mouse();
     stage::fill(&ui, scale);
     describe(&ui, &places, uninstalling);
@@ -324,7 +311,7 @@ fn window(places: Places, uninstalling: bool, launch: bool) -> Result<(), slint:
 fn start(ui: &SetupWindow, places: Places, uninstalling: bool, launch: bool) {
     ui.set_phase("working".into());
     ui.set_progress(0.0);
-    ui.set_step(tr("Hazırlanıyor").into());
+    ui.set_step("Getting ready".into());
     let weak = ui.as_weak();
     let opts = Options { autostart: ui.get_autostart(), claude: ui.get_claude() && places.claude.is_some(), desktop: ui.get_desktop(), api: Some(ui.get_api()), launch };
     let wipe = ui.get_wipe();
@@ -343,8 +330,8 @@ fn start(ui: &SetupWindow, places: Places, uninstalling: bool, launch: bool) {
             uninstall::run(&places, wipe, progress).map(|_| String::new())
         } else {
             install::run(&places, &opts, PAYLOAD, VERSION, progress).map(|notes| match (notes.is_empty(), launch) {
-                (true, true) => tr("Pebbly görev çubuğunda. Her şeyi ayarlar penceresinden değiştirebilirsin.").to_string(),
-                (true, false) => tr("Dosyalar yerinde; Pebbly başlatılmadı.").to_string(),
+                (true, true) => "Pebbly is in the taskbar. You can change everything in its settings window.".to_string(),
+                (true, false) => "The files are in place; Pebbly wasn't started.".to_string(),
                 (false, _) => notes.join("\n"),
             })
         };
@@ -352,13 +339,12 @@ fn start(ui: &SetupWindow, places: Places, uninstalling: bool, launch: bool) {
             Ok(text) => {
                 ui.set_phase("done".into());
                 ui.set_message(text.into());
-                ui.set_primary(if uninstalling { tr("Kapat") } else { tr("Bitir") }.into());
+                ui.set_primary(if uninstalling { "Close" } else { "Finish" }.into());
             }
             Err(e) => {
                 ui.set_phase("error".into());
-                // The steps' fixed messages (payload.rs's too) are translated here.
-                ui.set_message(tr(&e).into());
-                ui.set_primary(tr("Tekrar dene").into());
+                ui.set_message(e.into());
+                ui.set_primary("Try again".into());
             }
         });
     });
@@ -395,52 +381,52 @@ fn shoot(ui: &SetupWindow, dir: &str) -> Result<(), slint::PlatformError> {
     let pills = stage::count(ui).max(1) as i32;
     type SetUp = Box<dyn Fn(&SetupWindow)>;
     let states: Vec<(&str, SetUp)> = vec![
-        ("1-kur", Box::new(|_| {})),
-        ("2-kur-claude-yok", Box::new(|ui| ui.set_claude_available(false))),
-        ("3-kuruluyor", Box::new(|ui| {
+        ("1-install", Box::new(|_| {})),
+        ("2-install-no-claude", Box::new(|ui| ui.set_claude_available(false))),
+        ("3-installing", Box::new(|ui| {
             ui.set_claude_available(true);
             ui.set_phase("working".into());
-            ui.set_step(tr("Dosyalar kopyalanıyor").into());
+            ui.set_step("Copying files".into());
             ui.set_progress(0.45);
         })),
-        ("4-kuruldu", Box::new(|ui| {
+        ("4-installed", Box::new(|ui| {
             ui.set_phase("done".into());
-            ui.set_primary(tr("Bitir").into());
-            ui.set_message(tr("Pebbly görev çubuğunda. Her şeyi ayarlar penceresinden değiştirebilirsin.").into());
+            ui.set_primary("Finish".into());
+            ui.set_message("Pebbly is in the taskbar. You can change everything in its settings window.".into());
         })),
-        ("5-hata", Box::new(|ui| {
+        ("5-error", Box::new(|ui| {
             ui.set_phase("error".into());
-            ui.set_primary(tr("Tekrar dene").into());
-            ui.set_message(tr("Pebbly kapanmadı; görev çubuğundan kapatıp tekrar dene.").into());
+            ui.set_primary("Try again".into());
+            ui.set_message("Pebbly didn't close; quit it from the taskbar and try again.".into());
         })),
-        ("6-guncelle", Box::new(|ui| {
+        ("6-update", Box::new(|ui| {
             ui.set_phase("ready".into());
-            ui.set_subtitle(trf("v{} kurulu · v{} sürümüne güncellenecek", &[&"0.2.0", &VERSION]).into());
-            ui.set_primary(tr("Güncelle").into());
+            ui.set_subtitle(pebbly::text::fill("v{} installed · will update to v{}", &[&"0.2.0", &VERSION]).into());
+            ui.set_primary("Update".into());
             ui.set_location_visible(false);
             ui.set_open_settings(false);
         })),
         ("6b-now-bar", Box::new(|ui| {
-            ui.set_subtitle(trf("Now Bar v{} kurulu · Pebbly'ye geçecek", &[&"0.5.0"]).into());
+            ui.set_subtitle(pebbly::text::fill("Now Bar v{} installed · moves to Pebbly", &[&"0.5.0"]).into());
         })),
-        ("7-onar", Box::new(|ui| {
-            ui.set_subtitle(tr("Bu sürüm zaten kurulu; dosyalar yeniden yazılacak.").into());
-            ui.set_primary(tr("Onar").into());
+        ("7-repair", Box::new(|ui| {
+            ui.set_subtitle("This version is already installed; its files will be written again.".into());
+            ui.set_primary("Repair".into());
         })),
-        ("8-kaldir", Box::new(|ui| {
+        ("8-uninstall", Box::new(|ui| {
             ui.set_mode("uninstall".into());
-            ui.set_heading(tr("Pebbly'yi kaldır").into());
-            ui.set_subtitle(tr("Pebbly, kısayolları ve Claude Code bağlantısı kaldırılacak.").into());
-            ui.set_primary(tr("Kaldır").into());
+            ui.set_heading("Uninstall Pebbly".into());
+            ui.set_subtitle("Pebbly, its shortcuts and its Claude Code connection will be removed.".into());
+            ui.set_primary("Uninstall".into());
         })),
         ("9-kaldiriliyor", Box::new(|ui| {
             ui.set_phase("working".into());
-            ui.set_step(tr("Dosyalar siliniyor").into());
+            ui.set_step("Removing files".into());
             ui.set_progress(0.7);
         })),
         ("10-kaldirildi", Box::new(|ui| {
             ui.set_phase("done".into());
-            ui.set_primary(tr("Kapat").into());
+            ui.set_primary("Close".into());
             ui.set_message(String::new().into());
         })),
     ];

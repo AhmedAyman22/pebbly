@@ -47,7 +47,7 @@ pub enum Icon {
     Bell,
     /// "Sen yokken": what happened while away.
     History,
-    /// The shelf's footer: Paylaş, Metni kopyala, Küçült.
+    /// The shelf's footer: Share, Copy text, Shrink.
     Share,
     Copy,
     Shrink,
@@ -60,7 +60,7 @@ pub enum Icon {
     /// Spotify's liked songs: empty, and full when the track is in them.
     Heart,
     HeartFill,
-    /// The media card's queue button; the queue page's "Bağlantı ekle".
+    /// The media card's queue button; the queue page's "Add link".
     Queue,
     Add,
 }

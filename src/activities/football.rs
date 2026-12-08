@@ -4,7 +4,6 @@
 
 use serde_json::Value;
 
-use crate::i18n::{tr, trc, trf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MatchStatus {
@@ -205,21 +204,21 @@ pub fn competition_name(slug: &str) -> String {
     let base = slug.trim_end_matches("_qual");
     let name = match base {
         "tur.1" => "Trendyol Süper Lig",
-        "uefa.champions" => tr("Şampiyonlar Ligi"),
-        "uefa.europa" => tr("Avrupa Ligi"),
-        "uefa.europa.conf" => tr("Konferans Ligi"),
-        "uefa.super_cup" => tr("UEFA Süper Kupa"),
-        "uefa.nations" => tr("UEFA Uluslar Ligi"),
-        "fifa.worldq.uefa" | "fifa.wcq.ply" => tr("Dünya Kupası Elemeleri"),
-        "fifa.world" => tr("Dünya Kupası"),
+        "uefa.champions" => "Champions League",
+        "uefa.europa" => "Europa League",
+        "uefa.europa.conf" => "Conference League",
+        "uefa.super_cup" => "UEFA Super Cup",
+        "uefa.nations" => "UEFA Nations League",
+        "fifa.worldq.uefa" | "fifa.wcq.ply" => "World Cup qualifiers",
+        "fifa.world" => "World Cup",
         "uefa.euro" => "EURO",
-        "uefa.euroq" => tr("EURO Elemeleri"),
-        "fifa.friendly" | "club.friendly" => tr("Hazırlık Maçı"),
+        "uefa.euroq" => "EURO qualifiers",
+        "fifa.friendly" | "club.friendly" => "Friendly",
         "euroleague" => "EuroLeague",
         "eurocup" => "EuroCup",
         other => other,
     };
-    if slug.ends_with("_qual") { trf("{} · Ön Eleme", &[&name]) } else { name.to_string() }
+    if slug.ends_with("_qual") { crate::text::fill("{} · Qualifying", &[&name]) } else { name.to_string() }
 }
 
 /// "2026-10-20T16:45Z" (ESPN leaves out the seconds) or with seconds → unix seconds.
@@ -466,7 +465,7 @@ pub fn parse_search(v: &Value) -> Vec<TeamHit> {
 }
 
 /// The pill's centre: kick-off time (local, `tz_offset_s` east of UTC), the minute, or the
-/// status in Turkish short form.
+/// status in short form.
 pub fn centre_text(m: &MatchSnapshot, now_ms: u64, tz_offset_s: i64) -> String {
     use MatchStatus::*;
     // Basketball on: the quarter and the time left.
@@ -487,13 +486,13 @@ pub fn centre_text(m: &MatchSnapshot, now_ms: u64, tz_offset_s: i64) -> String {
             }
         }
         Live1 | Live2 | Et1 | Et2 => m.clock.map(|c| minute_text(&c, now_ms)).unwrap_or_default(),
-        HalfTime => tr("İY").into(),
-        EtBreak => trc("maç", "UZ").into(),
+        HalfTime => "HT".into(),
+        EtBreak => "ET".into(),
         Pens => "PEN".into(),
-        FullTime | FullTimeAet | FullTimePens => tr("MS").into(),
-        Postponed => tr("ERT").into(),
-        Cancelled => tr("İPT").into(),
-        Abandoned | Suspended => tr("TAT").into(),
+        FullTime | FullTimeAet | FullTimePens => "FT".into(),
+        Postponed => "PST".into(),
+        Cancelled => "CAN".into(),
+        Abandoned | Suspended => "ABD".into(),
     }
 }
 
@@ -668,7 +667,7 @@ mod tests {
         let goals: Vec<(u16, Side, Option<&str>)> = m.events.iter().map(|e| (e.minute, e.side, e.player.as_deref())).collect();
         assert_eq!(goals, vec![(4, Side::Away, Some("Mikautadze")), (29, Side::Away, Some("Cardona"))]);
         assert_eq!(m.followed, None);
-        assert_eq!(m.competition, "Şampiyonlar Ligi");
+        assert_eq!(m.competition, "Champions League");
     }
 
     #[test]
@@ -707,9 +706,9 @@ mod tests {
         let live = parse_event(&fixture("live"), &ucl(), &[]).unwrap();
         assert_eq!(centre_text(&live, 0, tr), "33′");
         let mut m = live.clone();
-        for (status, text) in [(MatchStatus::HalfTime, "İY"), (MatchStatus::FullTime, "MS"), (MatchStatus::FullTimeAet, "MS"),
-            (MatchStatus::EtBreak, "UZ"), (MatchStatus::Pens, "PEN"), (MatchStatus::Postponed, "ERT"), (MatchStatus::Cancelled, "İPT"),
-            (MatchStatus::Abandoned, "TAT"), (MatchStatus::Suspended, "TAT")] {
+        for (status, text) in [(MatchStatus::HalfTime, "HT"), (MatchStatus::FullTime, "FT"), (MatchStatus::FullTimeAet, "FT"),
+            (MatchStatus::EtBreak, "ET"), (MatchStatus::Pens, "PEN"), (MatchStatus::Postponed, "PST"), (MatchStatus::Cancelled, "CAN"),
+            (MatchStatus::Abandoned, "ABD"), (MatchStatus::Suspended, "ABD")] {
             m.status = status;
             assert_eq!(centre_text(&m, 0, tr), text, "{status:?}");
         }

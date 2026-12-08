@@ -108,7 +108,7 @@ pub struct Queue {
 pub enum QueueNote {
     /// Spotify didn't answer (or said no); the log says why.
     Failed,
-    /// "Bağlantı ekle" found no Spotify song link on the clipboard.
+    /// "Add link" found no Spotify song link on the clipboard.
     NoLink,
 }
 

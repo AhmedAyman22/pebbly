@@ -214,8 +214,8 @@ fn main() -> Result<()> {
     root.Children()?.InsertAtTop(&buttons)?;
     target.SetRoot(&root)?;
 
-    let timer = PillContent::Timer { text: "4:59".into(), label: "Zamanlayıcı", paused: false };
-    let weather = PillContent::Weather { symbol: "⛅".into(), temp: "17°".into(), desc: "Parçalı bulutlu".into(), fx: WeatherFx::Clouds };
+    let timer = PillContent::Timer { text: "4:59".into(), label: "Timer", paused: false };
+    let weather = PillContent::Weather { symbol: "⛅".into(), temp: "17°".into(), desc: "Partly cloudy".into(), fx: WeatherFx::Clouds };
     let tail = ps.px(SLIVER_STEP_DIP * MAX_SLIVERS as f32) as i32;
     let gap = s.px(8.0) as i32;
     let home = |front: &PillContent| pill_rect(&info, front.width_dip(), PILL_H_DIP, &ps, 0.0);

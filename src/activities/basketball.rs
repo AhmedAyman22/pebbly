@@ -6,7 +6,6 @@
 
 use serde_json::Value;
 
-use crate::i18n::{tr, trf};
 
 use super::football::{civil_from_days, parse_kickoff, MatchSnapshot, MatchStatus, Side, Team, TeamHit};
 
@@ -161,32 +160,32 @@ fn quarter_of(s: &str) -> Option<u8> {
     }
 }
 
-/// The pill's centre while a game is on: "Ç3 04:12", "DA" at half time, "UZ 02:10" in overtime.
+/// The pill's centre while a game is on: "Q3 04:12", "HT" at half time, "OT 02:10" in overtime.
 pub fn period_text(quarter: u8, left: &str) -> String {
     let ended = left == "00:00";
     match quarter {
-        2 if ended => tr("DA").into(),
-        1..=4 if ended => trf("Ç{} sonu", &[&quarter]),
-        1..=4 => trf("Ç{} {}", &[&quarter, &left]),
+        2 if ended => "HT".into(),
+        1..=4 if ended => crate::text::fill("End of Q{}", &[&quarter]),
+        1..=4 => crate::text::fill("Q{} {}", &[&quarter, &left]),
         _ => {
             let n = quarter - 4;
-            let ot = if n > 1 { trf("UZ{}", &[&n]) } else { tr("UZ").into() };
-            if ended { trf("{} sonu", &[&ot]) } else { format!("{ot} {left}") }
+            let ot = if n > 1 { crate::text::fill("OT{}", &[&n]) } else { "OT".into() };
+            if ended { crate::text::fill("End of {}", &[&ot]) } else { format!("{ot} {left}") }
         }
     }
 }
 
-/// The card's capsule while a game is on: "3. çeyrek · 04:12", "Devre arası", "Uzatma · 02:10".
+/// The card's capsule while a game is on: "Q3 · 04:12", "Half time", "Overtime · 02:10".
 pub fn period_capsule(quarter: u8, left: &str) -> String {
     let ended = left == "00:00";
     match quarter {
-        2 if ended => tr("Devre arası").into(),
-        1..=4 if ended => trf("{}. çeyrek sonu", &[&quarter]),
-        1..=4 => trf("{}. çeyrek · {}", &[&quarter, &left]),
+        2 if ended => "Half-time".into(),
+        1..=4 if ended => crate::text::fill("End of Q{}", &[&quarter]),
+        1..=4 => crate::text::fill("Q{} · {}", &[&quarter, &left]),
         _ => {
             let n = quarter - 4;
-            let ot = if n > 1 { trf("{}. uzatma", &[&n]) } else { tr("Uzatma").into() };
-            if ended { trf("{} sonu", &[&ot]) } else { format!("{ot} · {left}") }
+            let ot = if n > 1 { crate::text::fill("OT{}", &[&n]) } else { "Overtime".into() };
+            if ended { crate::text::fill("End of {}", &[&ot]) } else { format!("{ot} · {left}") }
         }
     }
 }
@@ -349,21 +348,21 @@ mod tests {
         use crate::activities::football::centre_text;
         let mut g = games().remove(1);
         apply_header(&mut g, &serde_json::from_str(LIVE).unwrap());
-        assert_eq!(centre_text(&g, 0, 3 * 3600), "Ç3 04:12");
+        assert_eq!(centre_text(&g, 0, 3 * 3600), "Q3 04:12");
         apply_header(&mut g, &serde_json::from_str(OVER).unwrap());
-        assert_eq!(centre_text(&g, 0, 3 * 3600), "MS");
+        assert_eq!(centre_text(&g, 0, 3 * 3600), "FT");
     }
 
     #[test]
     fn period_texts() {
-        assert_eq!(period_text(3, "04:12"), "Ç3 04:12");
-        assert_eq!(period_text(2, "00:00"), "DA");
-        assert_eq!(period_text(1, "00:00"), "Ç1 sonu");
-        assert_eq!(period_text(5, "02:10"), "UZ 02:10");
-        assert_eq!(period_text(6, "04:00"), "UZ2 04:00");
-        assert_eq!(period_capsule(3, "04:12"), "3. çeyrek · 04:12");
-        assert_eq!(period_capsule(2, "00:00"), "Devre arası");
-        assert_eq!(period_capsule(5, "02:10"), "Uzatma · 02:10");
+        assert_eq!(period_text(3, "04:12"), "Q3 04:12");
+        assert_eq!(period_text(2, "00:00"), "HT");
+        assert_eq!(period_text(1, "00:00"), "End of Q1");
+        assert_eq!(period_text(5, "02:10"), "OT 02:10");
+        assert_eq!(period_text(6, "04:00"), "OT2 04:00");
+        assert_eq!(period_capsule(3, "04:12"), "Q3 · 04:12");
+        assert_eq!(period_capsule(2, "00:00"), "Half-time");
+        assert_eq!(period_capsule(5, "02:10"), "Overtime · 02:10");
     }
 
     #[test]

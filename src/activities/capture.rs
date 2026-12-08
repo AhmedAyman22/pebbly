@@ -84,7 +84,7 @@ mod tests {
 
     #[test]
     fn only_finished_images_count() {
-        for name in ["ShareX_abc.png", "Ekran görüntüsü 2026-01-01 120000.png", "x.JPG", "a.jpeg", "b.webp", "c.gif", "d.bmp"] {
+        for name in ["ShareX_abc.png", "Screenshot 2026-01-01 120000.png", "x.JPG", "a.jpeg", "b.webp", "c.gif", "d.bmp"] {
             assert!(is_capture_file(Path::new(name)), "{name}");
         }
         for name in ["notes.txt", "video.mp4", "x.png.tmp", "~$x.png", ".x.png.part", "noext"] {

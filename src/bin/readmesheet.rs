@@ -1,7 +1,7 @@
 //! Dev tool: the README's pictures. Renders sample cards and pills at 2x, each into its own PNG
 //! on a transparent background, off-screen; `tools/readme-images.py` lays them out into
 //! `assets/readme/`. The samples are made up: a drawn cover, no club crests, no box art.
-//! Usage: `readmesheet [--en] [dir]`.
+//! Usage: `readmesheet [dir]`.
 
 use pebbly::activities::buds::{BudsSnapshot, NoiseControl, Worn};
 use pebbly::activities::claude::StepKind;
@@ -13,7 +13,7 @@ use pebbly::activities::shelf::{file_kind, FileKind};
 use pebbly::activities::weather::{describe, rain_when, symbol, WeatherFx};
 use pebbly::activities::weather_alert::AlertKind;
 use pebbly::activities::wellbeing::limit_text;
-use pebbly::i18n::{percent, tr, trf};
+use pebbly::text::percent;
 use pebbly::render::card::{card_radius_dip, card_size_dip, card_tint, paint_card, BudsCard, BriefCard, BriefMatchRow, BriefMusic, BriefWeather, CardContent, CardTeam, ClaudeAsk, ClaudeCard, LyricsView, MatchCard, MediaCard, ShelfCard, ShelfTile, TimerCard, WeatherCard, WellbeingApp, WellbeingCard};
 use pebbly::render::color::{accent_from_rgba, team_palette};
 use pebbly::render::crest::Crest;
@@ -102,15 +102,15 @@ fn colours(t: &Team) -> pebbly::render::color::TeamPalette {
 
 fn shelf(n: usize, side: u32) -> ShelfCard {
     let photo = [([0xE8, 0x6A, 0x3A], [0x8E, 0x2B, 0x5C]), ([0x2F, 0x80, 0xED], [0x56, 0xCC, 0xF2]), ([0x11, 0x99, 0x8E], [0x38, 0xEF, 0x7D])];
-    let files = [("ekran-goruntusu.png", Some(0)), ("rapor.pdf", None), ("Projeler", None), ("sunum.mp4", Some(1)), ("yedek.zip", None), ("notlar.txt", None), ("tatil.jpg", Some(2)), ("tema.mp3", None)];
+    let files = [("screenshot.png", Some(0)), ("report.pdf", None), ("Projects", None), ("presentation.mp4", Some(1)), ("backup.zip", None), ("notes.txt", None), ("holiday.jpg", Some(2)), ("theme.mp3", None)];
     let tiles = files
         .iter()
         .take(n)
-        .map(|(name, hue)| ShelfTile { name: name.to_string(), thumb: hue.map(|h: usize| swatch(side, photo[h].0, photo[h].1)), kind: file_kind(name, *name == "Projeler"), selected: false })
+        .map(|(name, hue)| ShelfTile { name: name.to_string(), thumb: hue.map(|h: usize| swatch(side, photo[h].0, photo[h].1)), kind: file_kind(name, *name == "Projects"), selected: false })
         .collect::<Vec<_>>();
     // Nothing selected: the chips act on everything.
     let items: Vec<pebbly::activities::shelf::ShelfItem> =
-        tiles.iter().map(|t| pebbly::activities::shelf::ShelfItem { path: format!(r"C:\Raf\{}", t.name).into(), name: t.name.clone(), kind: t.kind }).collect();
+        tiles.iter().map(|t| pebbly::activities::shelf::ShelfItem { path: format!(r"C:\Shelf\{}", t.name).into(), name: t.name.clone(), kind: t.kind }).collect();
     let chips = pebbly::activities::shelf::ops(&items.iter().collect::<Vec<_>>())
         .into_iter()
         .map(|op| (op, pebbly::activities::shelf::op_label(op).to_string()))
@@ -200,17 +200,8 @@ impl Sheet {
     }
 }
 
-/// A made-up sample's words in the pictures' language: what the app would show there (dates,
-/// an app's name) but takes from Windows, not from its own strings.
-fn pick(tr: &str, en: &str) -> String {
-    if pebbly::i18n::lang() == pebbly::i18n::Language::English { en } else { tr }.to_string()
-}
-
 fn main() -> Result<()> {
-    if std::env::args().any(|a| a == "--en") {
-        pebbly::i18n::set_language(pebbly::i18n::Language::English);
-    }
-    let dir = std::env::args().skip(1).find(|a| a != "--en").unwrap_or_else(|| std::env::temp_dir().join("readmesheet").to_string_lossy().into_owned());
+    let dir = std::env::args().nth(1).unwrap_or_else(|| std::env::temp_dir().join("readmesheet").to_string_lossy().into_owned());
     let _ = std::fs::create_dir_all(&dir);
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
     let s = Scale(2.0);
@@ -234,8 +225,8 @@ fn main() -> Result<()> {
     let mut lyrics = MediaCard::new(m.clone(), 0, Some("Galaxy Buds2".into()), None, (0, 2), None);
     lyrics.lyrics = Some(LyricsView {
         before: None,
-        prev: Some("Gece boyunca yürüdük".into()),
-        current: Some("Şehrin ışıkları sönerken bile ellerimiz hiç ayrılmadı".into()),
+        prev: Some("We walked all night".into()),
+        current: Some("Even as the city lights went out, our hands never parted".into()),
         next: Some("Sabah olunca".into()),
         progress: 1.0,
     });
@@ -253,7 +244,7 @@ fn main() -> Result<()> {
         city: "İstanbul".into(),
         symbol: "🌙".into(),
         temp: "18°".into(),
-        summary: trf("{} · En düşük {} · En yüksek {}", &[&describe(0), &"11°", &"21°"]),
+        summary: pebbly::text::fill("{} · Low {} · High {}", &[&describe(0), &"11°", &"21°"]),
         hours: vec![hour("20:00", "🌙", "18°"), hour("21:00", "🌙", "17°"), hour("22:00", "⛅", "15°"), hour("23:00", "☁\u{FE0F}", "15°"), hour("00:00", "🌧\u{FE0F}", "14°"), hour("01:00", "🌧\u{FE0F}", "14°")],
         fx: WeatherFx::ClearNight,
         alert: None,
@@ -265,9 +256,9 @@ fn main() -> Result<()> {
         key: 1,
         title: "pebbly".into(),
         state: LiveState::Wait,
-        status: tr("İzin istiyor").into(),
+        status: "Asking permission".into(),
         tasks: None,
-        steps: vec![(StepKind::Edit, format!("{}: pill.rs", tr("Düzenliyor")))],
+        steps: vec![(StepKind::Edit, format!("{}: pill.rs", "Editing"))],
         summary: None,
         ask: Some(ClaudeAsk { key: 7, tool: "Bash".into(), detail: "cargo build --profile quick --bin pebbly".into(), answerable: true }),
         can_focus: true,
@@ -276,11 +267,11 @@ fn main() -> Result<()> {
     sheet.card(
         "card-wellbeing",
         &CardContent::Wellbeing(Box::new(WellbeingCard {
-            total: trf("{} sa {} dk", &[&3, &40]),
-            caption: trf("Bugün · {}", &[&trf("dünden {} az", &[&trf("{} dk", &[&25])])]),
+            total: pebbly::text::fill("{} h {} min", &[&3, &40]),
+            caption: pebbly::text::fill("Today · {}", &[&pebbly::text::fill("{} less than yesterday", &[&pebbly::text::fill("{} min", &[&25])])]),
             week: [0.62, 0.8, 0.45, 1.0, 0.7, 0.55, 0.68],
-            days: if pebbly::i18n::lang() == pebbly::i18n::Language::English { ["Th", "Fr", "Sa", "Su", "Mo", "Tu", "We"] } else { ["Pe", "Cu", "Ct", "Pz", "Pt", "Sa", "Ça"] },
-            apps: [("VS Code".to_string(), trf("{} sa {} dk", &[&1, &50]), 1.0), (pick("Tarayıcı", "Browser"), trf("{} dk", &[&52]), 0.47), ("Discord".into(), trf("{} dk", &[&31]), 0.28), ("Spotify".into(), trf("{} dk", &[&20]), 0.18), (pick("Dosya Gezgini", "File Explorer"), trf("{} dk", &[&7]), 0.06)]
+            days: ["Th", "Fr", "Sa", "Su", "Mo", "Tu", "We"],
+            apps: [("VS Code".to_string(), pebbly::text::fill("{} h {} min", &[&1, &50]), 1.0), ("Browser".to_string(), pebbly::text::fill("{} min", &[&52]), 0.47), ("Discord".into(), pebbly::text::fill("{} min", &[&31]), 0.28), ("Spotify".into(), pebbly::text::fill("{} min", &[&20]), 0.18), ("File Explorer".to_string(), pebbly::text::fill("{} min", &[&7]), 0.06)]
                 .into_iter()
                 .map(|(name, time, share)| WellbeingApp { name, icon: None, time, share })
                 .collect(),
@@ -307,23 +298,23 @@ fn main() -> Result<()> {
         quarters: None,
     };
     sheet.card("card-match", &CardContent::Match(Box::new(footy)), &s)?;
-    sheet.card("card-timer", &CardContent::Timer(TimerCard { text: "04:32".into(), label: tr("Zamanlayıcı").into(), paused: false, done: false }), &s)?;
+    sheet.card("card-timer", &CardContent::Timer(TimerCard { text: "04:32".into(), label: "Timer".into(), paused: false, done: false }), &s)?;
     let team = |code: &str, primary: [u8; 3], secondary: [u8; 3]| CardTeam { name: code.into(), code: code.into(), palette: team_palette(primary, secondary), crest: None };
     let (fb, gs) = (team("FB", [0x0B, 0x1E, 0x5B], [0xFF, 0xED, 0x00]), team("GS", [0xA9, 0x00, 0x32], [0xFD, 0xB9, 0x12]));
     let brief = BriefCard {
-        greeting: tr("Günaydın").into(),
-        date: pick("Cumartesi, 24 Ekim", "Saturday, October 24"),
+        greeting: "Good morning".into(),
+        date: "Saturday, October 24".to_string(),
         weather: Some(BriefWeather {
             symbol: "⛅".into(),
             temp: "17°".into(),
             summary: format!("{} · 11° / 21°", describe(2)),
             hours: vec![hour("09:00", "⛅", "17°"), hour("10:00", "⛅", "18°"), hour("11:00", "☀\u{FE0F}", "19°"), hour("12:00", "☀\u{FE0F}", "20°"), hour("13:00", "☁\u{FE0F}", "20°"), hour("14:00", "🌧\u{FE0F}", "18°")],
-            rain: Some(pick("14:00 civarı yağmur", "Rain around 14:00")),
+            rain: Some("Rain around 14:00".to_string()),
             fx: WeatherFx::Clouds,
         }),
         matches: vec![BriefMatchRow { home: fb.clone(), away: gs.clone(), status: "20:00 · Süper Lig".into(), live: false }],
         music: Some(BriefMusic { title: m.title.clone(), artist: m.artist.clone(), art: Some(art.px.clone()), art_size: (side, side), playing: false }),
-        screen: Some((trf("Ekran süresi · {}", &[&trf("{} sa {} dk", &[&3, &40])]), trf("Bugün · {}", &[&format!("VS Code {}", trf("{} sa {} dk", &[&1, &50]))]))),
+        screen: Some((pebbly::text::fill("Screen time · {}", &[&pebbly::text::fill("{} h {} min", &[&3, &40])]), pebbly::text::fill("Today · {}", &[&format!("VS Code {}", pebbly::text::fill("{} h {} min", &[&1, &50]))]))),
         away: None,
     };
     sheet.card("card-brief", &CardContent::Brief(Box::new(brief)), &s)?;
@@ -346,19 +337,19 @@ fn main() -> Result<()> {
         wide: false,
     };
     let pills: Vec<(&str, PillContent)> = vec![
-        ("pill-timer", PillContent::Timer { text: "04:32".into(), label: tr("Zamanlayıcı"), paused: false }),
+        ("pill-timer", PillContent::Timer { text: "04:32".into(), label: "Timer", paused: false }),
         ("pill-match", PillContent::Match(Box::new(live_match))),
         ("pill-weather", PillContent::Weather { symbol: symbol(0, true).into(), temp: "24°".into(), desc: describe(0).into(), fx: WeatherFx::Sunny }),
         ("pill-rain", PillContent::Rain { snow: false, when: rain_when(20) }),
         ("pill-power", PillContent::Power { pct: 80, low: false }),
         ("pill-buds", PillContent::Buds(BudsSnapshot { left: 60, right: 70, case: Some(40), noise: None, worn: Worn { left: true, right: true }, ..Default::default() })),
-        ("pill-claude", PillContent::Live { key: 1, title: "pebbly".into(), status: tr("İzin istiyor").into(), claude: true, state: LiveState::Wait, action: "Bash".into() }),
+        ("pill-claude", PillContent::Live { key: 1, title: "pebbly".into(), status: "Asking permission".into(), claude: true, state: LiveState::Wait, action: "Bash".into() }),
         ("pill-privacy", PillContent::Privacy { app: "Zoom".into(), mic: true, cam: true, more: 0 }),
         ("pill-game", PillContent::Game { key: 1, store: Store::Steam, title: "Counter-Strike 2".into(), line: format!("{} · {}", percent(48), speed_text(18 << 20)), progress: Some(0.48), art: None, done: false, paused: false }),
-        ("pill-shelf", PillContent::Shelf { label: "ekran-goruntusu.png".into(), count: 3, thumbs: vec![PillThumb { thumb: Some(swatch(thumb, [0xE8, 0x6A, 0x3A], [0x8E, 0x2B, 0x5C])), kind: FileKind::Image }, PillThumb { thumb: None, kind: FileKind::Archive }], drop_hint: false, min_width_dip: 0.0 }),
+        ("pill-shelf", PillContent::Shelf { label: "screenshot.png".into(), count: 3, thumbs: vec![PillThumb { thumb: Some(swatch(thumb, [0xE8, 0x6A, 0x3A], [0x8E, 0x2B, 0x5C])), kind: FileKind::Image }, PillThumb { thumb: None, kind: FileKind::Archive }], drop_hint: false, min_width_dip: 0.0 }),
         ("pill-usage", PillContent::Usage { app: "Discord".into(), text: limit_text(120) }),
-        ("pill-clock", PillContent::Clock { time: "20:42".into(), date: pick("Cmt 24 Eki", "Sat Oct 24"), weather: Some((symbol(0, false).into(), "18°".into())), fx: Some(WeatherFx::ClearNight) }),
-        ("pill-alert", PillContent::WeatherAlert { kind: AlertKind::Wind, head: tr("Kuvvetli rüzgâr").into(), detail: trf("{} km/sa · {}", &[&65, &"21:00"]) }),
+        ("pill-clock", PillContent::Clock { time: "20:42".into(), date: "Sat Oct 24".to_string(), weather: Some((symbol(0, false).into(), "18°".into())), fx: Some(WeatherFx::ClearNight) }),
+        ("pill-alert", PillContent::WeatherAlert { kind: AlertKind::Wind, head: "Strong wind".into(), detail: pebbly::text::fill("{} km/h · {}", &[&65, &"21:00"]) }),
         ("pill-volume", PillContent::Volume { pct: 45, muted: false }),
     ];
     for (name, content) in &pills {

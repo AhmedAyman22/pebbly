@@ -5,7 +5,6 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use pebbly::i18n::{tr, trf};
 use windows::core::{w, Interface, HSTRING, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER};
@@ -178,7 +177,7 @@ pub fn write_values(key: &str, values: &[(&str, Value)]) -> Result<(), String> {
                 Value::Dword(n) => RegSetKeyValueW(HKEY_CURRENT_USER, &key_h, &name, REG_DWORD.0, Some(n as *const u32 as *const _), 4),
             }
         };
-        result.ok().map_err(|e| trf("Kayıt yazılamadı: {}", &[&e]))?;
+        result.ok().map_err(|e| pebbly::text::fill("Couldn't write the registry: {}", &[&e]))?;
     }
     Ok(())
 }
@@ -191,9 +190,9 @@ pub fn delete_key(key: &str) {
 
 /// A shortcut at `lnk` to `target` (its folder the working one, its icon the exe's).
 pub fn shortcut(lnk: &Path, target: &Path) -> Result<(), String> {
-    let fail = |e: windows::core::Error| trf("Kısayol oluşturulamadı: {}", &[&e]);
+    let fail = |e: windows::core::Error| pebbly::text::fill("Couldn't create the shortcut: {}", &[&e]);
     if let Some(dir) = lnk.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| trf("Kısayol oluşturulamadı: {}", &[&e]))?;
+        std::fs::create_dir_all(dir).map_err(|e| pebbly::text::fill("Couldn't create the shortcut: {}", &[&e]))?;
     }
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).map_err(fail)?;
@@ -202,7 +201,7 @@ pub fn shortcut(lnk: &Path, target: &Path) -> Result<(), String> {
             link.SetWorkingDirectory(&HSTRING::from(dir.as_os_str())).map_err(fail)?;
         }
         link.SetIconLocation(&HSTRING::from(target.as_os_str()), 0).map_err(fail)?;
-        link.SetDescription(&HSTRING::from(tr("Görev çubuğunda canlı etkinlikler"))).map_err(fail)?;
+        link.SetDescription(&HSTRING::from("Live activities in the taskbar")).map_err(fail)?;
         link.cast::<IPersistFile>().map_err(fail)?.Save(&HSTRING::from(lnk.as_os_str()), true).map_err(fail)
     }
 }
@@ -220,7 +219,7 @@ pub fn quit_pebbly(timeout: Duration) -> Result<(), String> {
         // Gone already, or not ours to wait on: give it the time and look again.
         std::thread::sleep(Duration::from_millis(500));
         return match unsafe { FindWindowW(w!("PebblyMain"), None) } {
-            Ok(_) => Err(tr("Pebbly kapanmadı; görev çubuğundan kapatıp tekrar dene.").into()),
+            Ok(_) => Err("Pebbly didn't close; quit it from the taskbar and try again.".into()),
             Err(_) => Ok(()),
         };
     };
@@ -231,7 +230,7 @@ pub fn quit_pebbly(timeout: Duration) -> Result<(), String> {
     if waited == WAIT_OBJECT_0 {
         Ok(())
     } else {
-        Err(tr("Pebbly kapanmadı; görev çubuğundan kapatıp tekrar dene.").into())
+        Err("Pebbly didn't close; quit it from the taskbar and try again.".into())
     }
 }
 
@@ -306,7 +305,7 @@ pub fn start_and_watch(exe: &Path, args: &[&str], watch: Duration) -> bool {
 pub fn relaunch_from_temp(dir: &Path, quiet: bool) -> Result<(), String> {
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let copy = std::env::temp_dir().join(format!("pebbly-uninstall-{}.exe", std::process::id()));
-    std::fs::copy(&me, &copy).map_err(|e| trf("Kaldırıcı başlatılamadı: {}", &[&e]))?;
+    std::fs::copy(&me, &copy).map_err(|e| pebbly::text::fill("Couldn't start the uninstaller: {}", &[&e]))?;
     let mut cmd = std::process::Command::new(&copy);
     cmd.arg("--uninstall-from").arg(dir);
     if quiet {
@@ -315,7 +314,7 @@ pub fn relaunch_from_temp(dir: &Path, quiet: bool) -> Result<(), String> {
     if std::env::args().any(|a| a == "--no-launch") {
         cmd.arg("--no-launch");
     }
-    cmd.spawn().map(|_| ()).map_err(|e| trf("Kaldırıcı başlatılamadı: {}", &[&e]))
+    cmd.spawn().map(|_| ()).map_err(|e| pebbly::text::fill("Couldn't start the uninstaller: {}", &[&e]))
 }
 
 /// Deletes `file` a moment after this exe ends (this exe itself: the uninstaller's temp copy, or

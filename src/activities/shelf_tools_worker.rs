@@ -56,7 +56,7 @@ pub type ToolMailbox = Arc<Mutex<Vec<Done>>>;
 
 /// Where a tool's file goes when the source's folder takes none (`%LOCALAPPDATA%\Pebbly\Raf`).
 pub fn made_dir() -> PathBuf {
-    crate::platform::log::log_path().with_file_name("Raf")
+    crate::platform::log::log_path().with_file_name("Shelf")
 }
 
 pub struct ToolWorker {
@@ -276,7 +276,7 @@ mod tests {
     fn a_big_picture_shrinks_to_a_smaller_jpeg() {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let d = dir("shrink");
-        let src = d.join("büyük.png");
+        let src = d.join("big.png");
         // Noise doesn't compress as a PNG: the JPEG is surely smaller.
         write_test_png(&src, 2400, 1200, |x, y| {
             let mut z = (x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (y as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
@@ -285,7 +285,7 @@ mod tests {
             z ^= z >> 29;
             [z as u8, (z >> 8) as u8, (z >> 16) as u8, 255]
         });
-        let dest = d.join("büyük (küçük).jpg");
+        let dest = d.join("big (small).jpg");
         let done = shrink_all(&[(src.clone(), dest.clone())]);
         assert!(matches!(&done, Done::Made { files, not_smaller: 0, .. } if *files == [dest.clone()]), "beside the picture, smaller");
         let decoder = decoder_of(&dest).unwrap();
@@ -297,33 +297,33 @@ mod tests {
     fn a_small_picture_is_left_alone() {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let d = dir("small");
-        let src = d.join("ikon.png");
+        let src = d.join("icon.png");
         write_test_png(&src, 16, 16, |_, _| [255, 0, 0, 255]);
-        let dest = d.join("ikon (küçük).jpg");
+        let dest = d.join("icon (small).jpg");
         let done = shrink_all(&[(src, dest.clone())]);
         assert!(matches!(&done, Done::Made { files, not_smaller: 1, .. } if files.is_empty()), "a 16 px PNG is smaller than any JPEG");
         assert!(!dest.exists(), "nothing left behind");
-        let missing = shrink_all(&[(d.join("yok.png"), d.join("yok (küçük).jpg"))]);
+        let missing = shrink_all(&[(d.join("missing.png"), d.join("missing (small).jpg"))]);
         assert!(matches!(missing, Done::Failed { why: Why::Unreadable, .. }), "a picture that won't open isn't written anywhere");
-        assert!(!made_dir().join("yok (küçük).jpg").exists());
+        assert!(!made_dir().join("missing (small).jpg").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
     fn files_and_a_folder_zip_by_name() {
         let d = dir("zip");
-        std::fs::write(d.join("şarkı listesi.txt"), "bir").unwrap();
-        std::fs::create_dir_all(d.join("Klasör")).unwrap();
-        std::fs::write(d.join("Klasör").join("iç.txt"), "iki").unwrap();
-        let out = d.join("şarkı listesi ve 1 dosya.zip");
-        assert_eq!(zip(&[d.join("şarkı listesi.txt"), d.join("Klasör")], &out), Ok(out.clone()));
-        let gone = d.join("eksik.zip");
-        assert_eq!(zip(&[d.join("yok.txt")], &gone), Err(Why::Unreadable), "a file that won't read: no zip, and not retried elsewhere");
+        std::fs::write(d.join("playlist café.txt"), "one").unwrap();
+        std::fs::create_dir_all(d.join("Folder é")).unwrap();
+        std::fs::write(d.join("Folder é").join("inner é.txt"), "two").unwrap();
+        let out = d.join("playlist and 1 file.zip");
+        assert_eq!(zip(&[d.join("playlist café.txt"), d.join("Folder é")], &out), Ok(out.clone()));
+        let gone = d.join("missing.zip");
+        assert_eq!(zip(&[d.join("missing.txt")], &gone), Err(Why::Unreadable), "a file that won't read: no zip, and not retried elsewhere");
         assert!(!gone.exists());
         let bytes = std::fs::read(&out).unwrap();
         assert_eq!(&bytes[..4], b"PK\x03\x04", "a zip");
         let has = |name: &str| bytes.windows(name.len()).any(|w| w == name.as_bytes());
-        assert!(has("şarkı listesi.txt") && has("Klasör/iç.txt"), "by name, in UTF-8");
+        assert!(has("playlist café.txt") && has("Folder é/inner é.txt"), "by name, in UTF-8");
         assert!(!has("pebbly-tools"), "not by the path they came from");
         let _ = std::fs::remove_dir_all(&d);
     }

@@ -16,7 +16,7 @@ export global Pills {
         return kind == 3 ? #3579FF : kind == 4 ? #1450D1 : kind == 6 ? #34C759 : kind == 7 ? #FF9F0A : kind == 8 ? #3E91FF : kind == 9 ? #8A8A8A
             : kind == 10 ? #2A9FEB : kind == 11 ? #9C9CA4 : Store.accent-color;
     }
-    /// The sample cover's colour, or the app's when "Kapak rengini kullan" is off.
+    /// The sample cover's colour, or the app's when "Use cover colour" is off.
     out property <color> media-accent: Store.cover-color ? #E23E48 : #1DB954;
     public pure function scale(c: color, f: float) -> color {
         return rgb(Math.round(c.red * f), Math.round(c.green * f), Math.round(c.blue * f));
@@ -234,17 +234,17 @@ export component Pill inherits Rectangle {
             x: 36 * root.u;
             width: parent.width - (root.kind == 1 || root.kind == 2 ? 70 : 48) * root.u;
             height: root.ph;
-            // The Buds and charging pills use the media pill's pair: "%80 · Şarj oluyor".
+            // The Buds and charging pills use the media pill's pair: "80% · Charging".
             spacing: (root.kind == 3 || root.kind == 6 ? 0 : 7) * root.u;
             alignment: start;
             PLabel {
-                text: root.kind == 1 ? "04:32" : root.kind == 2 ? (Store.tenths ? "00:12,4" : "00:12") : root.kind == 6 ? @tr("%{}", 80) : root.kind == 7 ? "Discord" : @tr("%{}", 85) + " · " + @tr("%{}", 80);
+                text: root.kind == 1 ? "04:32" : root.kind == 2 ? (Store.tenths ? "00:12,4" : "00:12") : root.kind == 6 ? "\{80}%" : root.kind == 7 ? "Discord" : "\{85}%" + " · " + "\{80}%";
                 font-family: root.kind == 3 || root.kind == 6 ? Theme.text-face : Theme.display-face;
                 font-size: (root.kind == 3 || root.kind == 6 ? 12.5 : 14) * root.u;
                 font-weight: root.kind == 3 || root.kind == 6 ? 600 : 700;
             }
             if root.kind != 3 || Store.buds-case: PLabel {
-                text: root.kind == 1 ? @tr("Zamanlayıcı") : root.kind == 2 ? @tr("Kronometre") : root.kind == 6 ? @tr(" · Şarj oluyor") : root.kind == 7 ? @tr("Mikrofon") : @tr(" · Kutu %60");
+                text: root.kind == 1 ? "Timer" : root.kind == 2 ? "Stopwatch" : root.kind == 6 ? " · Charging" : root.kind == 7 ? "Microphone" : " · Case 60%";
                 font-size: (root.kind == 3 || root.kind == 6 ? 12.5 : 12) * root.u;
                 color: root.kind == 3 || root.kind == 6 ? #FFFFFFB3 : #FFFFFFCC;
                 overflow: elide;
@@ -279,7 +279,7 @@ export component Pill inherits Rectangle {
             width: 46 * root.u;
             height: root.ph;
             horizontal-alignment: right;
-            text: root.kind == 5 ? @tr("%{}", 45) : @tr("%{}", 70);
+            text: root.kind == 5 ? "\{45}%" : "\{70}%";
             font-family: root.kind == 5 ? Theme.display-face : Theme.text-face;
             font-size: (root.kind == 5 ? 13 : 12.5) * root.u;
             font-weight: root.kind == 5 ? 700 : 600;
@@ -296,7 +296,7 @@ export component Pill inherits Rectangle {
             overflow: elide;
         }
 
-        // ------------------------------------------------ clock: (sun) 20:42 · Çar 21 Eki · 18° (pill.rs paint_clock)
+        // ------------------------------------------------ clock: (sun) 20:42 · Wed 21 Oct · 18° (pill.rs paint_clock)
         // The weather's emoji on its colour (#FFB43C at 28 %), or a clock on grey without a city.
         if root.kind == 9: Rectangle {
             x: 4 * root.u;
@@ -328,7 +328,7 @@ export component Pill inherits Rectangle {
                 font-weight: 600;
             }
             PLabel {
-                text: root.weather ? @tr(" · Çar 21 Eki · 18°") : @tr(" · Çar 21 Eki");
+                text: root.weather ? " · Wed 21 Oct · 18°" : " · Wed 21 Oct";
                 font-size: 12.5 * root.u;
                 color: #FFFFFFB3;
                 overflow: elide;
@@ -376,7 +376,7 @@ export component Pill inherits Rectangle {
                 font-weight: 600;
             }
             PLabel {
-                text: root.kind == 10 ? @tr(" · %48 · 18 MB/sn") : @tr(" · 2 sa 14 dk oynadın");
+                text: root.kind == 10 ? " · 48% · 18 MB/s" : " · Played 2 h 14 min";
                 font-size: 12.5 * root.u;
                 color: #FFFFFFB3;
                 overflow: elide;

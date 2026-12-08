@@ -9,7 +9,7 @@ curl -H "Content-Type: application/json" -d "{\"app\":\"Backup\",\"title\":\"Bac
 ```
 
 - **Local only.** Pebbly listens on `127.0.0.1` and `[::1]`, never on the network.
-- **Off until the user turns it on**, in the setup ("Uygulama bildirimlerini aç" / "Turn on app
+- **Off until the user turns it on**, in the setup ("Turn on app
   notifications") or in Settings → System → App notifications. Off, nothing listens.
 - **The user says yes to each app.** The first request from your app shows a prompt in the pill;
   nothing of yours shows until the user allows it.

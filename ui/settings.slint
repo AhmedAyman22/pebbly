@@ -1,4 +1,4 @@
-// Pebbly Ayarları, laid out like Raycast's Theme Studio (design: .taste-skill/v9): an inset
+// Pebbly Settings, laid out like Raycast's Theme Studio (design: .taste-skill/v9): an inset
 // list panel on the left, a preview panel in the middle (search bar, the page's lists and
 // tiles, the action bar), an inspector on the right. Every value lives in `Store`; the Rust
 // side fills it from settings.json and saves it on `changed()`.
@@ -40,7 +40,7 @@ component Mark inherits Rectangle {
     }
 }
 
-/// "Ayarlar  2" in the list panel.
+/// "Settings  2" in the list panel.
 component SideLabel inherits HorizontalLayout {
     in property <string> title;
     in property <string> count;
@@ -163,7 +163,7 @@ component ResizeEdges inherits Rectangle {
 }
 
 export component SettingsWindow inherits Window {
-    title: @tr("Pebbly Ayarları");
+    title: "Pebbly Settings";
     // Its own title bar: the caption buttons sit in the inspector's header (Raycast's layout).
     no-frame: !Ui.framed;
     // The tray's white pill (assets/make_icon.py).
@@ -178,15 +178,15 @@ export component SettingsWindow inherits Window {
     changed width => { Ui.sized(); }
     changed height => { Ui.sized(); }
 
-    /// Settings pages search the settings; Canlı maç and Tam ekran use the bar for their lists.
+    /// Settings pages search the settings; Live match and Fullscreen use the bar for their lists.
     property <bool> settings-search: Store.page != 5 && Store.page != 6;
     property <bool> searching: settings-search && Ui.query != "";
     property <[Hit]> hits: searching ? Store.search(Ui.query) : [];
-    property <string> primary: searching ? (hits.length > 0 ? @tr("Aç") : "")
-        : Store.page == 5 && Ui.query != "" && Store.team-results.length > 0 && !Store.team-results[0].followed ? @tr("Takip et")
-        : Store.page == 6 && Ui.query != "" ? @tr("Ekle") : "";
-    property <string> placeholder: Store.page == 5 ? @tr("Takım ara…") : Store.page == 6 ? @tr("Uygulama ekle, ör. vlc.exe") : @tr("Ayar ara…");
-    property <string> status: Ui.error != "" ? Ui.error : Ui.saved-serial > 0 ? @tr("Kaydedildi") : @tr("Değişiklikler anında uygulanır");
+    property <string> primary: searching ? (hits.length > 0 ? "Open" : "")
+        : Store.page == 5 && Ui.query != "" && Store.team-results.length > 0 && !Store.team-results[0].followed ? "Follow"
+        : Store.page == 6 && Ui.query != "" ? "Add" : "";
+    property <string> placeholder: Store.page == 5 ? "Search teams…" : Store.page == 6 ? "Add an app, e.g. vlc.exe" : "Search settings…";
+    property <string> status: Ui.error != "" ? Ui.error : Ui.saved-serial > 0 ? "Saved" : "Changes apply at once";
     property <int> focus-serial: Ui.focus-serial;
     changed focus-serial => { search.focus(); }
 
@@ -285,7 +285,7 @@ export component SettingsWindow inherits Window {
                                 horizontal-stretch: 1;
                             }
                             Text {
-                                text: Store.enabled ? @tr("Açık") : @tr("Kapalı");
+                                text: Store.enabled ? "On" : "Off";
                                 font-size: 13px;
                                 color: Theme.text2;
                                 vertical-alignment: center;
@@ -300,29 +300,29 @@ export component SettingsWindow inherits Window {
                         }
                         Rectangle { height: 6px; }
                         SideLabel {
-                            title: @tr("Ayarlar");
+                            title: "Settings";
                             count: "2";
                         }
                         SideItem {
-                            title: @tr("Görünüm");
+                            title: "Appearance";
                             glyph: "\u{E790}";
                             light: true;
                             current: Store.page == 0;
                             clicked => { root.go(0); }
                         }
                         SideItem {
-                            title: @tr("Genel");
+                            title: "General";
                             glyph: "\u{E713}";
                             light: true;
                             current: Store.page == 1;
                             clicked => { root.go(1); }
                         }
                         SideLabel {
-                            title: @tr("Etkinlikler");
+                            title: "Activities";
                             count: "8";
                         }
                         SideItem {
-                            title: @tr("Medya");
+                            title: "Media";
                             glyph: "\u{E8D6}";
                             current: Store.page == 2;
                             live: Store.media-live;
@@ -330,7 +330,7 @@ export component SettingsWindow inherits Window {
                             clicked => { root.go(2); }
                         }
                         SideItem {
-                            title: @tr("Zamanlayıcı");
+                            title: "Timer";
                             glyph: "\u{E823}";
                             current: Store.page == 3;
                             off: !Store.timer-on && !Store.stopwatch-on;
@@ -344,35 +344,35 @@ export component SettingsWindow inherits Window {
                             clicked => { root.go(4); }
                         }
                         SideItem {
-                            title: @tr("Canlı maç");
+                            title: "Live match";
                             ball: true;
                             current: Store.page == 5;
                             off: !Store.match-on;
                             clicked => { root.go(5); }
                         }
                         SideItem {
-                            title: @tr("Sistem");
+                            title: "System";
                             glyph: "\u{E770}";
                             current: Store.page == 8;
                             off: !Store.volume-moment && !Store.power-moment && !Store.privacy-on && !Store.headsets-on;
                             clicked => { root.go(8); }
                         }
                         SideItem {
-                            title: @tr("Tam ekran");
+                            title: "Full screen";
                             glyph: "\u{E740}";
                             current: Store.page == 6;
                             off: !Store.fullscreen-hide;
                             clicked => { root.go(6); }
                         }
                         SideItem {
-                            title: @tr("Dijital Denge");
+                            title: "Digital Wellbeing";
                             glyph: "\u{E95E}";
                             current: Store.page == 10;
                             off: !Store.wellbeing-on;
                             clicked => { root.go(10); }
                         }
                         SideItem {
-                            title: @tr("Oyunlar");
+                            title: "Games";
                             glyph: "\u{E7FC}";
                             current: Store.page == 9;
                             off: !Store.games-steam && !Store.games-epic && !Store.island-on;
@@ -380,7 +380,7 @@ export component SettingsWindow inherits Window {
                         }
                         Rectangle { vertical-stretch: 1; }
                         SideItem {
-                            title: @tr("Hakkında");
+                            title: "About";
                             glyph: "\u{E946}";
                             light: true;
                             current: Store.page == 7;
@@ -486,12 +486,12 @@ export component SettingsWindow inherits Window {
                                 alignment: start;
                                 if root.searching: VerticalLayout {
                                     H4 {
-                                        title: @tr("Sonuçlar");
-                                        count: root.hits.length + @tr(" ayar");
+                                        title: "Results";
+                                        count: root.hits.length + " settings";
                                     }
                                     if root.hits.length == 0: LRow {
-                                        title: @tr("Bulunamadı");
-                                        sub: @tr("başka bir kelime dene");
+                                        title: "Not found";
+                                        sub: "try another word";
                                         lead: 1;
                                         glyph: "\u{E721}";
                                     }
@@ -586,7 +586,7 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                             Text {
-                                text: @tr("Eylemler");
+                                text: "Actions";
                                 font-size: 14px;
                                 font-weight: 500;
                                 color: Theme.text2;
@@ -627,22 +627,22 @@ export component SettingsWindow inherits Window {
                                 VerticalLayout {
                                     padding: 6px;
                                     ActionItem {
-                                        text: @tr("Ayar dosyasını aç");
+                                        text: "Open the settings file";
                                         glyph: "\u{E8A5}";
                                         clicked => { Store.action("file"); actions.close(); }
                                     }
                                     ActionItem {
-                                        text: @tr("Günlüğü aç");
+                                        text: "Open the log";
                                         glyph: "\u{E9F9}";
                                         clicked => { Store.action("log"); actions.close(); }
                                     }
                                     ActionItem {
-                                        text: @tr("Son silineni geri al");
+                                        text: "Undo the last removal";
                                         glyph: "\u{E7A7}";
                                         clicked => { Store.undo-remove(); actions.close(); }
                                     }
                                     ActionItem {
-                                        text: @tr("Varsayılanlara dön…");
+                                        text: "Reset to defaults…";
                                         glyph: "\u{E72C}";
                                         danger: true;
                                         clicked => { Ui.dialog = true; actions.close(); }
@@ -684,8 +684,8 @@ export component SettingsWindow inherits Window {
                             spacing: 8px;
                             cross-axis-alignment: center;
                             Text {
-                                text: Store.page == 0 ? @tr("Görünüm") : Store.page == 1 ? @tr("Genel") : Store.page == 2 ? @tr("Medya") : Store.page == 3 ? @tr("Zamanlayıcı")
-                                    : Store.page == 4 ? "Galaxy Buds" : Store.page == 5 ? @tr("Canlı maç") : Store.page == 6 ? @tr("Tam ekran") : Store.page == 7 ? @tr("Hakkında") : Store.page == 9 ? @tr("Oyunlar") : Store.page == 10 ? @tr("Dijital Denge") : @tr("Sistem");
+                                text: Store.page == 0 ? "Appearance" : Store.page == 1 ? "General" : Store.page == 2 ? "Media" : Store.page == 3 ? "Timer"
+                                    : Store.page == 4 ? "Galaxy Buds" : Store.page == 5 ? "Live match" : Store.page == 6 ? "Full screen" : Store.page == 7 ? "About" : Store.page == 9 ? "Games" : Store.page == 10 ? "Digital Wellbeing" : "System";
                                 font-size: 14.5px;
                                 font-weight: 600;
                                 color: Theme.strong;
@@ -765,7 +765,7 @@ export component SettingsWindow inherits Window {
         }
     }
 
-    // ------------------------------------------------ "Varsayılanlara dön" asks first
+    // ------------------------------------------------ "Reset to defaults" asks first
     if Ui.dialog: Rectangle {
         background: Theme.scrim;
         TouchArea {
@@ -786,13 +786,13 @@ export component SettingsWindow inherits Window {
                 padding: 22px;
                 spacing: 10px;
                 Text {
-                    text: @tr("Varsayılanlara dönülsün mü?");
+                    text: "Reset to defaults?";
                     font-size: 17px;
                     font-weight: 600;
                     color: Theme.strong;
                 }
                 Text {
-                    text: @tr("Bütün ayarlar ilk hallerine döner; takip ettiğin takımlar, gizlediğin uygulamalar ve istisnalar da silinir.");
+                    text: "Every setting goes back to its default; the teams you follow, the apps you hid and the exceptions are removed too.";
                     font-size: 13.5px;
                     color: Theme.text2;
                     wrap: word-wrap;
@@ -807,7 +807,7 @@ export component SettingsWindow inherits Window {
                         border-radius: 10px;
                         background: Theme.seg-on;
                         Text {
-                            text: @tr("Vazgeç");
+                            text: "Cancel";
                             font-size: 14px;
                             font-weight: 500;
                             color: Theme.text;
@@ -823,7 +823,7 @@ export component SettingsWindow inherits Window {
                         border-radius: 10px;
                         background: Tags.red.with-alpha(0.22);
                         Text {
-                            text: @tr("Sıfırla");
+                            text: "Reset";
                             font-size: 14px;
                             font-weight: 600;
                             color: Theme.danger;

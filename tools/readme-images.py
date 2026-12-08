@@ -5,10 +5,9 @@ it at half size, so it stays sharp on high-DPI screens.
     target\\quick\\readmesheet.exe <sheets>
     set PEBBLY_SETTINGS_SHOTS=<shots> && target\\quick\\pebbly-settings.exe
     set PEBBLY_SETUP_SHOTS=<setup> && target\\quick\\pebbly-setup.exe
-    python tools\\readme-images.py <sheets> <shots>\\page-0.png <setup>\\1-kur.png [--en]
+    python tools\\readme-images.py <sheets> <shots>\\page-0.png <setup>\\1-install.png
 
-`--en` takes English renders (readmesheet --en, PEBBLY_LANG=en for the two windows) and writes to
-assets/readme/en/, which README.en.md shows. The mark (assets/readme/mark.png) is shared.
+The mark (assets/readme/mark.png) is drawn here too.
 
 Pillow only (no numpy): the wallpapers are worked out small, then scaled up and blurred.
 """
@@ -191,16 +190,15 @@ def framed(shot, wall, margin_x, margin_y, radius):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if a != '--en']
-    english = len(args) < len(sys.argv) - 1
+    args = sys.argv[1:]
     if len(args) != 3:
         sys.exit(__doc__)
     sheets, settings_shot, setup_shot = args
-    out = os.path.join(OUT, 'en') if english else OUT
+    out = OUT
     os.makedirs(out, exist_ok=True)
     mark().save(os.path.normpath(os.path.join(OUT, 'mark.png')), optimize=True)
     pictures = {
-        'hero': hero(sheets, '10/24/2026' if english else '24.10.2026'),
+        'hero': hero(sheets, '10/24/2026'),
         'music': music(sheets),
         'day': columns(sheets, ['brief', 'timer'], ['weather', 'wellbeing'], DEEP),
         'live': columns(sheets, ['match', 'buds'], ['claude', 'shelf'], DUSK),

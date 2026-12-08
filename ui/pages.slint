@@ -9,17 +9,17 @@ import { Pill, Pills, Art } from "pills.slint";
 
 /// Formats for slider values.
 global Fmt {
-    public pure function pct(v: float) -> string { return @tr("%{}", round(v)); }
+    public pure function pct(v: float) -> string { return "\{round(v)}%"; }
     public pure function offset(v: float) -> string {
-        return abs(v) < 1 ? @tr("Ortada") : (v > 0 ? "+" : "−") + round(abs(v));
+        return abs(v) < 1 ? "Centered" : (v > 0 ? "+" : "−") + round(abs(v));
     }
     public pure function seconds(v: float) -> string {
         let s = round(v);
-        return s < 60 ? @tr("{} sn", s) : Math.mod(s, 60) == 0 ? @tr("{} dk", s / 60) : @tr("{} dk {} sn", floor(s / 60), Math.mod(s, 60));
+        return s < 60 ? "\{s} s" : Math.mod(s, 60) == 0 ? "\{s / 60} min" : "\{floor(s / 60)} min \{Math.mod(s, 60)} s";
     }
     public pure function minutes(v: float) -> string {
         let m = round(v);
-        return m == 0 ? @tr("Hemen") : m >= 60 && Math.mod(m, 60) == 0 ? @tr("{} sa", m / 60) : m >= 60 ? @tr("{} sa {} dk", floor(m / 60), Math.mod(m, 60)) : @tr("{} dk", m);
+        return m == 0 ? "At once" : m >= 60 && Math.mod(m, 60) == 0 ? "\{m / 60} h" : m >= 60 ? "\{floor(m / 60)} h \{Math.mod(m, 60)} min" : "\{m} min";
     }
 }
 
@@ -183,17 +183,17 @@ component MiniWindow inherits Rectangle {
     }
 }
 
-// ================================================================== 0 Görünüm
+// ================================================================== 0 Appearance
 
 export component AppearanceBody inherits VerticalLayout {
     alignment: start;
     H4 {
-        title: @tr("Pil");
-        count: @tr("önde ve arkada");
+        title: "Pill";
+        count: "in front and behind";
     }
     if Store.media-on: LRow {
-        title: @tr("Medya");
-        sub: @tr("önde");
+        title: "Media";
+        sub: "in front";
         selected: true;
         Pill {
             kind: 0;
@@ -202,22 +202,22 @@ export component AppearanceBody inherits VerticalLayout {
         }
     }
     if Store.timer-on: LRow {
-        title: @tr("Zamanlayıcı");
-        sub: Store.media-on ? @tr("arkada") : @tr("önde");
+        title: "Timer";
+        sub: Store.media-on ? "behind" : "in front";
         selected: !Store.media-on;
         Pill { kind: 1; }
     }
     if Store.buds-on: LRow {
         title: "Galaxy Buds";
-        sub: @tr("arkada");
+        sub: "behind";
         Pill { kind: 3; }
     }
     H4 {
-        title: @tr("Pil boyutu");
-        count: @tr("3 seçenek");
+        title: "Pill size";
+        count: "3 options";
     }
     Tiles {
-        for o[i] in [{ t: @tr("Küçük"), s: "176 × 28", h: 22px, w: 104px }, { t: @tr("Normal"), s: "300 × 32", h: 28px, w: 132px }, { t: @tr("Büyük"), s: "338 × 36", h: 34px, w: 158px }]: Tile {
+        for o[i] in [{ t: "Small", s: "176 × 28", h: 22px, w: 104px }, { t: "Normal", s: "300 × 32", h: 28px, w: 132px }, { t: "Large", s: "338 × 36", h: 34px, w: 158px }]: Tile {
             width: parent.tw;
             title: o.t;
             sub: o.s;
@@ -234,14 +234,14 @@ export component AppearanceBody inherits VerticalLayout {
         }
     }
     H4 {
-        title: @tr("Kart boyutu");
-        count: @tr("2 seçenek");
+        title: "Card size";
+        count: "2 options";
     }
     Tiles {
         Tile {
             width: parent.tw;
-            title: @tr("Kompakt");
-            sub: @tr("bütün kartlar %88");
+            title: "Compact";
+            sub: "all cards 88%";
             selected: Store.card-size == 0;
             clicked => {
                 Store.card-size = 0;
@@ -251,7 +251,7 @@ export component AppearanceBody inherits VerticalLayout {
         }
         Tile {
             width: parent.tw;
-            title: @tr("Büyük");
+            title: "Large";
             sub: "340 × 350";
             selected: Store.card-size == 1;
             clicked => {
@@ -267,10 +267,10 @@ export component AppearanceBody inherits VerticalLayout {
 export component AppearanceInspector inherits VerticalLayout {
     alignment: start;
     ISection {
-        title: @tr("Pil");
+        title: "Pill";
         first: true;
         IRow {
-            label: @tr("Konum");
+            label: "Position";
             MiniSlider {
                 value <=> Store.pill-offset;
                 minimum: -200;
@@ -282,7 +282,7 @@ export component AppearanceInspector inherits VerticalLayout {
             }
         }
         IRow {
-            label: @tr("Opaklık");
+            label: "Opacity";
             MiniSlider {
                 value <=> Store.pill-opacity;
                 minimum: 70;
@@ -292,7 +292,7 @@ export component AppearanceInspector inherits VerticalLayout {
             }
         }
         IRow {
-            label: @tr("Arkadakileri göster");
+            label: "Show the ones behind";
             Toggle {
                 checked <=> Store.pill-slivers;
                 toggled => { Ui.changed(); }
@@ -300,18 +300,18 @@ export component AppearanceInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Renk");
+        title: "Color";
         IRow {
-            label: @tr("Duvar kâğıdından");
-            note: !Store.wallpaper-accent ? @tr("Kapalı") : Store.wallpaper-found ? @tr("Vurgu duvar kâğıdının renginde") : @tr("Duvar kâğıdı gri: seçtiğin renk");
+            label: "From the wallpaper";
+            note: !Store.wallpaper-accent ? "Off" : Store.wallpaper-found ? "Accent in the wallpaper's color" : "Gray wallpaper: the color you picked";
             Toggle {
                 checked <=> Store.wallpaper-accent;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Vurgu rengi");
-            note: Store.wallpaper-accent && Store.wallpaper-found ? @tr("Seçince duvar kâğıdı kapanır") : "";
+            label: "Accent color";
+            note: Store.wallpaper-accent && Store.wallpaper-found ? "Picking one turns the wallpaper off" : "";
             Swatch {
                 hex <=> Store.accent;
                 value: Store.accent-color;
@@ -326,7 +326,7 @@ export component AppearanceInspector inherits VerticalLayout {
             }
         }
         IRow {
-            label: @tr("Kapak rengini kullan");
+            label: "Use the cover's color";
             Toggle {
                 checked <=> Store.cover-color;
                 toggled => { Ui.changed(); }
@@ -334,17 +334,17 @@ export component AppearanceInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Kart");
+        title: "Card";
         IRow {
-            label: @tr("Bulanıklık");
-            note: Store.blur-available ? "" : @tr("Windows 11 gerekir");
+            label: "Blur";
+            note: Store.blur-available ? "" : "Needs Windows 11";
             Toggle {
                 checked <=> Store.card-blur;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Koyuluk");
+            label: "Darkness";
             MiniSlider {
                 value <=> Store.darkness;
                 minimum: 10;
@@ -355,7 +355,7 @@ export component AppearanceInspector inherits VerticalLayout {
             }
         }
         IRow {
-            label: @tr("Doygunluk");
+            label: "Saturation";
             MiniSlider {
                 value <=> Store.saturation;
                 minimum: 100;
@@ -367,11 +367,11 @@ export component AppearanceInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Hareket");
+        title: "Motion";
         IRow {
-            label: @tr("Animasyon hızı");
+            label: "Animation speed";
             Select {
-                options: [@tr("Kapalı"), @tr("Yavaş"), @tr("Normal"), @tr("Hızlı")];
+                options: ["Off", "Slow", "Normal", "Fast"];
                 selected <=> Store.speed;
                 box-width: 110px;
                 picked => { Ui.changed(); }
@@ -380,7 +380,7 @@ export component AppearanceInspector inherits VerticalLayout {
     }
 }
 
-// ================================================================== 1 Genel
+// ================================================================== 1 General
 
 global Keys {
     public pure function of(i: int, n: int) -> string {
@@ -394,12 +394,12 @@ global Keys {
 export component GeneralBody inherits VerticalLayout {
     alignment: start;
     H4 {
-        title: @tr("Kısayollar");
-        count: @tr("2 kısayol");
+        title: "Shortcuts";
+        count: "2 shortcuts";
     }
     LRow {
-        title: @tr("Zamanlayıcı seçicisi");
-        sub: @tr("seçiciyi açar");
+        title: "Timer picker";
+        sub: "opens the picker";
         selected: true;
         lead: 1;
         glyph: "\u{E765}";
@@ -409,11 +409,11 @@ export component GeneralBody inherits VerticalLayout {
             Keycap { key: Keys.of(Store.hotkey, 1); size: 26px; }
             Keycap { key: Keys.of(Store.hotkey, 2); size: 26px; }
         }
-        if Store.hotkey == 4: Tag { text: @tr("Kapalı"); }
+        if Store.hotkey == 4: Tag { text: "Off"; }
     }
     LRow {
-        title: @tr("Claude'a sor");
-        sub: @tr("soru kartını açar");
+        title: "Ask Claude";
+        sub: "opens the question card";
         lead: 1;
         glyph: "\u{E8BD}";
         // Win+Alt+C, Win+Shift+C
@@ -423,24 +423,24 @@ export component GeneralBody inherits VerticalLayout {
             Keycap { key: Store.question-hotkey == 1 ? "Shift" : "Alt"; size: 26px; }
             Keycap { key: "C"; size: 26px; }
         }
-        if Store.question-hotkey == 2: Tag { text: @tr("Kapalı"); }
+        if Store.question-hotkey == 2: Tag { text: "Off"; }
     }
     LRow {
-        title: @tr("Tepsi simgesi");
-        sub: @tr("sol tık");
+        title: "Tray icon";
+        sub: "left click";
         lead: 1;
         glyph: "\u{E7C4}";
-        Tag { text: Store.tray-click == 0 ? @tr("Seçiciyi açar") : @tr("Ayarları açar"); }
+        Tag { text: Store.tray-click == 0 ? "Opens the picker" : "Opens settings"; }
     }
     H4 {
-        title: @tr("Bu pencere");
-        count: @tr("3 tema");
+        title: "This window";
+        count: "3 themes";
     }
     Tiles {
         Tile {
             width: parent.tw;
-            title: @tr("Sistem");
-            sub: @tr("Windows'a uyar");
+            title: "System";
+            sub: "Follows Windows";
             selected: Store.theme == 0;
             clicked => {
                 Store.theme = 0;
@@ -455,8 +455,8 @@ export component GeneralBody inherits VerticalLayout {
         }
         Tile {
             width: parent.tw;
-            title: @tr("Koyu");
-            sub: @tr("her zaman koyu");
+            title: "Dark";
+            sub: "always dark";
             selected: Store.theme == 1;
             clicked => {
                 Store.theme = 1;
@@ -471,8 +471,8 @@ export component GeneralBody inherits VerticalLayout {
         }
         Tile {
             width: parent.tw;
-            title: @tr("tema" => "Açık");
-            sub: @tr("her zaman açık");
+            title: "Light";
+            sub: "always light";
             selected: Store.theme == 2;
             clicked => {
                 Store.theme = 2;
@@ -492,24 +492,10 @@ export component GeneralBody inherits VerticalLayout {
 export component GeneralInspector inherits VerticalLayout {
     alignment: start;
     ISection {
-        title: @tr("Dil");
+        title: "Startup";
         first: true;
         IRow {
-            label: @tr("Arayüzün dili");
-            note: @tr("Otomatik: Windows'unki");
-            Select {
-                // Each language in its own words.
-                options: [@tr("Otomatik"), "Türkçe", "English"];
-                selected <=> Store.language;
-                box-width: 110px;
-                picked(i) => { Store.language-picked(i); }
-            }
-        }
-    }
-    ISection {
-        title: @tr("Başlangıç");
-        IRow {
-            label: @tr("Windows ile başlat");
+            label: "Start with Windows";
             Toggle {
                 checked <=> Store.autostart;
                 toggled => { Ui.changed(); }
@@ -517,30 +503,30 @@ export component GeneralInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Kısayol ve tepsi");
+        title: "Shortcut and tray";
         IRow {
-            label: @tr("Seçici kısayolu");
+            label: "Picker shortcut";
             Select {
-                options: ["Win + Alt + N", "Win + Alt + T", "Ctrl + Alt + N", "Win + Shift + N", @tr("Kapalı")];
+                options: ["Win + Alt + N", "Win + Alt + T", "Ctrl + Alt + N", "Win + Shift + N", "Off"];
                 selected <=> Store.hotkey;
                 box-width: 142px;
                 picked => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Claude'a sor");
-            note: @tr("ya da Ctrl + pile tık");
+            label: "Ask Claude";
+            note: "or Ctrl-click the pill";
             Select {
-                options: ["Win + Alt + C", "Win + Shift + C", @tr("Kapalı")];
+                options: ["Win + Alt + C", "Win + Shift + C", "Off"];
                 selected <=> Store.question-hotkey;
                 box-width: 142px;
                 picked => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Tepsiye sol tık");
+            label: "Tray left click";
             Select {
-                options: [@tr("Seçici"), @tr("Ayarlar")];
+                options: ["Picker", "Settings"];
                 selected <=> Store.tray-click;
                 box-width: 110px;
                 picked => { Ui.changed(); }
@@ -548,37 +534,37 @@ export component GeneralInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Fare");
+        title: "Mouse";
         IRow {
-            label: @tr("Ayrılınca kartı kapat");
+            label: "Close the card on leave";
             Toggle {
                 checked <=> Store.close-on-leave;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Gecikme");
+            label: "Delay";
             MiniSlider {
                 value <=> Store.leave-ms;
                 minimum: 200;
                 maximum: 3000;
                 step: 100;
                 enabled: Store.close-on-leave;
-                text: round(Store.leave-ms) + @tr(" ms");
+                text: round(Store.leave-ms) + " ms";
                 moved => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Tekerlek gezer");
-            note: @tr("Pilin ve kartın üstünde");
+            label: "Wheel switches";
+            note: "Over the pill and the card";
             Toggle {
                 checked <=> Store.wheel-switches;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Seçtiğim önde kalsın");
-            note: @tr("Yeni bir şey olana dek");
+            label: "Keep my pick in front";
+            note: "Until something new happens";
             Toggle {
                 checked <=> Store.keep-user-front;
                 toggled => { Ui.changed(); }
@@ -587,23 +573,23 @@ export component GeneralInspector inherits VerticalLayout {
     }
 }
 
-// ================================================================== 2 Medya
+// ================================================================== 2 Media
 
 export component MediaBody inherits VerticalLayout {
     alignment: start;
     H4 {
-        title: @tr("Uygulamalar");
-        count: Store.apps.length + @tr(" uygulama · tıkla: göster / gizle");
+        title: "Apps";
+        count: Store.apps.length + " apps · click: show / hide";
     }
     if Store.apps.length == 0: LRow {
-        title: @tr("Henüz uygulama yok");
-        sub: @tr("bir şey çalınca burada görünür");
+        title: "No apps yet";
+        sub: "shows up here once something plays";
         lead: 1;
         glyph: "\u{E8D6}";
     }
     for app[i] in Store.apps: LRow {
         title: app.name;
-        sub: app.current ? @tr("şu an çalıyor") : "";
+        sub: app.current ? "playing now" : "";
         selected: app.current;
         clickable: true;
         lead: 3;
@@ -614,16 +600,16 @@ export component MediaBody inherits VerticalLayout {
             Ui.changed();
         }
         Tag {
-            text: app.shown ? @tr("Gösteriliyor") : @tr("Gizli");
+            text: app.shown ? "Shown" : "Hidden";
             tint: app.shown ? Tags.green : Tags.red;
         }
     }
     H4 {
-        title: @tr("Pil düğmeleri");
-        count: @tr("3 seçenek");
+        title: "Pill buttons";
+        count: "3 options";
     }
     Tiles {
-        for o[i] in [{ t: @tr("Üç düğme"), s: @tr("önceki, oynat, sonraki"), n: 3 }, { t: @tr("Sadece oynat"), s: @tr("başlığa daha çok yer"), n: 1 }, { t: @tr("Düğmesiz"), s: @tr("yalnızca başlık"), n: 0 }]: Tile {
+        for o[i] in [{ t: "Three buttons", s: "previous, play, next", n: 3 }, { t: "Play only", s: "more room for the title", n: 1 }, { t: "No buttons", s: "title only", n: 0 }]: Tile {
             width: parent.tw;
             title: o.t;
             sub: o.s;
@@ -640,12 +626,12 @@ export component MediaBody inherits VerticalLayout {
         }
     }
     H4 {
-        title: @tr("Medya pili");
-        count: @tr("şu anki ayarlarla");
+        title: "Media pill";
+        count: "with the current settings";
     }
     LRow {
-        title: @tr("Örnek");
-        sub: Store.pill-artist ? @tr("sanatçıyla") : @tr("sanatçısız");
+        title: "Sample";
+        sub: Store.pill-artist ? "with the artist" : "without the artist";
         lead: 4;
         Pill { kind: 0; }
     }
@@ -655,10 +641,10 @@ export component MediaBody inherits VerticalLayout {
 export component MediaInspector inherits VerticalLayout {
     alignment: start;
     ISection {
-        title: @tr("Etkinlik");
+        title: "Activity";
         first: true;
         IRow {
-            label: @tr("Medya");
+            label: "Media";
             Toggle {
                 checked <=> Store.media-on;
                 toggled => { Ui.changed(); }
@@ -666,9 +652,9 @@ export component MediaInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Pil");
+        title: "Pill";
         IRow {
-            label: @tr("Sanatçıyı göster");
+            label: "Show the artist";
             Toggle {
                 checked <=> Store.pill-artist;
                 toggled => { Ui.changed(); }
@@ -677,32 +663,32 @@ export component MediaInspector inherits VerticalLayout {
         // The pill's lines come with the card's: dimmed while those are off.
         IRow {
             opacity: Store.media-lyrics ? 1 : 0.4;
-            label: @tr("Şarkı sözü");
-            note: @tr("Adın yerine o anki satır");
+            label: "Lyrics";
+            note: "The line on, in the title's place";
             Toggle {
                 checked <=> Store.pill-lyrics;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Ses dalgası");
-            note: @tr("Kapağın yanında, sesle oynar");
+            label: "Waveform";
+            note: "Beside the cover, moves with the sound";
             Toggle {
                 checked <=> Store.media-waveform;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Kayan başlık");
+            label: "Scrolling title";
             Select {
-                options: [@tr("Değişince"), @tr("Üstündeyken"), @tr("Kapalı")];
+                options: ["When it changes", "On hover", "Off"];
                 selected <=> Store.marquee;
                 box-width: 124px;
                 picked => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Kayma hızı");
+            label: "Scroll speed";
             MiniSlider {
                 value <=> Store.marquee-speed;
                 minimum: 15;
@@ -715,33 +701,33 @@ export component MediaInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Kart");
+        title: "Card";
         IRow {
-            label: @tr("Dalgalı çubuk");
+            label: "Wavy bar";
             Toggle {
                 checked <=> Store.card-wave;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Şarkı sözleri");
-            note: @tr("Eşzamanlı, lrclib.net'ten");
+            label: "Lyrics";
+            note: "Synced, from lrclib.net";
             Toggle {
                 checked <=> Store.media-lyrics;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Orta tıkla oynat");
+            label: "Middle-click to play";
             Toggle {
                 checked <=> Store.middle-click;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Duraklayınca kal");
+            label: "Stay when paused";
             Select {
-                options: [@tr("1 dk"), @tr("5 dk"), @tr("10 dk"), @tr("30 dk"), @tr("Hep")];
+                options: ["1 min", "5 min", "10 min", "30 min", "Always"];
                 selected <=> Store.paused-keep;
                 box-width: 84px;
                 picked => { Ui.changed(); }
@@ -749,11 +735,11 @@ export component MediaInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Ses çıkışları");
+        title: "Sound outputs";
         for d in Store.devices: IRow {
             label: d.name;
             if d.current: Tag {
-                text: @tr("Kullanılıyor");
+                text: "In use";
                 tint: Tags.yellow;
                 small: true;
             }
@@ -768,28 +754,28 @@ export component MediaInspector inherits VerticalLayout {
     }
 }
 
-// ================================================================== 3 Zamanlayıcı
+// ================================================================== 3 Timer
 
 export component TimerBody inherits VerticalLayout {
     alignment: start;
     H4 {
-        title: @tr("Pilde");
-        count: @tr("şu anki ayarlarla");
+        title: "In the pill";
+        count: "with the current settings";
     }
     LRow {
-        title: @tr("Zamanlayıcı");
-        sub: Store.timer-on ? @tr("örnek") : @tr("kapalı");
+        title: "Timer";
+        sub: Store.timer-on ? "sample" : "off";
         selected: true;
         Pill { kind: 1; }
     }
     LRow {
-        title: @tr("Kronometre");
-        sub: Store.stopwatch-on ? @tr("örnek") : @tr("kapalı");
+        title: "Stopwatch";
+        sub: Store.stopwatch-on ? "sample" : "off";
         Pill { kind: 2; }
     }
     H4 {
-        title: @tr("Hazır süreler");
-        count: Store.presets.length + @tr(" süre · en çok altı");
+        title: "Presets";
+        count: Store.presets.length + " durations · six at most";
     }
     // Three tiles a row, placed by hand (hidden elements would still take room in a layout).
     property <length> tw: (self.width - 20px - 24px) / 3;
@@ -802,8 +788,8 @@ export component TimerBody inherits VerticalLayout {
             y: Math.floor(i / 3) * (root.th + 12px);
             width: root.tw;
             height: self.preferred-height;
-            title: m + @tr(" dakika");
-            sub: @tr("seçicide");
+            title: m + " minutes";
+            sub: "in the picker";
             clickable: false;
             picture-height: 110px;
             Text {
@@ -824,8 +810,8 @@ export component TimerBody inherits VerticalLayout {
             y: Math.floor(Store.presets.length / 3) * (root.th + 12px);
             width: root.tw;
             height: self.preferred-height;
-            title: @tr("Süre ekle");
-            sub: @tr("dakika yaz, Enter");
+            title: "Add a duration";
+            sub: "type minutes, Enter";
             clickable: false;
             picture-height: 110px;
             Rectangle {
@@ -860,17 +846,17 @@ export component TimerBody inherits VerticalLayout {
 export component TimerInspector inherits VerticalLayout {
     alignment: start;
     ISection {
-        title: @tr("Etkinlik");
+        title: "Activity";
         first: true;
         IRow {
-            label: @tr("Zamanlayıcı");
+            label: "Timer";
             Toggle {
                 checked <=> Store.timer-on;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Kronometre");
+            label: "Stopwatch";
             Toggle {
                 checked <=> Store.stopwatch-on;
                 toggled => { Ui.changed(); }
@@ -878,9 +864,9 @@ export component TimerInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Süre dolunca");
+        title: "When time's up";
         IRow {
-            label: @tr("Alarm sesi");
+            label: "Alarm sound";
             HorizontalLayout {
                 spacing: 4px;
                 IconButton {
@@ -899,14 +885,14 @@ export component TimerInspector inherits VerticalLayout {
             }
         }
         IRow {
-            label: @tr("Kartı aç");
+            label: "Open the card";
             Toggle {
                 checked <=> Store.done-card;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Ekle düğmesi");
+            label: "Add button";
             Seg {
                 options: ["+1", "+5", "+10"];
                 selected <=> Store.add-minutes;
@@ -915,9 +901,9 @@ export component TimerInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Kronometre");
+        title: "Stopwatch";
         IRow {
-            label: @tr("Saliseyi göster");
+            label: "Show tenths";
             Toggle {
                 checked <=> Store.tenths;
                 toggled => { Ui.changed(); }
@@ -931,25 +917,25 @@ export component TimerInspector inherits VerticalLayout {
 export component BudsBody inherits VerticalLayout {
     alignment: start;
     H4 {
-        title: @tr("Pilde");
-        count: @tr("şu anki ayarlarla");
+        title: "In the pill";
+        count: "with the current settings";
     }
     LRow {
         title: "Galaxy Buds";
-        sub: Store.buds-on ? @tr("örnek") : @tr("kapalı");
+        sub: Store.buds-on ? "sample" : "off";
         selected: true;
         lead: 1;
         glyph: "\u{E7F6}";
         Pill { kind: 3; }
     }
     H4 {
-        title: @tr("Bağlanınca öne gel");
-        count: @tr("4 seçenek");
+        title: "Come forward on connect";
+        count: "4 options";
     }
     Tiles {
-        for o[i] in [{ n: "—", s: @tr("öne gelmez") }, { n: "5", s: @tr("saniye önde") }, { n: "15", s: @tr("saniye önde") }, { n: "30", s: @tr("saniye önde") }]: Tile {
+        for o[i] in [{ n: "—", s: "stays put" }, { n: "5", s: "seconds in front" }, { n: "15", s: "seconds in front" }, { n: "30", s: "seconds in front" }]: Tile {
             width: (Ui.pane-width - 40px - 36px) / 4;
-            title: i == 0 ? @tr("Hayır") : o.n + @tr(" sn");
+            title: i == 0 ? "No" : o.n + " s";
             sub: o.s;
             selected: Store.buds-front == i;
             picture-height: 110px;
@@ -973,7 +959,7 @@ export component BudsBody inherits VerticalLayout {
 export component BudsInspector inherits VerticalLayout {
     alignment: start;
     ISection {
-        title: @tr("Etkinlik");
+        title: "Activity";
         first: true;
         IRow {
             label: "Galaxy Buds";
@@ -983,8 +969,8 @@ export component BudsInspector inherits VerticalLayout {
             }
         }
         IRow {
-            label: @tr("Kulaklık");
-            note: Store.buds-device == 0 ? @tr("Bağlanan ilk Buds") : @tr("Yalnız bu cihaz");
+            label: "Earbuds";
+            note: Store.buds-device == 0 ? "The first Buds to connect" : "Only this device";
             Select {
                 options: Store.buds-devices;
                 current-text: Store.buds-devices[Store.buds-device];
@@ -994,10 +980,10 @@ export component BudsInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Pil uyarısı");
+        title: "Battery warning";
         IRow {
-            label: @tr("Düşük pil");
-            note: @tr("Altında öne gelir");
+            label: "Low battery";
+            note: "Comes forward below this";
             MiniSlider {
                 value <=> Store.buds-low;
                 minimum: 5;
@@ -1009,10 +995,10 @@ export component BudsInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Pilde");
+        title: "In the pill";
         IRow {
-            label: @tr("Kutu pilini göster");
-            note: @tr("Bir kulaklık kutudayken");
+            label: "Show the case battery";
+            note: "While a bud is in the case";
             Toggle {
                 checked <=> Store.buds-case;
                 toggled => { Ui.changed(); }
@@ -1020,10 +1006,10 @@ export component BudsInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Müzik");
+        title: "Music";
         IRow {
-            label: @tr("Kulaktan çıkınca duraklat");
-            note: @tr("Geri takınca devam eder");
+            label: "Pause when taken out";
+            note: "Plays again when put back";
             Toggle {
                 checked <=> Store.buds-ear-pause;
                 toggled => { Ui.changed(); }
@@ -1031,10 +1017,10 @@ export component BudsInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Bağlantı");
+        title: "Connection";
         IRow {
-            label: @tr("Kutu açılınca bağlanmayı öner");
-            note: @tr("Bağlı değilken pilde sorar");
+            label: "Offer to connect when the case opens";
+            note: "Asks in the pill while not connected";
             Toggle {
                 checked <=> Store.buds-offer;
                 toggled => { Ui.changed(); }
@@ -1043,7 +1029,7 @@ export component BudsInspector inherits VerticalLayout {
     }
 }
 
-// ================================================================== 5 Canlı maç
+// ================================================================== 5 Live match
 
 component TeamLead inherits Rectangle {
     in property <Team> team;
@@ -1071,12 +1057,12 @@ export component MatchBody inherits VerticalLayout {
     alignment: start;
     if Ui.query != "": VerticalLayout {
         H4 {
-            title: @tr("Sonuçlar");
-            count: Store.team-search-state == 1 ? @tr("aranıyor…") : Store.team-search-state == 3 ? @tr("ESPN'e ulaşılamadı") : Store.team-results.length + @tr(" takım · ESPN");
+            title: "Results";
+            count: Store.team-search-state == 1 ? "searching…" : Store.team-search-state == 3 ? "Couldn't reach ESPN" : Store.team-results.length + " teams · ESPN";
         }
         if Store.team-search-state == 2 && Store.team-results.length == 0: LRow {
-            title: @tr("Takım bulunamadı");
-            sub: @tr("başka bir ad dene");
+            title: "No team found";
+            sub: "try another name";
             lead: 1;
             glyph: "\u{E721}";
         }
@@ -1089,7 +1075,7 @@ export component MatchBody inherits VerticalLayout {
             clicked => { Store.team-added(t); }
             TeamLead { team: t; }
             if t.followed: Tag {
-                text: @tr("Takipte");
+                text: "Following";
                 tint: Tags.green;
             }
             if !t.followed && i == 0: Keycap { key: "↵"; }
@@ -1097,17 +1083,17 @@ export component MatchBody inherits VerticalLayout {
     }
     if Ui.query == "": VerticalLayout {
         H4 {
-            title: @tr("Maç pili");
-            count: @tr("şu anki ayarlarla");
+            title: "Match pill";
+            count: "with the current settings";
         }
         LRow {
-            title: Store.teams.length >= 2 ? Store.teams[0].name + " – " + Store.teams[1].name : @tr("Örnek maç");
-            sub: Store.match-on ? @tr("canlı, örnek") : @tr("kapalı");
+            title: Store.teams.length >= 2 ? Store.teams[0].name + " – " + Store.teams[1].name : "Sample match";
+            sub: Store.match-on ? "live, sample" : "off";
             selected: true;
             lead: Store.teams[0].has-crest ? 2 : 4;
             image: Store.teams[0].crest;
             Tag {
-                text: @tr("Canlı");
+                text: "Live";
                 tint: Tags.red;
             }
             Pill {
@@ -1126,8 +1112,8 @@ export component MatchBody inherits VerticalLayout {
             }
         }
         H4 {
-            title: @tr("Takip ettiklerin");
-            count: Store.teams.length + @tr(" takım");
+            title: "You follow";
+            count: Store.teams.length + " teams";
         }
         Rectangle {
             property <length> tw: (self.width - 20px - 24px) / 3;
@@ -1172,8 +1158,8 @@ export component MatchBody inherits VerticalLayout {
                 y: Math.floor(Store.teams.length / 3) * (parent.th + 12px);
                 width: parent.tw;
                 height: self.preferred-height;
-                title: @tr("Takım ekle");
-                sub: @tr("yukarıda ara");
+                title: "Add a team";
+                sub: "search above";
                 clicked => { Ui.focus-search(); }
                 Rectangle {
                     width: 44px;
@@ -1196,10 +1182,10 @@ export component MatchBody inherits VerticalLayout {
 export component MatchInspector inherits VerticalLayout {
     alignment: start;
     ISection {
-        title: @tr("Etkinlik");
+        title: "Activity";
         first: true;
         IRow {
-            label: @tr("Canlı maç");
+            label: "Live match";
             Toggle {
                 checked <=> Store.match-on;
                 toggled => { Ui.changed(); }
@@ -1207,20 +1193,20 @@ export component MatchInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Ne zaman");
+        title: "When";
         IRow {
-            label: @tr("Maçtan önce");
+            label: "Before the match";
             MiniSlider {
                 value <=> Store.show-before;
                 minimum: 0;
                 maximum: 180;
                 step: 15;
-                text: Store.show-before == 0 ? @tr("Başlayınca") : Fmt.minutes(Store.show-before);
+                text: Store.show-before == 0 ? "Once it starts" : Fmt.minutes(Store.show-before);
                 moved => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Bitince kalsın");
+            label: "Stay after the end";
             MiniSlider {
                 value <=> Store.keep-after;
                 minimum: 0;
@@ -1232,18 +1218,18 @@ export component MatchInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Anlar");
+        title: "Moments";
         IRow {
-            label: @tr("Rakip golünde de an");
-            note: @tr("Gol olunca pil kısa süre büyür");
+            label: "A moment for the opponent's goals too";
+            note: "The pill grows briefly on a goal";
             Toggle {
                 checked <=> Store.opponent-moment;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Gol sesi");
-            note: @tr("Takımın gol atınca");
+            label: "Goal sound";
+            note: "When your team scores";
             HorizontalLayout {
                 spacing: 4px;
                 IconButton {
@@ -1269,12 +1255,12 @@ export component MatchInspector inherits VerticalLayout {
 export component FullscreenBody inherits VerticalLayout {
     alignment: start;
     H4 {
-        title: @tr("İstisnalar");
-        count: Store.exceptions.length + @tr(" uygulama · tam ekranda da görünür");
+        title: "Exceptions";
+        count: Store.exceptions.length + " apps · shown in full screen too";
     }
     if Store.exceptions.length == 0: LRow {
-        title: @tr("Henüz istisna yok");
-        sub: @tr("yukarıya bir uygulama adı yaz");
+        title: "No exceptions yet";
+        sub: "type an app's name above";
         lead: 1;
         glyph: "\u{E737}";
     }
@@ -1285,7 +1271,7 @@ export component FullscreenBody inherits VerticalLayout {
         lead: 1;
         glyph: "\u{E737}";
         Tag {
-            text: @tr("Görünür");
+            text: "Visible";
             tint: Tags.green;
         }
         IconButton {
@@ -1294,8 +1280,8 @@ export component FullscreenBody inherits VerticalLayout {
         }
     }
     H4 {
-        title: @tr("Açık uygulamalar");
-        count: @tr("tıkla: istisna yap");
+        title: "Open apps";
+        count: "click: make an exception";
     }
     for a in Store.running-apps: LRow {
         title: a.id;
@@ -1305,7 +1291,7 @@ export component FullscreenBody inherits VerticalLayout {
         glyph: "\u{E737}";
         clicked => { Ui.error = Store.exception-added(a.id); }
         Small {
-            text: @tr("Ekle");
+            text: "Add";
             glyph: "\u{E710}";
             clicked => { Ui.error = Store.exception-added(a.id); }
         }
@@ -1316,11 +1302,11 @@ export component FullscreenBody inherits VerticalLayout {
 export component FullscreenInspector inherits VerticalLayout {
     alignment: start;
     ISection {
-        title: @tr("Etkinlik");
+        title: "Activity";
         first: true;
         IRow {
-            label: @tr("Tam ekranda gizle");
-            note: @tr("Oyun, video ya da sunum açıkken");
+            label: "Hide in full screen";
+            note: "While a game, video or presentation is full screen";
             Toggle {
                 checked <=> Store.fullscreen-hide;
                 toggled => { Ui.changed(); }
@@ -1329,7 +1315,7 @@ export component FullscreenInspector inherits VerticalLayout {
     }
 }
 
-// ================================================================== 7 Hakkında
+// ================================================================== 7 About
 
 export component AboutBody inherits VerticalLayout {
     alignment: start;
@@ -1358,8 +1344,8 @@ export component AboutBody inherits VerticalLayout {
         }
         Tile {
             width: parent.tw;
-            title: @tr("Maç verileri");
-            sub: @tr("skor, dakika, armalar");
+            title: "Match data";
+            sub: "score, minute, crests";
             clickable: false;
             Text {
                 text: "ESPN";
@@ -1370,8 +1356,8 @@ export component AboutBody inherits VerticalLayout {
         }
         Tile {
             width: parent.tw;
-            title: @tr("Esin kaynağı");
-            sub: @tr("Samsung'un Now Bar'ı");
+            title: "Inspired by";
+            sub: "Samsung's Now Bar";
             clickable: false;
             Text {
                 text: "One UI 9";
@@ -1382,12 +1368,12 @@ export component AboutBody inherits VerticalLayout {
         }
     }
     H4 {
-        title: @tr("Güncelleme");
-        count: Store.update-check ? @tr("günde bir kez GitHub'dan") : @tr("denetim kapalı");
+        title: "Updates";
+        count: Store.update-check ? "once a day from GitHub" : "checking is off";
     }
     // Installs what was found, else asks GitHub now; the line says what is under way and how it went.
     LRow {
-        title: Store.update-ready ? @tr("Güncelle") : @tr("Denetle");
+        title: Store.update-ready ? "Update" : "Check";
         sub: Store.update-line;
         clickable: !Store.update-busy;
         lead: 1;
@@ -1396,11 +1382,11 @@ export component AboutBody inherits VerticalLayout {
         if !Store.update-busy: Keycap { key: "↵"; }
     }
     H4 {
-        title: @tr("Dosyalar");
-        count: @tr("sorun bildirirken işine yarar");
+        title: "Files";
+        count: "handy when reporting a problem";
     }
     LRow {
-        title: @tr("Günlük");
+        title: "Log";
         sub: "%LOCALAPPDATA%\\Pebbly\\log.txt";
         clickable: true;
         lead: 1;
@@ -1409,7 +1395,7 @@ export component AboutBody inherits VerticalLayout {
         Keycap { key: "↵"; }
     }
     LRow {
-        title: @tr("Ayar dosyası");
+        title: "Settings file";
         sub: "%APPDATA%\\Pebbly\\settings.json";
         clickable: true;
         lead: 1;
@@ -1423,11 +1409,11 @@ export component AboutBody inherits VerticalLayout {
 export component AboutInspector inherits VerticalLayout {
     alignment: start;
     ISection {
-        title: @tr("Güncelleme");
+        title: "Updates";
         first: true;
         IRow {
-            label: @tr("Güncellemeleri denetle");
-            note: @tr("Günde bir kez GitHub'a sorar");
+            label: "Check for updates";
+            note: "Asks GitHub once a day";
             Toggle {
                 checked <=> Store.update-check;
                 toggled => { Ui.changed(); }
@@ -1435,9 +1421,9 @@ export component AboutInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Sıfırla");
+        title: "Reset";
         Text {
-            text: @tr("Bütün ayarlar ilk hallerine döner; takımlar, gizlenen uygulamalar ve istisnalar da silinir.");
+            text: "Every setting goes back to its default; teams, hidden apps and exceptions are removed too.";
             font-size: 13px;
             color: Theme.text2;
             wrap: word-wrap;
@@ -1450,7 +1436,7 @@ export component AboutInspector inherits VerticalLayout {
             border-width: 1px;
             border-color: Tags.red.with-alpha(0.3);
             Text {
-                text: @tr("Varsayılanlara dön…");
+                text: "Reset to defaults…";
                 font-size: 14px;
                 font-weight: 500;
                 color: Theme.danger;
@@ -1465,17 +1451,17 @@ export component AboutInspector inherits VerticalLayout {
     }
 }
 
-// ================================================================== 8 Sistem
+// ================================================================== 8 System
 
 export component SystemBody inherits VerticalLayout {
     alignment: start;
     H4 {
-        title: @tr("Pilde");
-        count: @tr("5 etkinlik · tıkla: aç / kapat");
+        title: "In the pill";
+        count: "5 activities · click: on / off";
     }
     LRow {
-        title: @tr("Ses seviyesi");
-        sub: Store.volume-moment ? @tr("ses değişince, bir an") : @tr("kapalı");
+        title: "Volume";
+        sub: Store.volume-moment ? "when it changes, for a moment" : "off";
         clickable: true;
         lead: 1;
         glyph: "\u{E767}";
@@ -1489,8 +1475,8 @@ export component SystemBody inherits VerticalLayout {
         }
     }
     LRow {
-        title: @tr("Şarj");
-        sub: Store.power-moment ? @tr("takınca ve pil azalınca") : @tr("kapalı");
+        title: "Charging";
+        sub: Store.power-moment ? "plugged in, and when low" : "off";
         clickable: true;
         lead: 1;
         glyph: "\u{EBB3}";
@@ -1504,8 +1490,8 @@ export component SystemBody inherits VerticalLayout {
         }
     }
     LRow {
-        title: @tr("Mikrofon / kamera");
-        sub: Store.privacy-on ? @tr("kullanılırken") : @tr("kapalı");
+        title: "Microphone / camera";
+        sub: Store.privacy-on ? "while in use" : "off";
         clickable: true;
         lead: 1;
         glyph: "\u{E720}";
@@ -1519,8 +1505,8 @@ export component SystemBody inherits VerticalLayout {
         }
     }
     LRow {
-        title: @tr("Diğer kulaklıklar");
-        sub: Store.headsets-on ? @tr("Bluetooth, piliyle") : @tr("kapalı");
+        title: "Other headphones";
+        sub: Store.headsets-on ? "Bluetooth, with battery" : "off";
         clickable: true;
         lead: 1;
         glyph: "\u{E7F6}";
@@ -1534,11 +1520,11 @@ export component SystemBody inherits VerticalLayout {
         }
     }
     LRow {
-        title: @tr("Saat ve hava");
+        title: "Clock and weather";
         // With a city the weather can also wait at the back of the stack.
-        property <string> when: Store.place-name == "" ? (Store.idle-clock ? @tr("boştayken") : "")
-            : Store.idle-clock && Store.weather-in-stack ? @tr("hep") : Store.idle-clock ? @tr("boştayken") : Store.weather-in-stack ? @tr("yığında") : "";
-        sub: self.when == "" ? @tr("kapalı") : Store.place-name != "" ? self.when + " · " + Store.place-name : self.when;
+        property <string> when: Store.place-name == "" ? (Store.idle-clock ? "when idle" : "")
+            : Store.idle-clock && Store.weather-in-stack ? "always" : Store.idle-clock ? "when idle" : Store.weather-in-stack ? "in the stack" : "";
+        sub: self.when == "" ? "off" : Store.place-name != "" ? self.when + " · " + Store.place-name : self.when;
         clickable: true;
         lead: 1;
         glyph: "\u{E121}";
@@ -1553,12 +1539,12 @@ export component SystemBody inherits VerticalLayout {
         }
     }
     H4 {
-        title: @tr("Uygulama bildirimleri");
-        count: Store.api-on ? Store.api-apps.length + @tr(" uygulama · tıkla: izin ver / engelle") : @tr("kapalı");
+        title: "App notifications";
+        count: Store.api-on ? Store.api-apps.length + " apps · click: allow / block" : "off";
     }
     if Store.api-apps.length == 0: LRow {
-        title: @tr("Henüz uygulama yok");
-        sub: Store.api-on ? @tr("bir uygulama sorunca burada görünür") : @tr("sağdan aç");
+        title: "No apps yet";
+        sub: Store.api-on ? "an app shows here once it asks" : "turn it on at the right";
         lead: 1;
         glyph: "\u{EA8F}";
     }
@@ -1572,7 +1558,7 @@ export component SystemBody inherits VerticalLayout {
         opacity: Store.api-on ? 1 : 0.4;
         clicked => { Store.api-app-toggled(app.id, !app.shown); }
         Tag {
-            text: app.shown ? @tr("İzinli") : @tr("Engelli");
+            text: app.shown ? "Allowed" : "Blocked";
             tint: app.shown ? Tags.green : Tags.red;
         }
         IconButton {
@@ -1590,9 +1576,9 @@ component CityPicker inherits VerticalLayout {
     // Still editable with the clock and the stack both off, only dimmed.
     opacity: Store.idle-clock || Store.weather-in-stack ? 1 : 0.4;
     IRow {
-        label: @tr("Şehir");
-        note: root.picked ? "" : Store.city-search-state == 1 ? @tr("Aranıyor…") : Store.city-search-state == 3 ? @tr("Bağlantı kurulamadı")
-            : Store.city-search-state == 2 && Store.city-results.length == 0 ? @tr("Bulunamadı") : Store.city-search-state == 2 ? @tr("Birini seç") : @tr("Ad yaz, Enter");
+        label: "City";
+        note: root.picked ? "" : Store.city-search-state == 1 ? "Searching…" : Store.city-search-state == 3 ? "Couldn't connect"
+            : Store.city-search-state == 2 && Store.city-results.length == 0 ? "Not found" : Store.city-search-state == 2 ? "Pick one" : "Type a name, Enter";
         if root.picked: HorizontalLayout {
             spacing: 2px;
             HorizontalLayout {
@@ -1647,7 +1633,7 @@ component CityPicker inherits VerticalLayout {
                 x: 27px;
                 width: parent.width - 37px;
                 height: parent.height;
-                text: @tr("İzmir, Berlin…");
+                text: "London, Berlin…";
                 font-size: 13.5px;
                 color: Theme.text3;
                 vertical-alignment: center;
@@ -1726,11 +1712,11 @@ component CityPicker inherits VerticalLayout {
 export component SystemInspector inherits VerticalLayout {
     alignment: start;
     ISection {
-        title: @tr("Ses seviyesi");
+        title: "Volume";
         first: true;
         IRow {
-            label: @tr("Ses seviyesini göster");
-            note: @tr("Ses değişince kısa bir an pilde");
+            label: "Show the volume";
+            note: "Briefly, when it changes";
             Toggle {
                 checked <=> Store.volume-moment;
                 toggled => { Ui.changed(); }
@@ -1738,18 +1724,18 @@ export component SystemInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Şarj");
+        title: "Charging";
         IRow {
-            label: @tr("Şarjı göster");
-            note: @tr("Takınca ve pil azalınca bir an");
+            label: "Show charging";
+            note: "Plugged in, and when low";
             Toggle {
                 checked <=> Store.power-moment;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Düşük pil");
-            note: @tr("Altına inince uyarır");
+            label: "Low battery";
+            note: "Warns below this";
             MiniSlider {
                 value <=> Store.power-low;
                 minimum: 5;
@@ -1762,10 +1748,10 @@ export component SystemInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Mikrofon / kamera");
+        title: "Microphone / camera";
         IRow {
-            label: @tr("Kullanımı göster");
-            note: @tr("Bir uygulama kullanırken pilde");
+            label: "Show use";
+            note: "In the pill while an app uses them";
             Toggle {
                 checked <=> Store.privacy-on;
                 toggled => { Ui.changed(); }
@@ -1773,10 +1759,10 @@ export component SystemInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Diğer kulaklıklar");
+        title: "Other headphones";
         IRow {
-            label: @tr("Kulaklıkları göster");
-            note: @tr("Galaxy Buds dışındakiler, piliyle");
+            label: "Show headphones";
+            note: "Other than Galaxy Buds, with battery";
             Toggle {
                 checked <=> Store.headsets-on;
                 toggled => { Ui.changed(); }
@@ -1784,18 +1770,18 @@ export component SystemInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Ekran görüntüleri");
+        title: "Screenshots";
         IRow {
-            label: @tr("Pilde göster");
-            note: @tr("ShareX ve Ekran Alıntısı Aracı");
+            label: "Show in the pill";
+            note: "ShareX and the Snipping Tool";
             Toggle {
                 checked <=> Store.capture-moment;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Rafa ekle");
-            note: @tr("Sonra sürükleyip atmak için");
+            label: "Add to the shelf";
+            note: "To drag and drop later";
             Toggle {
                 checked <=> Store.capture-to-shelf;
                 toggled => { Ui.changed(); }
@@ -1803,10 +1789,10 @@ export component SystemInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Dosya kopyalama");
+        title: "File copies";
         IRow {
-            label: @tr("İlerlemeyi göster");
-            note: @tr("Explorer'ın penceresi küçültülse de");
+            label: "Show the progress";
+            note: "Even with its window minimised";
             Toggle {
                 checked <=> Store.transfer-on;
                 toggled => { Ui.changed(); }
@@ -1814,26 +1800,26 @@ export component SystemInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Canlı etkinlikler");
+        title: "Live activities";
         IRow {
-            label: @tr("Canlı etkinlikler");
-            note: @tr("Betikler ve Claude Code pilde");
+            label: "Live activities";
+            note: "Scripts and Claude Code in the pill";
             Toggle {
                 checked <=> Store.live-on;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Claude izinleri");
-            note: @tr("Kartta İzin ver / Reddet");
+            label: "Claude permissions";
+            note: "Allow / Deny on the card";
             Toggle {
                 checked <=> Store.claude-ask;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Bekleme");
-            note: @tr("Sonra Claude sorar");
+            label: "Wait";
+            note: "Then Claude asks";
             MiniSlider {
                 value <=> Store.claude-ask-wait;
                 minimum: 10;
@@ -1845,9 +1831,9 @@ export component SystemInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Uygulama bildirimleri");
+        title: "App notifications";
         IRow {
-            label: @tr("Uygulama bildirimleri");
+            label: "App notifications";
             note: Store.api-address;
             Toggle {
                 checked <=> Store.api-on;
@@ -1855,7 +1841,7 @@ export component SystemInspector inherits VerticalLayout {
             }
         }
         Text {
-            text: @tr("Açıkken, izin verdiğin uygulamalar pilde bildirim gösterebilir. Hangi uygulamalara izin verdiğin ve gösterdikleri senin sorumluluğunda; Pebbly yalnızca gösterir.");
+            text: "While it's on, the apps you allow can show notifications in the pill. Which apps you allow, and what they show, is your responsibility; Pebbly only shows it.";
             font-size: 13px;
             color: Theme.text2;
             wrap: word-wrap;
@@ -1865,16 +1851,16 @@ export component SystemInspector inherits VerticalLayout {
     ISection {
         title: "Now Brief";
         IRow {
-            label: @tr("Sabah aç");
-            note: @tr("Günün ilk kilit açılışında");
+            label: "Open in the morning";
+            note: "At the day's first unlock";
             Toggle {
                 checked <=> Store.brief-morning;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Adın");
-            note: @tr("Selamlamada");
+            label: "Your name";
+            note: "In the greeting";
             // The city box's look, without its icon.
             Rectangle {
                 width: 140px;
@@ -1891,7 +1877,7 @@ export component SystemInspector inherits VerticalLayout {
                     x: 10px;
                     width: parent.width - 20px;
                     height: parent.height;
-                    text: Store.windows-name != "" ? Store.windows-name : @tr("Ad");
+                    text: Store.windows-name != "" ? Store.windows-name : "Name";
                     font-size: 13.5px;
                     color: Theme.text3;
                     vertical-alignment: center;
@@ -1911,8 +1897,8 @@ export component SystemInspector inherits VerticalLayout {
             }
         }
         IRow {
-            label: @tr("Sen yokken");
-            note: @tr("Kilidi açınca, kilitliyken olanlar");
+            label: "While you were away";
+            note: "On unlock: what happened meanwhile";
             Toggle {
                 checked <=> Store.away-summary;
                 toggled => { Ui.changed(); }
@@ -1920,10 +1906,10 @@ export component SystemInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Saat ve hava");
+        title: "Clock and weather";
         IRow {
-            label: @tr("Boşta göster");
-            note: @tr("Etkinlik yokken pil gizlenmez");
+            label: "Show when idle";
+            note: "The pill stays when nothing's on";
             Toggle {
                 checked <=> Store.idle-clock;
                 toggled => { Ui.changed(); }
@@ -1932,8 +1918,8 @@ export component SystemInspector inherits VerticalLayout {
         // These two act on a place's weather: dimmed until there is one.
         IRow {
             opacity: Store.place-name != "" ? 1 : 0.4;
-            label: @tr("Hep göster");
-            note: @tr("Diğerlerinin arkasında, yığında");
+            label: "Always show";
+            note: "Behind the others, in the stack";
             Toggle {
                 checked <=> Store.weather-in-stack;
                 toggled => { Ui.changed(); }
@@ -1941,16 +1927,16 @@ export component SystemInspector inherits VerticalLayout {
         }
         IRow {
             opacity: Store.place-name != "" ? 1 : 0.4;
-            label: @tr("Hava efektleri");
-            note: @tr("Kar, yağmur, güneş, yıldız");
+            label: "Weather effects";
+            note: "Snow, rain, sun, stars";
             Toggle {
                 checked <=> Store.weather-effects;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Konumumu kullan");
-            note: Store.city.name != "" ? @tr("Seçili şehir öncelikli") : Store.weather-locate ? Store.located : @tr("Kapalı");
+            label: "Use my location";
+            note: Store.city.name != "" ? "The picked city comes first" : Store.weather-locate ? Store.located : "Off";
             Toggle {
                 checked <=> Store.weather-locate;
                 toggled => { Ui.changed(); }
@@ -1958,16 +1944,16 @@ export component SystemInspector inherits VerticalLayout {
         }
         CityPicker { }
         IRow {
-            label: @tr("Yağmur uyarısı");
-            note: Store.place-name != "" ? @tr("Başlamadan önce bir an") : @tr("Bir şehir seç");
+            label: "Rain warning";
+            note: Store.place-name != "" ? "A moment before it starts" : "Pick a city";
             Toggle {
                 checked <=> Store.rain-moment;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Hava uyarıları");
-            note: Store.place-name != "" ? @tr("Fırtına, rüzgâr, sıcak, don, hava kalitesi") : @tr("Bir şehir seç");
+            label: "Weather alerts";
+            note: Store.place-name != "" ? "Storm, wind, heat, frost, air quality" : "Pick a city";
             Toggle {
                 checked <=> Store.weather-alerts;
                 toggled => { Ui.changed(); }
@@ -1981,12 +1967,12 @@ export component SystemInspector inherits VerticalLayout {
 export component GamesBody inherits VerticalLayout {
     alignment: start;
     H4 {
-        title: @tr("Pilde");
-        count: @tr("2 an · tıkla: aç / kapat");
+        title: "In the pill";
+        count: "2 moments · click: on / off";
     }
     LRow {
-        title: @tr("İndirmeler");
-        sub: Store.games-downloads ? @tr("ilerleme, hız") : @tr("kapalı");
+        title: "Downloads";
+        sub: Store.games-downloads ? "progress, speed" : "off";
         clickable: true;
         lead: 1;
         glyph: "\u{E896}";
@@ -2000,8 +1986,8 @@ export component GamesBody inherits VerticalLayout {
         }
     }
     LRow {
-        title: @tr("Oyun süresi");
-        sub: Store.games-playtime ? @tr("oynarken ve sonra") : @tr("kapalı");
+        title: "Play time";
+        sub: Store.games-playtime ? "while playing and after" : "off";
         clickable: true;
         lead: 1;
         glyph: "\u{E823}";
@@ -2015,12 +2001,12 @@ export component GamesBody inherits VerticalLayout {
         }
     }
     H4 {
-        title: @tr("Kütüphaneler");
-        count: @tr("bu bilgisayarda");
+        title: "Libraries";
+        count: "on this PC";
     }
     LRow {
         title: "Steam";
-        sub: !Store.games-steam ? @tr("kapalı") : Store.steam-library != "" ? Store.steam-library : @tr("bulunamadı");
+        sub: !Store.games-steam ? "off" : Store.steam-library != "" ? Store.steam-library : "not found";
         clickable: true;
         lead: 3;
         letter: "S";
@@ -2033,7 +2019,7 @@ export component GamesBody inherits VerticalLayout {
     }
     LRow {
         title: "Epic Games";
-        sub: !Store.games-epic ? @tr("kapalı") : Store.epic-library != "" ? Store.epic-library : @tr("bulunamadı");
+        sub: !Store.games-epic ? "off" : Store.epic-library != "" ? Store.epic-library : "not found";
         clickable: true;
         lead: 3;
         letter: "E";
@@ -2050,11 +2036,11 @@ export component GamesBody inherits VerticalLayout {
 export component GamesInspector inherits VerticalLayout {
     alignment: start;
     ISection {
-        title: @tr("Mağazalar");
+        title: "Stores";
         first: true;
         IRow {
             label: "Steam";
-            note: @tr("Kayıt defteri ve kütüphane dosyaları");
+            note: "The registry and library files";
             Toggle {
                 checked <=> Store.games-steam;
                 toggled => { Ui.changed(); }
@@ -2062,7 +2048,7 @@ export component GamesInspector inherits VerticalLayout {
         }
         IRow {
             label: "Epic Games";
-            note: @tr("Yeni Epic launcher'ın klasörü");
+            note: "The new Epic launcher's folder";
             Toggle {
                 checked <=> Store.games-epic;
                 toggled => { Ui.changed(); }
@@ -2070,18 +2056,18 @@ export component GamesInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Pilde");
+        title: "In the pill";
         IRow {
-            label: @tr("İndirmeler");
-            note: @tr("İlerleme, hız ve duraklatma");
+            label: "Downloads";
+            note: "Progress, speed and pause";
             Toggle {
                 checked <=> Store.games-downloads;
                 toggled => { Ui.changed(); }
             }
         }
         IRow {
-            label: @tr("Oyun süresi");
-            note: @tr("Tam ekran değilken pilde");
+            label: "Play time";
+            note: "In the pill when not full screen";
             Toggle {
                 checked <=> Store.games-playtime;
                 toggled => { Ui.changed(); }
@@ -2089,10 +2075,10 @@ export component GamesInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Tam ekran");
+        title: "Full screen";
         IRow {
-            label: @tr("Oyun içi ada");
-            note: @tr("Acil anlar üstte, tıklamayı geçirir");
+            label: "In-game island";
+            note: "Urgent moments on top, clicks pass through";
             Toggle {
                 checked <=> Store.island-on;
                 toggled => { Ui.changed(); }
@@ -2106,12 +2092,12 @@ export component GamesInspector inherits VerticalLayout {
 export component WellbeingBody inherits VerticalLayout {
     alignment: start;
     H4 {
-        title: @tr("Bugün");
+        title: "Today";
         count: Store.usage-total;
     }
     if Store.usage-apps.length == 0: LRow {
-        title: @tr("Henüz ekran süresi yok");
-        sub: Store.wellbeing-on ? @tr("uygulamalar öndeyken sayılır") : @tr("kapalı");
+        title: "No screen time yet";
+        sub: Store.wellbeing-on ? "apps count while in front" : "off";
         lead: 1;
         glyph: "\u{E95E}";
     }
@@ -2158,7 +2144,7 @@ export component WellbeingBody inherits VerticalLayout {
             VerticalLayout {
                 alignment: center;
                 Select {
-                    options: [@tr("Sınır yok"), @tr("30 dk"), @tr("1 sa"), @tr("2 sa"), @tr("3 sa"), @tr("4 sa")];
+                    options: ["No limit", "30 min", "1 h", "2 h", "3 h", "4 h"];
                     selected: a.limit;
                     box-width: 112px;
                     picked(i) => { Store.limit-set(a.exe, i); }
@@ -2172,11 +2158,11 @@ export component WellbeingBody inherits VerticalLayout {
 export component WellbeingInspector inherits VerticalLayout {
     alignment: start;
     ISection {
-        title: @tr("Dijital Denge");
+        title: "Digital Wellbeing";
         first: true;
         IRow {
-            label: @tr("Ekran süresini say");
-            note: @tr("Bu bilgisayarda kalır, bir hafta");
+            label: "Count screen time";
+            note: "Stays on this PC, for a week";
             Toggle {
                 checked <=> Store.wellbeing-on;
                 toggled => { Ui.changed(); }
@@ -2184,8 +2170,8 @@ export component WellbeingInspector inherits VerticalLayout {
         }
         IRow {
             opacity: Store.wellbeing-on ? 1 : 0.4;
-            label: @tr("Now Brief'te göster");
-            note: @tr("Dünün ya da bugünün toplamı");
+            label: "Show in Now Brief";
+            note: "Yesterday's or today's total";
             Toggle {
                 checked <=> Store.wellbeing-in-brief;
                 toggled => { Ui.changed(); }
@@ -2193,11 +2179,11 @@ export component WellbeingInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Sınırlar");
+        title: "Limits";
         IRow {
             opacity: Store.wellbeing-on ? 1 : 0.4;
-            label: @tr("Sınır uyarıları");
-            note: @tr("Sınırı geçince pilde bir an");
+            label: "Limit alerts";
+            note: "A moment in the pill past a limit";
             Toggle {
                 checked <=> Store.wellbeing-limit-moments;
                 toggled => { Ui.changed(); }
@@ -2205,10 +2191,10 @@ export component WellbeingInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: @tr("Müzik");
+        title: "Music";
         IRow {
-            label: @tr("Haftanın müziği");
-            note: @tr("Çalanlar bu bilgisayarda sayılır");
+            label: "The week's music";
+            note: "Counted on this PC";
             Toggle {
                 checked <=> Store.music-week;
                 toggled => { Ui.changed(); }

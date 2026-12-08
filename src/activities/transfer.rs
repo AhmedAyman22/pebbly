@@ -5,7 +5,7 @@
 use std::collections::VecDeque;
 
 use super::games::played_text;
-use crate::i18n::{percent, tr, trf};
+use crate::text::percent;
 
 /// A finished copy says so this long.
 pub const TRANSFER_DONE_MS: u64 = 4000;
@@ -80,21 +80,21 @@ impl Pace {
     }
 }
 
-/// "Kopyalanıyor", "Taşınıyor", "Siliniyor".
+/// "Copying", "Moving", "Deleting".
 pub fn verb(kind: TransferKind) -> &'static str {
     match kind {
-        TransferKind::Copy => tr("Kopyalanıyor"),
-        TransferKind::Move => tr("Taşınıyor"),
-        TransferKind::Delete => tr("Siliniyor"),
+        TransferKind::Copy => "Copying",
+        TransferKind::Move => "Moving",
+        TransferKind::Delete => "Deleting",
     }
 }
 
-/// "Kopyalama bitti", "Taşıma bitti", "Silme bitti".
+/// "Copy finished", "Move finished", "Delete finished".
 pub fn done_text(kind: TransferKind) -> &'static str {
     match kind {
-        TransferKind::Copy => tr("Kopyalama bitti"),
-        TransferKind::Move => tr("Taşıma bitti"),
-        TransferKind::Delete => tr("Silme bitti"),
+        TransferKind::Copy => "Copy finished",
+        TransferKind::Move => "Move finished",
+        TransferKind::Delete => "Delete finished",
     }
 }
 
@@ -102,7 +102,7 @@ pub fn done_text(kind: TransferKind) -> &'static str {
 pub fn pill_detail(pct: u8, left_s: Option<u64>) -> String {
     match left_s {
         None => percent(pct),
-        Some(s) if s < 60 => trf("{} · 1 dk'dan az", &[&percent(pct)]),
+        Some(s) if s < 60 => crate::text::fill("{} · under a min", &[&percent(pct)]),
         Some(s) => format!("{} · {}", percent(pct), played_text(s as i64)),
     }
 }
@@ -157,13 +157,13 @@ mod tests {
 
     #[test]
     fn words() {
-        assert_eq!(pill_detail(45, None), "%45");
-        assert_eq!(pill_detail(45, Some(30)), "%45 · 1 dk'dan az");
-        assert_eq!(pill_detail(45, Some(130)), "%45 · 2 dk");
-        assert_eq!((verb(TransferKind::Copy), done_text(TransferKind::Move)), ("Kopyalanıyor", "Taşıma bitti"));
-        crate::i18n::in_language(crate::i18n::Language::English, || {
+        assert_eq!(pill_detail(45, None), "45%");
+        assert_eq!(pill_detail(45, Some(30)), "45% · under a min");
+        assert_eq!(pill_detail(45, Some(130)), "45% · 2 min");
+        assert_eq!((verb(TransferKind::Copy), done_text(TransferKind::Move)), ("Copying", "Move finished"));
+        {
             assert_eq!(pill_detail(45, Some(130)), "45% · 2 min");
             assert_eq!(verb(TransferKind::Copy), "Copying");
-        });
+        };
     }
 }

@@ -336,12 +336,12 @@ mod tests {
     #[test]
     fn an_allowed_app_shows_at_once() {
         let (mut desk, mut live) = (Desk::default(), LiveSet::default());
-        let (c, rx) = call(&ekin(), r#"{"app":"Ekin","title":"Yedek bitti","text":"12 dosya"}"#);
+        let (c, rx) = call(&ekin(), r#"{"app":"Ekin","title":"Backup done","text":"12 files"}"#);
         desk.take(c, &mut live, &allowed(&[ekin()]), true, 1_000);
         let (status, body) = heard(&rx).unwrap();
         assert_eq!((status, body.contains(r#""id":"n1""#)), (200, true), "{body}");
         let item = &live.items()[0];
-        assert_eq!((item.title.as_str(), item.text.as_str(), item.until_ms), ("Yedek bitti", "12 dosya", Some(6_000)));
+        assert_eq!((item.title.as_str(), item.text.as_str(), item.until_ms), ("Backup done", "12 files", Some(6_000)));
         assert_eq!(item.app.as_ref().map(|a| (a.client_id.as_str(), a.prompt, a.owner.as_str())), Some(("n1", false, ekin().key().as_str())));
     }
 
@@ -418,13 +418,13 @@ mod tests {
     fn a_click_goes_to_the_waiting_request_else_to_the_queue() {
         let (mut desk, mut live) = (Desk::default(), LiveSet::default());
         let ok = allowed(&[ekin()]);
-        let ask = r#"{"app":"Ekin","title":"Deploy?","id":"d1","wait":30,"buttons":[{"id":"no","label":"Hayır"},{"id":"yes","label":"Evet","uri":"https://ornek.test"}]}"#;
+        let ask = r#"{"app":"Ekin","title":"Deploy?","id":"d1","wait":30,"buttons":[{"id":"no","label":"No"},{"id":"yes","label":"Yes","uri":"https://example.test"}]}"#;
         let (c, rx) = call(&ekin(), ask);
         desk.take(c, &mut live, &ok, true, 1_000);
         assert_eq!(heard(&rx), Some((0, "shown".into())));
         let key = live.items()[0].key;
         assert_eq!(desk.click(key, 1, &mut live, 1_500), None, "too soon");
-        assert_eq!(desk.click(key, 1, &mut live, 2_100).as_deref(), Some("https://ornek.test"));
+        assert_eq!(desk.click(key, 1, &mut live, 2_100).as_deref(), Some("https://example.test"));
         let (status, body) = heard(&rx).unwrap();
         assert!(status == 200 && body.contains(r#""button":"yes""#) && body.contains(r#""id":"d1""#), "{body}");
         assert!(live.items().is_empty(), "a notification goes once answered");
@@ -448,8 +448,8 @@ mod tests {
         let (mut desk, mut live) = (Desk::default(), LiveSet::default());
         let ok = allowed(&[ekin()]);
         let (tx, _rx) = channel();
-        let mut req = crate::activities::api::parse_activity("yedek", br#"{"app":"Ekin","title":"Yedekleme","buttons":[{"id":"stop","label":"Durdur"}]}"#).unwrap();
-        req.id = Some("yedek".into());
+        let mut req = crate::activities::api::parse_activity("backup", br#"{"app":"Ekin","title":"Backing up","buttons":[{"id":"stop","label":"Stop"}]}"#).unwrap();
+        req.id = Some("backup".into());
         desk.take(ApiCall { caller: ekin(), what: ApiWhat::Show { req: Box::new(req), icon: None, exe_icon: None }, reply: tx }, &mut live, &ok, true, 1_000);
         let (c, events) = events_call(&ekin(), 30);
         desk.take(c, &mut live, &ok, true, 1_100);
@@ -488,8 +488,8 @@ mod tests {
         // A progress updater waiting a second on each update: its waiters don't pile up.
         for n in 0..50u64 {
             let (tx, _rx) = channel();
-            let mut req = crate::activities::api::parse_activity("yedek", br#"{"app":"Ekin","title":"t","wait":1,"buttons":[{"id":"stop","label":"Durdur"}]}"#).unwrap();
-            req.id = Some("yedek".into());
+            let mut req = crate::activities::api::parse_activity("backup", br#"{"app":"Ekin","title":"t","wait":1,"buttons":[{"id":"stop","label":"Stop"}]}"#).unwrap();
+            req.id = Some("backup".into());
             desk.take(ApiCall { caller: ekin(), what: ApiWhat::Show { req: Box::new(req), icon: None, exe_icon: None }, reply: tx }, &mut live, &ok, true, 1_000 + n * 100);
         }
         assert_eq!(desk.waiting(), 50);
@@ -523,7 +523,7 @@ mod tests {
         desk.take(c, &mut live, &allowed(&[ekin()]), false, 1_000);
         assert_eq!(heard(&rx).map(|h| h.0), Some(503), "Pebbly is switched off");
         let (tx, rx) = channel();
-        let req = crate::activities::api::parse_activity("yedek", br#"{"app":"Ekin","state":"clear"}"#).unwrap();
+        let req = crate::activities::api::parse_activity("backup", br#"{"app":"Ekin","state":"clear"}"#).unwrap();
         desk.take(ApiCall { caller: ekin(), what: ApiWhat::Show { req: Box::new(req), icon: None, exe_icon: None }, reply: tx }, &mut live, &[], true, 1_000);
         assert_eq!(heard(&rx).map(|h| h.0), Some(200), "an unknown app clearing nothing isn't asked");
         assert!(live.items().is_empty());
