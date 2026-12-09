@@ -105,7 +105,14 @@ pub struct MediaCard {
     pub spotify: bool,
     /// The heart is full: the track is in the user's liked songs.
     pub liked: bool,
+    /// Spotify's volume (0–1, its own slider's); `None` hides the volume button.
+    pub app_volume: Option<f32>,
+    /// The volume button is on: its slider shows under the buttons.
+    pub volume_open: bool,
 }
+
+/// The media player's volume row adds this much height.
+const MEDIA_VOLUME_ROW_DIP: f32 = 40.0;
 
 /// The lyric lines around the position: the one before (dim), the one on, the next (dim), and
 /// the one before that, leaving at the top while a new line comes in.
@@ -217,7 +224,7 @@ fn output_icon(kind: OutputKind, earbuds: bool) -> Icon {
 impl MediaCard {
     pub fn new(m: MediaSnapshot, now_filetime: i64, output: Option<String>, seeking: Option<f32>, pages: (usize, usize), hold: Option<SeekHold>) -> Self {
         let position = m.timeline.as_ref().and_then(|t| shown_position(t, hold, now_filetime));
-        MediaCard { m, position, output, seeking, pages, page: MediaPage::Player, lyrics: None, show_lyrics: false, pinned: false, repeat_one: false, spotify: false, liked: false }
+        MediaCard { m, position, output, seeking, pages, page: MediaPage::Player, lyrics: None, show_lyrics: false, pinned: false, repeat_one: false, spotify: false, liked: false, app_volume: None, volume_open: false }
     }
 }
 
@@ -739,6 +746,8 @@ pub enum CardAction {
     Like,
     /// Spotify's queue button: the queue page.
     Queue,
+    /// Spotify's volume button: shows or hides its slider.
+    Volume,
     /// A queue row: play it now (skipping to it).
     QueuePlay(usize),
     /// The queue page's "Add link": the Spotify link on the clipboard joins the queue.
@@ -836,7 +845,7 @@ pub fn card_size_dip(c: &CardContent) -> (f32, f32) {
         }
         CardContent::Picker(_) => (370.0, 260.0),
         CardContent::Media(t) => match t.page {
-            MediaPage::Player => (MEDIA_W_DIP, 350.0 - (MEDIA_BAND_TALL_DIP - MEDIA_BAND_H_DIP)),
+            MediaPage::Player => (MEDIA_W_DIP, 350.0 - (MEDIA_BAND_TALL_DIP - MEDIA_BAND_H_DIP) + if t.volume_open && t.app_volume.is_some() { MEDIA_VOLUME_ROW_DIP } else { 0.0 }),
             // The output list keeps its own, narrower layout.
             MediaPage::Output(_) | MediaPage::Queue(_) => (340.0, 350.0),
         },
@@ -2487,6 +2496,16 @@ impl Painter<'_, '_> {
             self.ink.text(&glyph(Icon::Queue).to_string(), queue, &TextStyle::new(Face::Icons, Weight::Regular, d(13.0), white(1.0)).centered())?;
             self.hits.push((queue, CardAction::Queue));
             chips_right = queue.left - d(8.0);
+            // The volume button, white while its slider is out (the way the pin shows it's on).
+            if let Some(v) = card.app_volume {
+                let button = rect(chips_right - d(28.0), band.top + d(12.0), d(28.0), d(28.0));
+                self.ink.rrect(button, d(14.0), if card.volume_open { white(0.92) } else { [0.0, 0.0, 0.0, 0.45] })?;
+                let tint = if card.volume_open { rgba(0x12, 0x12, 0x12, 1.0) } else { white(1.0) };
+                let icon = if v <= 0.0 { Icon::Mute } else { Icon::Volume };
+                self.ink.text(&glyph(icon).to_string(), button, &TextStyle::new(Face::Icons, Weight::Regular, d(13.0), tint).centered())?;
+                self.hits.push((button, CardAction::Volume));
+                chips_right = button.left - d(8.0);
+            }
         }
         if card.lyrics.is_some() {
             let label = if card.show_lyrics { "Cover" } else { "Lyrics" };
@@ -2619,6 +2638,21 @@ impl Painter<'_, '_> {
             let st = TextStyle::new(Face::Icons, Weight::Regular, d(19.0), tint).centered();
             self.ink.text(&glyph(icon).to_string(), area, &st)?;
             self.hits.push((area, action));
+        }
+
+        // Spotify's volume: a speaker, the slider in the cover's colour, the percent.
+        if let Some(v) = card.app_volume.filter(|_| card.volume_open) {
+            let y = cy + d(50.0);
+            let speaker = TextStyle::new(Face::Icons, Weight::Regular, d(15.0), white(0.85)).centered();
+            self.ink.text(&glyph(if v <= 0.0 { Icon::Mute } else { Icon::Volume }).to_string(), rect(d(16.0), y - d(12.0), d(24.0), d(24.0)), &speaker)?;
+            let (x0, x1) = (d(52.0), self.w - d(64.0));
+            let xv = x0 + v.clamp(0.0, 1.0) * (x1 - x0);
+            self.ink.line(x0, y, x1, y, d(4.0), white(0.22))?;
+            self.ink.line(x0, y, xv, y, d(4.0), rgba(lr, lg, lb, 1.0))?;
+            self.ink.rrect(rect(xv - d(7.0), y - d(7.0), d(14.0), d(14.0)), d(7.0), white(1.0))?;
+            let pct = TextStyle::new(Face::Text, Weight::Medium, d(12.5), white(0.8)).tabular().trailing();
+            self.ink.text(&crate::text::percent((v * 100.0).round() as u32), rect(self.w - d(60.0), y - d(10.0), d(44.0), d(20.0)), &pct)?;
+            *self.volume = Some((rect(x0 - d(10.0), y - d(14.0), x1 - x0 + d(20.0), d(28.0)), x0, x1));
         }
         Ok(())
     }

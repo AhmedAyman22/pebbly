@@ -86,6 +86,9 @@ impl Repeat {
 pub struct Player {
     pub shuffle: bool,
     pub repeat: Repeat,
+    /// The device's volume in percent, as Spotify's own slider shows it; `None` when the device
+    /// can't change it.
+    pub volume: Option<u8>,
 }
 
 /// A track (or podcast episode) as Spotify names it.
@@ -320,6 +323,49 @@ pub fn cycle_repeat() -> Result<(), String> {
     Ok(())
 }
 
+/// The volume the slider wants next, while one is on its way to Spotify.
+static VOLUME_WANT: Mutex<Option<u8>> = Mutex::new(None);
+static VOLUME_SENDING: AtomicBool = AtomicBool::new(false);
+
+/// The volume slider, called as it moves: shows `percent` at once and tells Spotify. One request
+/// is out at a time; values that come in meanwhile replace each other and only the last is sent.
+pub fn change_volume(percent: u8) {
+    let percent = percent.min(100);
+    if let Ok(mut slot) = PLAYER.lock() {
+        if let Some(p) = slot.as_mut() {
+            p.volume = Some(percent);
+        }
+    }
+    if let Ok(mut want) = VOLUME_WANT.lock() {
+        *want = Some(percent);
+    }
+    if VOLUME_SENDING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    run(|| {
+        let token = access_token(true, "")?;
+        let device = target(&token)?.device;
+        loop {
+            match VOLUME_WANT.lock().ok().and_then(|mut w| w.take()) {
+                Some(p) => {
+                    if let Err(e) = put(&token, &format!("/v1/me/player/volume?volume_percent={p}"), &device) {
+                        VOLUME_SENDING.store(false, Ordering::Release);
+                        return Err(e);
+                    }
+                }
+                None => {
+                    VOLUME_SENDING.store(false, Ordering::Release);
+                    // A value that came in just now, with no one left to send it.
+                    let waiting = VOLUME_WANT.lock().is_ok_and(|w| w.is_some());
+                    if !waiting || VOLUME_SENDING.swap(true, Ordering::AcqRel) {
+                        return Ok(());
+                    }
+                }
+            }
+        }
+    });
+}
+
 /// Reads the player's state and the heart for the card showing `title`, if the user has connected
 /// already (never opens the browser) and Spotify has a player going.
 pub fn sync(title: String) -> Result<(), String> {
@@ -412,7 +458,7 @@ fn target(token: &str) -> Result<Target, String> {
     let device = pick.ok_or("Spotify shows no device: open the Spotify app and play something once")?;
     log(&format!("spotify: no active player, using {} ({})", device["name"].as_str().unwrap_or("?"), device["type"].as_str().unwrap_or("?")));
     let id = device["id"].as_str().ok_or("that Spotify device has no id (it can't be controlled)")?.to_string();
-    Ok(Target { player: player().unwrap_or(Player { shuffle: false, repeat: Repeat::Off }), device: Some(id) })
+    Ok(Target { player: player().unwrap_or(Player { shuffle: false, repeat: Repeat::Off, volume: None }), device: Some(id) })
 }
 
 fn put(token: &str, path: &str, device: &Option<String>) -> Result<(), String> {
@@ -449,7 +495,9 @@ fn api_error(status: u32, body: &[u8]) -> String {
 
 fn parse_player(body: &[u8]) -> Option<Player> {
     let v: serde_json::Value = serde_json::from_slice(body).ok()?;
-    Some(Player { shuffle: v["shuffle_state"].as_bool()?, repeat: Repeat::from_api(v["repeat_state"].as_str().unwrap_or("off")) })
+    let device = &v["device"];
+    let volume = device["volume_percent"].as_u64().filter(|_| device["supports_volume"].as_bool() != Some(false)).map(|p| p.min(100) as u8);
+    Some(Player { shuffle: v["shuffle_state"].as_bool()?, repeat: Repeat::from_api(v["repeat_state"].as_str().unwrap_or("off")), volume })
 }
 
 /// A track or episode object; the artist of an episode is its show.
@@ -896,7 +944,11 @@ mod tests {
     #[test]
     fn the_player_state_and_the_repeat_cycle() {
         let p = parse_player(br#"{"shuffle_state":true,"repeat_state":"track","is_playing":true}"#).unwrap();
-        assert_eq!(p, Player { shuffle: true, repeat: Repeat::One });
+        assert_eq!(p, Player { shuffle: true, repeat: Repeat::One, volume: None });
+        let with = br#"{"shuffle_state":false,"repeat_state":"off","device":{"volume_percent":64,"supports_volume":true}}"#;
+        assert_eq!(parse_player(with).unwrap().volume, Some(64));
+        let fixed = br#"{"shuffle_state":false,"repeat_state":"off","device":{"volume_percent":100,"supports_volume":false}}"#;
+        assert_eq!(parse_player(fixed).unwrap().volume, None);
         assert_eq!(parse_player(br#"{"shuffle_state":false,"repeat_state":"context"}"#).unwrap().repeat, Repeat::All);
         assert_eq!(Repeat::Off.next(), Repeat::All);
         assert_eq!(Repeat::All.next(), Repeat::One);

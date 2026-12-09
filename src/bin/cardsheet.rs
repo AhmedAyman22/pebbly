@@ -290,7 +290,10 @@ fn main() -> Result<()> {
     liked.m.app_name = "Spotify".into();
     liked.spotify = true;
     liked.liked = true;
+    liked.app_volume = Some(0.64);
     liked.lyrics = Some(LyricsView { before: None, prev: None, current: None, next: None, progress: 1.0 });
+    let mut volume = liked.clone();
+    volume.volume_open = true;
     let mut queue = liked.clone();
     let rows = [("When Morning Comes", "Night Riders"), ("GEM DELÍRIO (Slowed)", "ZXVRF"), ("Even as the city lights went out, our hands never parted", "A Long Artist Name, Another One"), ("Midnight City", "M83"), ("A podcast episode", "A Show"), ("Sixth", "On scroll")];
     let rows = rows.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
@@ -367,6 +370,7 @@ fn main() -> Result<()> {
         CardContent::Media(Box::new(moving)),
         CardContent::Media(Box::new(output)),
         CardContent::Media(Box::new(liked)),
+        CardContent::Media(Box::new(volume)),
         CardContent::Media(Box::new(queue)),
         CardContent::Media(Box::new(queue_empty)),
         CardContent::Media(Box::new(found)),

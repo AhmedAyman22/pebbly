@@ -878,6 +878,10 @@ pub struct App {
     queue_page: Option<usize>,
     /// The queue page's search box while it's out (the card takes the keyboard then).
     queue_search: Option<Field>,
+    /// The Spotify volume slider's value while it's dragged (sent to Spotify as it moves).
+    spotify_volume: Option<f32>,
+    /// The Spotify card's volume button is on (until the card closes).
+    spotify_volume_open: bool,
     /// The page to show once the content has faded out.
     page_pending: Option<SubPage>,
     /// A card switch halfway: the activity whose card comes in when the old one has slid out.
@@ -1161,6 +1165,8 @@ impl App {
             output_page: None,
             queue_page: None,
             queue_search: None,
+            spotify_volume: None,
+            spotify_volume_open: false,
             page_pending: None,
             switch_pending: None,
             outputs: Vec::new(),
@@ -1310,6 +1316,7 @@ impl App {
         }
         self.stop_brief_idle();
         self.card_pinned = false;
+        self.spotify_volume_open = false;
         self.disarm_leave();
         unsafe {
             let _ = KillTimer(Some(self.ui.card_window.timer_owner()), TIMER_OUTSIDE);
@@ -1993,6 +2000,9 @@ impl App {
                 }
                 card.spotify = spotify::is_spotify(&card.m.app_id);
                 card.liked = card.spotify && spotify::liked(&card.m.title) == Some(true);
+                let spotify_volume = spotify::player().and_then(|p| p.volume).map(|p| p as f32 / 100.0);
+                card.app_volume = self.spotify_volume.or(spotify_volume).filter(|_| card.spotify);
+                card.volume_open = self.spotify_volume_open;
                 card.lyrics = self.lyrics_view(&card);
                 card.show_lyrics = self.show_lyrics;
                 card.pinned = self.card_pinned;
@@ -3097,6 +3107,7 @@ impl App {
             }
             CardAction::OutputBack => return self.turn_page(SubPage::Player),
             CardAction::Queue => return self.turn_page(SubPage::Queue),
+            CardAction::Volume => self.spotify_volume_open = !self.spotify_volume_open,
             CardAction::Like => {
                 if let Some(m) = self.media_target().and_then(|id| self.media_of(id)) {
                     let title = m.title.clone();
@@ -3606,6 +3617,7 @@ impl App {
             let _ = KillTimer(Some(self.main.hwnd), TIMER_CARET);
         }
     }
+
 
     fn leave_output_page(&mut self) {
         self.leave_search();
@@ -4272,6 +4284,7 @@ impl App {
                 spotify::run(move || spotify::sync(title));
             }
         }
+
         let s = self.ui.card_scale;
         let pill = self.pill_screen();
         // The pill may have moved aside for the taskbar's buttons since the window was made.
@@ -4326,6 +4339,7 @@ impl App {
             return Ok(());
         }
         self.card_pinned = false;
+        self.spotify_volume_open = false;
         self.disarm_leave();
         unsafe {
             let _ = KillTimer(Some(self.ui.card_window.timer_owner()), TIMER_OUTSIDE);
@@ -4825,14 +4839,31 @@ impl App {
                 }
                 Ok(())
             }
+            // The player's slider: Spotify's own volume.
+            UiEvent::Card(CardEvent::Down { x, y }) if self.ui.card.volume_fraction(x, y).is_some() => {
+                self.volume_drag = true;
+                self.spotify_volume = self.ui.card.volume_fraction(x, y);
+                if let Some(v) = self.spotify_volume {
+                    spotify::change_volume((v * 100.0).round() as u8);
+                }
+                self.refresh()
+            }
             UiEvent::Card(CardEvent::Move { x, .. }) if self.volume_drag => {
-                if let (Some(fraction), Some(d)) = (self.ui.card.volume_drag(x), self.current_output()) {
-                    let _ = set_output_volume(&d.id, fraction);
+                if self.output_page.is_some() {
+                    if let (Some(fraction), Some(d)) = (self.ui.card.volume_drag(x), self.current_output()) {
+                        let _ = set_output_volume(&d.id, fraction);
+                    }
+                } else if let Some(fraction) = self.ui.card.volume_drag(x) {
+                    if self.spotify_volume.map(|v| (v * 100.0).round()) != Some((fraction * 100.0).round()) {
+                        spotify::change_volume((fraction * 100.0).round() as u8);
+                    }
+                    self.spotify_volume = Some(fraction);
                 }
                 self.refresh()
             }
             UiEvent::Card(CardEvent::Up { .. }) if self.volume_drag => {
                 self.volume_drag = false;
+                self.spotify_volume = None;
                 self.arm_leave();
                 Ok(())
             }
