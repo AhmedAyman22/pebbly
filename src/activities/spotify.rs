@@ -127,8 +127,42 @@ pub struct Search {
 
 /// The last state seen or set, for the card's two buttons (the media session doesn't tell).
 static PLAYER: Mutex<Option<Player>> = Mutex::new(None);
-/// The heart: the playing track's name (as the card's title shows it) and whether it's liked.
-static LIKED: Mutex<Option<(String, bool)>> = Mutex::new(None);
+/// What Pebbly learned of the user's Spotify, kept across restarts in spotify-state.json: each
+/// song's heart (by the card's title) and the last volume, shown while Spotify is idle and its
+/// Web API knows nothing.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Remembered {
+    // ponytail: grows by one entry per song seen; prune when the file gets big.
+    liked: std::collections::HashMap<String, bool>,
+    volume: Option<u8>,
+}
+static REMEMBERED: Mutex<Option<Remembered>> = Mutex::new(None);
+
+fn state_path() -> PathBuf {
+    token_path().with_file_name("spotify-state.json")
+}
+
+/// Reads or changes what's remembered (loaded the first time); a change is written at once.
+fn remembered<R>(change: bool, f: impl FnOnce(&mut Remembered) -> R) -> Option<R> {
+    let mut slot = REMEMBERED.lock().ok()?;
+    let r = slot.get_or_insert_with(|| std::fs::read(state_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
+    let out = f(r);
+    if change {
+        let _ = std::fs::write(state_path(), serde_json::to_vec(r).unwrap_or_default());
+    }
+    Some(out)
+}
+
+/// The last volume Spotify reported or the slider set (percent).
+pub fn last_volume() -> Option<u8> {
+    remembered(false, |r| r.volume).flatten()
+}
+
+fn remember_volume(percent: u8) {
+    if last_volume() != Some(percent) {
+        remembered(true, |r| r.volume = Some(percent));
+    }
+}
 static QUEUE: Mutex<Queue> = Mutex::new(Queue { items: Vec::new(), loading: false, note: None });
 static SEARCH: Mutex<Search> = Mutex::new(Search { query: String::new(), items: Vec::new(), loading: false, failed: false });
 /// The access token, when it runs out, and the scopes it was given.
@@ -141,12 +175,12 @@ pub fn player() -> Option<Player> {
 
 /// Whether the track called `title` is in the user's liked songs; `None` when not known.
 pub fn liked(title: &str) -> Option<bool> {
-    LIKED.lock().ok().and_then(|l| l.clone()).filter(|(name, _)| name == title).map(|(_, on)| on)
+    remembered(false, |r| r.liked.get(title).copied()).flatten()
 }
 
 fn set_liked(title: &str, on: bool) {
-    if let Ok(mut slot) = LIKED.lock() {
-        *slot = Some((title.to_string(), on));
+    if liked(title) != Some(on) {
+        remembered(true, |r| r.liked.insert(title.to_string(), on));
     }
 }
 
@@ -336,6 +370,7 @@ pub fn change_volume(percent: u8) {
             p.volume = Some(percent);
         }
     }
+    remember_volume(percent);
     if let Ok(mut want) = VOLUME_WANT.lock() {
         *want = Some(percent);
     }
@@ -413,6 +448,9 @@ struct Target {
 }
 
 fn set_player(p: Player) {
+    if let Some(v) = p.volume {
+        remember_volume(v);
+    }
     if let Ok(mut slot) = PLAYER.lock() {
         *slot = Some(p);
     }
