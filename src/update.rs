@@ -76,6 +76,15 @@ pub fn update_line(state: Option<&UpdateState>, current: &str) -> (String, bool)
     }
 }
 
+/// The settings window asks GitHub itself when the last check is older than this (seconds): the
+/// daily check may have missed a release that came out since.
+pub const STALE_AFTER_S: i64 = 60 * 60;
+
+/// Whether the About row's answer is too old to show as is at `now` (unix seconds).
+pub fn stale(state: Option<&UpdateState>, now: i64) -> bool {
+    state.is_none_or(|s| now - s.checked > STALE_AFTER_S)
+}
+
 /// What the About row is doing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Asking {
@@ -221,6 +230,14 @@ pub struct UpdateState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answer_over_an_hour_old_is_asked_again() {
+        let at = |checked| UpdateState { latest: "0.6.0".into(), checked, ..UpdateState::default() };
+        assert!(stale(None, 10_000));
+        assert!(!stale(Some(&at(10_000 - STALE_AFTER_S)), 10_000));
+        assert!(stale(Some(&at(10_000 - STALE_AFTER_S - 1)), 10_000));
+    }
 
     #[test]
     fn versions_compare_as_numbers() {

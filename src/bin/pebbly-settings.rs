@@ -19,7 +19,7 @@ use pebbly::settings::{
 };
 use pebbly::activities::buds::Paired;
 use pebbly::settings_ui::{app_badge, at_arg, badge_letter, buds_choices, exception_name, page_arg, search, stand_in_colour, team_code, tidy_presets};
-use pebbly::update::{about_row, follow, restart_due, Asking, Outcome, UpdateState};
+use pebbly::update::{about_row, follow, restart_due, stale, Asking, Outcome, UpdateState};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::winit_030::winit::window::ResizeDirection;
 use slint::winit_030::WinitWindowAccessor;
@@ -883,6 +883,11 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
+    // An old answer may miss a release that came out since: ask again (when checks are on).
+    let st = ui.global::<Store>();
+    if st.get_update_check() && !st.get_update_busy() && stale(pebbly::platform::updater::state().as_ref(), unix_ms() / 1000) {
+        ask_github(&ui);
+    }
     // Another launch asks for a page through a file (see above): switch to it.
     let page_poll = slint::Timer::default();
     {
@@ -1530,7 +1535,12 @@ fn update_clicked(ui: &SettingsWindow) {
         set_asking(&st, if sent { Asking::Installing(unix_ms()) } else { Asking::Ended(Outcome::NotRunning) });
         return;
     }
-    set_asking(&st, Asking::Checking);
+    ask_github(ui);
+}
+
+/// Asks GitHub for the latest release now; the row says "Checking…" meanwhile.
+fn ask_github(ui: &SettingsWindow) {
+    set_asking(&ui.global::<Store>(), Asking::Checking);
     let ui_weak = ui.as_weak();
     std::thread::spawn(move || {
         let found = pebbly::platform::updater::check().is_some();
