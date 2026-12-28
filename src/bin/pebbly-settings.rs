@@ -33,7 +33,6 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT};
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::System::Threading::{CreateMutexW, WaitForInputIdle};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
@@ -1653,19 +1652,16 @@ fn main() -> Result<(), slint::PlatformError> {
         st.on_preview_sound(move |name| {
             let mut b = bridge.borrow_mut();
             let again = b.playing.as_deref() == Some(name.as_str());
-            unsafe {
-                if again || is_silent(&name) {
-                    sound::stop();
-                    b.playing = None;
-                } else if name == OWN_ADHAN {
-                    let file = ui_weak.upgrade().map(|ui| ui.global::<Store>().get_sakinah_sound_file()).unwrap_or_default();
-                    sound::play(sound::OWN_FILE, &file);
-                    b.playing = Some(name.to_string());
-                } else {
-                    let path = HSTRING::from(format!(r"{}\{name}.wav", media_dir()));
-                    let _ = PlaySoundW(&path, None, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
-                    b.playing = Some(name.to_string());
-                }
+            if again || is_silent(&name) {
+                sound::stop();
+                b.playing = None;
+            } else if name == OWN_ADHAN {
+                let file = ui_weak.upgrade().map(|ui| ui.global::<Store>().get_sakinah_sound_file()).unwrap_or_default();
+                sound::play(sound::OWN_FILE, &file);
+                b.playing = Some(name.to_string());
+            } else {
+                sound::play(&name, "");
+                b.playing = Some(name.to_string());
             }
         });
     }
