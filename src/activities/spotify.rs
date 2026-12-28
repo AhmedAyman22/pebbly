@@ -167,6 +167,9 @@ static QUEUE: Mutex<Queue> = Mutex::new(Queue { items: Vec::new(), loading: fals
 static SEARCH: Mutex<Search> = Mutex::new(Search { query: String::new(), items: Vec::new(), loading: false, failed: false });
 /// The access token, when it runs out, and the scopes it was given.
 static TOKEN: Mutex<Option<(String, Instant, String)>> = Mutex::new(None);
+/// Held while refreshing: Spotify may replace the refresh token, and a second refresh with the old
+/// one would be rejected as if the login were gone.
+static REFRESHING: Mutex<()> = Mutex::new(());
 static CONNECTING: AtomicBool = AtomicBool::new(false);
 
 pub fn player() -> Option<Player> {
@@ -378,27 +381,35 @@ pub fn change_volume(percent: u8) {
         return;
     }
     run(|| {
-        let token = access_token(true, "")?;
-        let device = target(&token)?.device;
-        loop {
-            match VOLUME_WANT.lock().ok().and_then(|mut w| w.take()) {
-                Some(p) => {
-                    if let Err(e) = put(&token, &format!("/v1/me/player/volume?volume_percent={p}"), &device) {
-                        VOLUME_SENDING.store(false, Ordering::Release);
-                        return Err(e);
-                    }
-                }
-                None => {
-                    VOLUME_SENDING.store(false, Ordering::Release);
-                    // A value that came in just now, with no one left to send it.
-                    let waiting = VOLUME_WANT.lock().is_ok_and(|w| w.is_some());
-                    if !waiting || VOLUME_SENDING.swap(true, Ordering::AcqRel) {
-                        return Ok(());
-                    }
+        let connect = || {
+            let token = access_token(true, "")?;
+            let device = target(&token)?.device;
+            Ok((token, device))
+        };
+        send_wanted(&VOLUME_WANT, &VOLUME_SENDING, connect, |(token, device), p| put(token, &format!("/v1/me/player/volume?volume_percent={p}"), device))
+    });
+}
+
+/// Connects, then sends what's in `want` until nothing is left. `sending` is the caller's, already
+/// set: it's cleared on every way out, or the slider would never send again.
+fn send_wanted<T>(want: &Mutex<Option<u8>>, sending: &AtomicBool, connect: impl FnOnce() -> Result<T, String>, send: impl Fn(&T, u8) -> Result<(), String>) -> Result<(), String> {
+    let done = connect().and_then(|to| loop {
+        match want.lock().ok().and_then(|mut w| w.take()) {
+            Some(p) => send(&to, p)?,
+            None => {
+                sending.store(false, Ordering::Release);
+                // A value that came in just now, with no one left to send it.
+                let waiting = want.lock().is_ok_and(|w| w.is_some());
+                if !waiting || sending.swap(true, Ordering::AcqRel) {
+                    return Ok(());
                 }
             }
         }
     });
+    if done.is_err() {
+        sending.store(false, Ordering::Release);
+    }
+    done
 }
 
 /// Reads the player's state and the heart for the card showing `title`, if the user has connected
@@ -568,8 +579,10 @@ fn granted(need: &str) -> bool {
 }
 
 /// A valid access token with the scopes in `need`: the cached one, a refreshed one, or (with
-/// `connect`) one from a fresh login in the browser. A login that predates a scope is asked again.
+/// `connect`) one from a fresh login in the browser. A login that predates a scope is asked again;
+/// one that can't be refreshed right now (offline, Spotify down) is kept for the next try.
 fn access_token(connect: bool, need: &str) -> Result<String, String> {
+    let refreshing = REFRESHING.lock();
     if let Some((token, until, scope)) = TOKEN.lock().ok().and_then(|t| t.clone()) {
         if Instant::now() < until && has_scopes(&scope, need) {
             return Ok(token);
@@ -585,13 +598,16 @@ fn access_token(connect: bool, need: &str) -> Result<String, String> {
                 }
                 log(&format!("spotify: the login predates \"{need}\", asking again"));
             }
-            Err(e) => {
+            Err(TokenError::Rejected(e)) => {
                 // Revoked or expired for good: forget it, and ask again if we may.
-                log(&format!("spotify: refresh failed ({e})"));
+                log(&format!("spotify: the login is no longer valid ({e})"));
                 let _ = std::fs::remove_file(token_path());
             }
+            Err(TokenError::Failed(e)) => return Err(format!("refresh failed, keeping the login ({e})")),
         }
     }
+    // Not while the browser login waits for the user.
+    drop(refreshing);
     if !connect {
         return Err("not connected".into());
     }
@@ -608,13 +624,38 @@ fn remember(access: &str, refresh: Option<String>, life_s: u64, scope: &str) {
 }
 
 /// The access token, a new refresh token if Spotify sent one, the seconds it lasts, its scopes.
-fn token_call(body: &str) -> Result<(String, Option<String>, u64, String), String> {
-    let (status, resp) = request("POST", "https://accounts.spotify.com/api/token", &[("Content-Type", "application/x-www-form-urlencoded")], body.as_bytes())?;
-    let v: serde_json::Value = serde_json::from_slice(&resp).map_err(|e| format!("token reply unreadable: {e}"))?;
-    if status != 200 {
-        return Err(format!("HTTP {status} {}", v["error_description"].as_str().or(v["error"].as_str()).unwrap_or("")));
+type Tokens = (String, Option<String>, u64, String);
+
+/// Why Spotify gave no token.
+#[derive(Debug, PartialEq, Eq)]
+enum TokenError {
+    /// The refresh token (or login code) is expired, revoked or not valid: trying again won't help.
+    Rejected(String),
+    /// Anything else: offline, Spotify busy or down. The login may still be good.
+    Failed(String),
+}
+
+impl From<TokenError> for String {
+    fn from(e: TokenError) -> String {
+        match e {
+            TokenError::Rejected(e) | TokenError::Failed(e) => e,
+        }
     }
-    let access = v["access_token"].as_str().ok_or("no access token in the reply")?.to_string();
+}
+
+fn token_call(body: &str) -> Result<Tokens, TokenError> {
+    let (status, resp) = request("POST", "https://accounts.spotify.com/api/token", &[("Content-Type", "application/x-www-form-urlencoded")], body.as_bytes()).map_err(TokenError::Failed)?;
+    parse_tokens(status, &resp)
+}
+
+fn parse_tokens(status: u32, body: &[u8]) -> Result<Tokens, TokenError> {
+    let v: serde_json::Value = serde_json::from_slice(body).map_err(|e| TokenError::Failed(format!("HTTP {status}, token reply unreadable: {e}")))?;
+    if status != 200 {
+        let why = format!("HTTP {status} {}", v["error_description"].as_str().or(v["error"].as_str()).unwrap_or(""));
+        // Spotify's one answer for a login that's gone; it says to keep the login on all others.
+        return Err(if status == 400 && v["error"].as_str() == Some("invalid_grant") { TokenError::Rejected(why) } else { TokenError::Failed(why) });
+    }
+    let access = v["access_token"].as_str().ok_or_else(|| TokenError::Failed("no access token in the reply".into()))?.to_string();
     Ok((access, v["refresh_token"].as_str().map(String::from), v["expires_in"].as_u64().unwrap_or(3600), v["scope"].as_str().unwrap_or_default().to_string()))
 }
 
@@ -919,6 +960,45 @@ mod tests {
         assert!(has_scopes(old, "user-read-playback-state"));
         assert!(!has_scopes(old, LIBRARY_SCOPE));
         assert!(!has_scopes("", LIBRARY_SCOPE), "a reply without scopes");
+    }
+
+    #[test]
+    fn only_a_rejected_login_is_given_up() {
+        let gone = parse_tokens(400, br#"{"error":"invalid_grant","error_description":"Refresh token revoked"}"#);
+        assert_eq!(gone, Err(TokenError::Rejected("HTTP 400 Refresh token revoked".into())));
+        let kept: [(u32, &[u8]); 7] = [
+            (400, br#"{"error":"invalid_request"}"#),
+            (400, br#"{"error":"invalid_client","error_description":"Invalid client"}"#),
+            (429, br#"{"error":"too_many_requests"}"#),
+            (500, br#"{"error":"server_error"}"#),
+            (503, b"<html>Service Unavailable</html>"),
+            (200, b"<html>hotel wifi login</html>"),
+            (200, b"{}"),
+        ];
+        for (status, body) in kept {
+            assert!(matches!(parse_tokens(status, body), Err(TokenError::Failed(_))), "HTTP {status} {}", String::from_utf8_lossy(body));
+        }
+        let ok = parse_tokens(200, br#"{"access_token":"a","refresh_token":"r","expires_in":60,"scope":"s"}"#);
+        assert_eq!(ok, Ok(("a".into(), Some("r".into()), 60, "s".into())));
+    }
+
+    #[test]
+    fn the_volume_sends_again_after_a_failure() {
+        let (want, sending) = (Mutex::new(Some(30)), AtomicBool::new(true));
+        let sent = Mutex::new(Vec::new());
+        let send = |_: &(), p: u8| {
+            sent.lock().unwrap().push(p);
+            if p == 40 { Err("no device".to_string()) } else { Ok(()) }
+        };
+        assert!(send_wanted(&want, &sending, || Err::<(), _>("offline".into()), send).is_err());
+        assert!(!sending.swap(true, Ordering::AcqRel), "the login or device lookup failed: the next change may send");
+        *want.lock().unwrap() = Some(40);
+        assert!(send_wanted(&want, &sending, || Ok(()), send).is_err());
+        assert!(!sending.swap(true, Ordering::AcqRel), "the send failed: the next change may send");
+        *want.lock().unwrap() = Some(50);
+        assert_eq!(send_wanted(&want, &sending, || Ok(()), send), Ok(()));
+        assert!(!sending.load(Ordering::Acquire));
+        assert_eq!(*sent.lock().unwrap(), [40, 50]);
     }
 
     #[test]
