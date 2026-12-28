@@ -147,19 +147,20 @@ impl App {
                     };
                     let when = match p.repeat {
                         // Its label has the time of day already, except for "every 2 hours".
-                        Some(r) if matches!(r.every, Every::Minutes(_)) => format!("{}, first {}", r.label(), when_text(at, now)),
-                        Some(r) => format!("{}, first {}", r.label(), day_text(at, now)),
+                        Some(r) if matches!(r.every, Every::Minutes(_)) => format!("{}, first {}", r.label_until(now), when_text(at, now)),
+                        Some(r) => format!("{}, first {}", r.label_until(now), day_text(at, now)),
                         None => when_text(at, now),
                     };
                     (format!("{when} · {}", p.text), true)
                 }
                 Err(Problem::NoTime) => ("Add when: at 5, on 5 jan, every day at 9".to_string(), false),
                 Err(Problem::Past) => ("That time has already passed".to_string(), false),
-                Err(Problem::Until) => ("An end date isn't supported: stop it with its × here".to_string(), false),
+                Err(Problem::Until) => ("Until when? until friday, until 5 jan, for 2 weeks".to_string(), false),
+                Err(Problem::Ended) => ("It would end before its first time".to_string(), false),
             }
         };
         let items = self.reminders.list.items();
-        let when = |r: &Reminder| r.repeat.map_or_else(|| when_text(shifted(r.due_utc(), false), now), |rep| rep.label());
+        let when = |r: &Reminder| r.repeat.map_or_else(|| when_text(shifted(r.due_utc(), false), now), |rep| rep.label_until(now));
         RemindCard {
             typed: typed.clone(),
             caret: self.question_caret,
