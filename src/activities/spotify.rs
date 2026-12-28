@@ -867,7 +867,7 @@ fn code_from_request(head: &str, state: &str) -> Result<String, String> {
     get("code").filter(|c| !c.is_empty()).ok_or_else(|| "no code in the login's reply".into())
 }
 
-fn open_browser(url: &str) {
+pub(crate) fn open_browser(url: &str) {
     unsafe {
         windows::Win32::UI::Shell::ShellExecuteW(None, windows::core::w!("open"), &windows::core::HSTRING::from(url), None, None, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL);
     }
@@ -876,11 +876,11 @@ fn open_browser(url: &str) {
 // ---- Small encoders ----
 
 /// `key=value&…`, percent-encoded.
-fn form(pairs: &[(&str, &str)]) -> String {
+pub(crate) fn form(pairs: &[(&str, &str)]) -> String {
     pairs.iter().map(|(k, v)| format!("{}={}", pct(k), pct(v))).collect::<Vec<_>>().join("&")
 }
 
-fn pct(s: &str) -> String {
+pub(crate) fn pct(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
@@ -1000,7 +1000,7 @@ pub fn sign_out() {
 }
 
 /// Encrypts for this Windows account (DPAPI): the file is useless on another account or machine.
-fn protect(data: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn protect(data: &[u8]) -> Option<Vec<u8>> {
     use windows::Win32::Security::Cryptography::{CryptProtectData, CRYPT_INTEGER_BLOB};
     let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
     let mut out = CRYPT_INTEGER_BLOB::default();
@@ -1010,7 +1010,7 @@ fn protect(data: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
     use windows::Win32::Security::Cryptography::{CryptUnprotectData, CRYPT_INTEGER_BLOB};
     let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
     let mut out = CRYPT_INTEGER_BLOB::default();

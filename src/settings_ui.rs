@@ -99,6 +99,7 @@ pub const INDEX: &[Entry] = &[
     e(8, "live-on", "Live activities", "Live activities", "pebbly.exe push and Claude Code's hooks show an activity in the pill", "claude script live activity hook push build"),
     e(8, "capture-moment", "Screenshots", "Show screenshots", "A moment in the pill when ShareX or the Snipping Tool saves a new image; you can drag it out", "screenshot sharex snip snipping crop capture"),
     e(8, "shelf-on", "Shelf", "Keep dropped files", "Files dropped on the pill wait on the shelf; when off, the pill takes no drops", "shelf drop drag files keep"),
+    e(8, "github-on", "GitHub", "GitHub alerts", "Reviews requested from you, and your builds that fail or finish; needs a GitHub sign-in", "github review pull request pr build ci actions workflow failed passed sign in login"),
     e(8, "transfer-on", "File copies", "Copy progress", "While Explorer copies, moves or deletes, the percent and the time left in the pill; even with its window minimised", "copy move delete file progress explorer percent time left"),
     e(8, "capture-to-shelf", "Screenshots", "Add screenshots to the shelf", "New images land on the shelf, to drag and drop later", "screenshot shelf sharex"),
     e(8, "claude-ask", "Live activities", "Claude permissions", "When Claude asks for permission, its card shows Allow / Deny", "claude permission approve deny hook"),

@@ -66,9 +66,9 @@ impl Profile {
         match self {
             Profile::Mine => &[],
             Profile::Work => &["match", "games_downloads", "games_playtime", "island", "lyrics"],
-            Profile::Gaming => &["brief", "away", "weather", "shelf", "transfer", "question"],
+            Profile::Gaming => &["brief", "away", "weather", "shelf", "transfer", "question", "github"],
             Profile::Minimal => &[
-                "spotify", "lyrics", "weather", "brief", "away", "match", "games_downloads", "games_playtime", "island", "shelf", "capture", "transfer", "question", "live",
+                "spotify", "lyrics", "weather", "brief", "away", "match", "games_downloads", "games_playtime", "island", "shelf", "capture", "transfer", "question", "live", "github",
                 "power", "buds", "headsets",
             ],
         }
@@ -118,6 +118,7 @@ const SWITCHES: [Switch; 26] = [
     ("transfer", |s| &mut s.transfer_on),
     ("question", |s| &mut s.question_on),
     ("live", |s| &mut s.live_enabled),
+    ("github", |s| &mut s.github_on),
     ("volume", |s| &mut s.volume_moment),
     ("power", |s| &mut s.power_moment),
     ("privacy", |s| &mut s.privacy_on),
@@ -424,6 +425,14 @@ pub struct Settings {
     pub api_enabled: bool,
     /// The user's answers to the apps that asked, newest last.
     pub api_apps: Vec<ApiApp>,
+    /// GitHub alerts, once the user has signed in there (nothing asks GitHub before).
+    pub github_on: bool,
+    /// A review requested from the user.
+    pub github_reviews: bool,
+    /// Their builds (GitHub Actions) that failed...
+    pub github_builds: bool,
+    /// ...and those that passed.
+    pub github_passed: bool,
     // Oyunlar
     /// Steam's games (downloads, play) from its registry key and files.
     pub games_steam: bool,
@@ -594,6 +603,10 @@ impl Default for Settings {
             transfer_on: true,
             claude_ask: true,
             api_enabled: false,
+            github_on: true,
+            github_reviews: true,
+            github_builds: true,
+            github_passed: true,
             api_apps: Vec::new(),
             claude_ask_wait_s: 60,
             games_steam: true,

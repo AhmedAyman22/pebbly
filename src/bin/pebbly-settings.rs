@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use pebbly::activities::football::{competition_name, known_team, TeamHit};
 use pebbly::activities::football_worker::{crest_path, fetch_crest, try_search_teams};
+use pebbly::activities::github_worker;
 use pebbly::activities::media::app_name;
 use pebbly::activities::sakinah::{day_times, solar_day, Calc, PRAYERS};
 use pebbly::activities::sakinah_text;
@@ -570,6 +571,11 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_claude_ask(s.claude_ask);
     st.set_claude_ask_wait(s.claude_ask_wait_s as f32);
     st.set_api_on(s.api_enabled);
+    st.set_github_on(s.github_on);
+    st.set_github_reviews(s.github_reviews);
+    st.set_github_builds(s.github_builds);
+    st.set_github_passed(s.github_passed);
+    show_github(&st);
     st.set_api_address(api_address().into());
     st.set_api_apps(model(api_rows(s)));
     st.set_idle_clock(s.idle_clock);
@@ -721,6 +727,10 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         claude_ask: st.get_claude_ask(),
         claude_ask_wait_s: st.get_claude_ask_wait().round() as u32,
         api_enabled: st.get_api_on(),
+        github_on: st.get_github_on(),
+        github_reviews: st.get_github_reviews(),
+        github_builds: st.get_github_builds(),
+        github_passed: st.get_github_passed(),
         update_check: st.get_update_check(),
         idle_clock: st.get_idle_clock(),
         weather_in_stack: st.get_weather_in_stack(),
@@ -1010,6 +1020,8 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(ui) = ui_weak.upgrade() {
                 show_located(&ui.global::<Store>());
                 show_prayer_times(&ui, &bridge.borrow().settings);
+                // ...and who signed in to GitHub, a moment after they do.
+                show_github(&ui.global::<Store>());
                 // The first press of a Spotify button signs in, over in Pebbly.
                 ui.global::<Store>().set_spotify_signed_in(pebbly::activities::spotify::signed_in());
             }
@@ -1483,6 +1495,24 @@ fn main() -> Result<(), slint::PlatformError> {
                     let _ = pebbly::platform::clipboard::set_text(hwnd, &pebbly::activities::spotify::redirect());
                 }
             }
+            "github-in" => {
+                if let Some(ui) = ui_weak.upgrade() {
+                    github_sign_in(&ui);
+                }
+            }
+            "github-cancel" => {
+                github_worker::cancel_sign_in();
+                if let Some(ui) = ui_weak.upgrade() {
+                    github_ended(&ui.global::<Store>(), "");
+                }
+            }
+            "github-out" => {
+                github_worker::sign_out();
+                if let Some(ui) = ui_weak.upgrade() {
+                    github_ended(&ui.global::<Store>(), "");
+                }
+            }
+            "github-repos" => github_worker::open_repositories(),
             "file" => {
                 let path = settings::settings_path();
                 if !path.exists() {
@@ -1738,6 +1768,65 @@ fn ask_github(ui: &SettingsWindow) {
                 set_asking(&ui.global::<Store>(), if found { Asking::Idle } else { Asking::Ended(Outcome::Unreachable) });
             }
         });
+    });
+}
+
+/// The GitHub row: who is signed in and how much they let Pebbly see. A sign-in under way, or
+/// how the last one failed, stays.
+fn show_github(st: &Store) {
+    if github_worker::client_id().is_empty() {
+        st.set_github_state(0);
+        st.set_github_line("This version has no GitHub sign-in".into());
+        return;
+    }
+    if st.get_github_state() == 2 {
+        return;
+    }
+    if !github_worker::signed_in() {
+        if st.get_github_state() != 1 || st.get_github_line().is_empty() {
+            github_ended(st, "");
+        }
+        return;
+    }
+    let s = github_worker::state();
+    st.set_github_state(3);
+    st.set_github_line(
+        match (s.login.as_str(), s.repos) {
+            ("", _) => "Signed in".to_string(),
+            (_, Some(0)) => "No repositories chosen yet".to_string(),
+            (who, _) => format!("Signed in as {who}"),
+        }
+        .into(),
+    );
+}
+
+/// Signed out, and why when the sign-in failed.
+fn github_ended(st: &Store, why: &str) {
+    st.set_github_state(1);
+    st.set_github_code("".into());
+    st.set_github_line(if why.is_empty() { "Reviews and builds, once you sign in" } else { why }.into());
+}
+
+/// Signs in to GitHub on a thread of its own; the row shows the code meanwhile.
+fn github_sign_in(ui: &SettingsWindow) {
+    let st = ui.global::<Store>();
+    st.set_github_state(2);
+    st.set_github_code("Asking GitHub…".into());
+    let on_ui = |weak: &slint::Weak<SettingsWindow>, f: fn(&Store, String), text: String| {
+        let _ = weak.upgrade_in_event_loop(move |ui| f(&ui.global::<Store>(), text));
+    };
+    let weak = ui.as_weak();
+    std::thread::spawn(move || match github_worker::sign_in(|code| on_ui(&weak, |st, code| st.set_github_code(code.into()), code)) {
+        Ok(true) => on_ui(&weak, |st, _| {
+            st.set_github_state(3);
+            show_github(st);
+        }, String::new()),
+        // Cancelled: the row has moved on already.
+        Ok(false) => {}
+        Err(e) => {
+            pebbly::platform::log::log(&format!("github: sign-in: {e}"));
+            on_ui(&weak, |st, e| github_ended(st, &e), e);
+        }
     });
 }
 

@@ -1845,6 +1845,28 @@ component CityPicker inherits VerticalLayout {
     }
 }
 
+component WideButton inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 34px;
+    border-radius: 10px;
+    background: t.has-hover ? Theme.hov : Theme.field;
+    border-width: 1px;
+    border-color: Theme.field-edge;
+    Text {
+        text: root.text;
+        font-size: 14px;
+        font-weight: 500;
+        color: Theme.strong;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    t := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 export component SystemInspector inherits VerticalLayout {
     alignment: start;
     ISection {
@@ -1995,6 +2017,67 @@ export component SystemInspector inherits VerticalLayout {
             wrap: word-wrap;
         }
         Rectangle { height: 8px; }
+    }
+    ISection {
+        title: "GitHub";
+        IRow {
+            label: "GitHub alerts";
+            note: Store.github-line;
+            Toggle {
+                checked <=> Store.github-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        if Store.github-on && Store.github-state == 1: WideButton {
+            text: "Sign in to GitHub";
+            clicked => { Store.action("github-in"); }
+        }
+        if Store.github-on && Store.github-state == 2: IRow {
+            label: Store.github-code;
+            note: "Type this code on GitHub's page";
+            IconButton {
+                glyph: "\u{E711}";
+                clicked => { Store.action("github-cancel"); }
+            }
+        }
+        if Store.github-on && Store.github-state == 3: VerticalLayout {
+            spacing: 8px;
+            WideButton {
+                text: "Choose repositories";
+                clicked => { Store.action("github-repos"); }
+            }
+            WideButton {
+                text: "Sign out";
+                clicked => { Store.action("github-out"); }
+            }
+        }
+        IRow {
+            opacity: Store.github-on ? 1 : 0.4;
+            label: "Review requests";
+            note: "When someone asks for yours";
+            Toggle {
+                checked <=> Store.github-reviews;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.github-on ? 1 : 0.4;
+            label: "Failed builds";
+            note: "The GitHub Actions you started";
+            Toggle {
+                checked <=> Store.github-builds;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.github-on && Store.github-builds ? 1 : 0.4;
+            label: "Finished builds too";
+            note: "When all of a commit's builds pass";
+            Toggle {
+                checked <=> Store.github-passed;
+                toggled => { Ui.changed(); }
+            }
+        }
     }
     ISection {
         title: "Now Brief";
@@ -2804,7 +2887,7 @@ export component FeaturesBody inherits VerticalLayout {
     }
     H4 {
         title: "Claude and other apps";
-        count: "3 features";
+        count: "4 features";
     }
     FeatureRow {
         title: "Ask Claude";
@@ -2823,6 +2906,12 @@ export component FeaturesBody inherits VerticalLayout {
         sub: "other apps may ask to show here";
         glyph: "\u{EA8F}";
         on <=> Store.api-on;
+    }
+    FeatureRow {
+        title: "GitHub alerts";
+        sub: "reviews and builds; asks you to sign in";
+        glyph: "\u{E943}";
+        on <=> Store.github-on;
     }
     H4 {
         title: "This PC";
@@ -2867,28 +2956,6 @@ export component FeaturesBody inherits VerticalLayout {
     Tail { }
 }
 
-component WideButton inherits Rectangle {
-    in property <string> text;
-    callback clicked;
-    height: 34px;
-    border-radius: 10px;
-    background: t.has-hover ? Theme.hov : Theme.field;
-    border-width: 1px;
-    border-color: Theme.field-edge;
-    Text {
-        text: root.text;
-        font-size: 14px;
-        font-weight: 500;
-        color: Theme.strong;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    t := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
 export component FeaturesInspector inherits VerticalLayout {
     alignment: start;
     function set-all(on: bool) {
@@ -2911,6 +2978,7 @@ export component FeaturesInspector inherits VerticalLayout {
         Store.transfer-on = on;
         Store.question-on = on;
         Store.live-on = on;
+        Store.github-on = on;
         Store.volume-moment = on;
         Store.power-moment = on;
         Store.privacy-on = on;
