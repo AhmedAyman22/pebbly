@@ -96,6 +96,14 @@ pub const SLIDES: &[Slide] = &[
         tint: (0x1D, 0xB9, 0x54),
         art: "spotify",
     },
+    Slide {
+        version: "0.8.2",
+        title: "GitLab alerts",
+        text: "Pebbly tells you when someone asks for your review on gitlab.com, and when a pipeline you started fails or passes.",
+        page: 25,
+        tint: (0xFC, 0x6D, 0x26),
+        art: "gitlab",
+    },
 ];
 
 fn version_of(s: &Slide) -> Version {
@@ -169,7 +177,7 @@ mod tests {
             }
         }
         let page = |title: &str| PAGES[SLIDES.iter().find(|s| s.title.contains(title)).unwrap().page as usize];
-        for name in ["Sakinah", "Gmail", "Jira", "GitHub", "Now Brief", "Spotify"] {
+        for name in ["Sakinah", "Gmail", "Jira", "GitHub", "GitLab", "Now Brief", "Spotify"] {
             assert_eq!(page(name), name);
         }
         assert_eq!((page("meeting"), page("reminders"), page("yours")), ("Calendar", "Reminders", "Features"));
