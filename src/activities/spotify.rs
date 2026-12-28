@@ -40,7 +40,7 @@ const CONNECT_WAIT: Duration = Duration::from_secs(180);
 /// How an account Spotify won't serve (HTTP 403) reads in the log; `refused` looks for it.
 const REFUSED: &str = "Spotify refuses this account";
 /// The same on the card, with what to do about it.
-pub const REFUSED_HELP: &str = "Spotify refused this account. It needs Premium, and perhaps your own ID: Settings, Media, Spotify.";
+pub const REFUSED_HELP: &str = "Spotify refused this account. It needs Premium, and perhaps your own ID: Settings, Spotify.";
 
 fn client_id() -> String {
     client_id_of(&crate::settings::current())

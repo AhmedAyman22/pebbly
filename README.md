@@ -132,8 +132,8 @@ the last seven days; it opens from the Digital Wellbeing card or the tray menu.
 A prayer companion, off until you turn it on (Settings → Sakinah). Each part has its own switch:
 
 - As a prayer comes in, a card such as **Fajr Prayer** opens with a short verse or hadith about
-  praying on time, always in Arabic, and closes by itself. It can also play a sound: a short adhan
-  (its opening takbirs), the full one, an adhan file of your own, or one of Windows' sounds.
+  praying on time, always in Arabic, and closes by itself. It can also play one of
+  Windows' notification sounds.
 - What plays pauses at the adhan, unless you turn that off.
 - A **heads-up** 10 minutes before (5 minutes to an hour), and from then on the time left in the
   pill when nothing else is on; a click shows the day's prayers. The countdown can stay all day.
@@ -268,7 +268,7 @@ Silent uninstall: `"%LOCALAPPDATA%\Programs\Pebbly\pebbly-setup.exe" --uninstall
 | Switch between activities | Mouse wheel over the pill or the card |
 | Timer picker | Win+Alt+N (can be changed in Settings → General) |
 | New reminder | Win+Alt+Q (can be changed in Settings → Reminders) |
-| Ask Claude | Win+Alt+C or Ctrl-click the pill (can be changed in Settings → General) |
+| Ask Claude | Win+Alt+C or Ctrl-click the pill (can be changed in Settings → Claude Code) |
 | Select files on the shelf | Click a file on the card; click again to deselect it |
 | Tray menu | Now Brief, Digital Wellbeing, The week's music, Ask Claude, New reminder, Start a timer or the stopwatch, Start with Windows, Settings…, Quit; **Update: x.y.z** at the top when there's a new version, **Open the match page** and **Hide the match** during a match |
 
@@ -338,7 +338,7 @@ release page opens instead. Settings → About → Check for updates turns the d
 | Reminders not done yet | `%APPDATA%\Pebbly\reminders.json`; they never leave this PC |
 | Log | `%LOCALAPPDATA%\Pebbly\log.txt`: when and why the pill hid is here too (`pill: hidden (nothing active)` and the like) |
 | Team crests | `%LOCALAPPDATA%\Pebbly\crests\` |
-| Sakinah | `%LOCALAPPDATA%\Pebbly\sakinah.json` (which reminders were shown), `sakinah-adhkar.json` (how far the day's adhkar are), `sakinah-place.json` (the last place found), `adhan.mp3` and `adhan-short.mp3` (once played) |
+| Sakinah | `%LOCALAPPDATA%\Pebbly\sakinah.json` (which reminders were shown), `sakinah-adhkar.json` (how far the day's adhkar are), `sakinah-place.json` (the last place found) |
 | Next meeting | The links, encrypted, in `settings.json`; `%LOCALAPPDATA%\Pebbly\calendar.json` (which of them no longer open) |
 | Jira | `%LOCALAPPDATA%\Pebbly\jira.bin` (the sign-in, encrypted for your Windows account), `jira.json` (the task you're working on, the focus session, time not logged yet) |
 | Gmail | `%LOCALAPPDATA%\Pebbly\mail.bin` (the address and app password, encrypted for your Windows account), `mail-state.json` (whether it is connected); the messages are not kept |
@@ -477,9 +477,6 @@ Not covered by this license:
   adhkar's English is from Marmaduke Pickthall's 1930 translation for the Quran, and Pebbly's own for
   the rest. Each hadith is named beside its words. The Arabic of the adhkar is after
   [Morning-And-Evening-Adhkar-DB](https://github.com/Seen-Arabic/Morning-And-Evening-Adhkar-DB) (MIT).
-- Sakinah's adhan (`assets/sakinah/adhan.mp3`, and its opening in `adhan-short.mp3`) is recited by
-  Aaqib Azeez: [The Adhan - Muslim Call to Prayer](https://commons.wikimedia.org/wiki/File:The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3)
-  on Wikimedia Commons, CC0 1.0.
 
 ---
 

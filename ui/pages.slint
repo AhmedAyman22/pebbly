@@ -2174,17 +2174,10 @@ export component SakinahInspector inherits VerticalLayout {
                     box-width: 150px;
                     picked(i) => {
                         Store.sakinah-sound = Store.sakinah-sounds[i];
-                        if Store.sakinah-sounds[i] == "My own adhan" && Store.sakinah-sound-file == "" {
-                            Store.action("sakinah-sound-file");
-                        }
                         Ui.changed();
                     }
                 }
             }
-        }
-        if Store.sakinah-sound == "My own adhan": WideButton {
-            text: Store.sakinah-sound-name == "" ? "Choose an audio file" : Store.sakinah-sound-name;
-            clicked => { Store.action("sakinah-sound-file"); }
         }
         IRow {
             opacity: Store.sakinah-on && Store.sakinah-reminders ? 1 : 0.4;
