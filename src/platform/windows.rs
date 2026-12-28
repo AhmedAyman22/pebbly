@@ -129,6 +129,8 @@ pub enum UiEvent {
     ShelfTool,
     /// Explorer's copy dialog came, moved on or went (its mailbox has it).
     Transfer,
+    /// Sakinah's place is known, or another one (its mailbox has it).
+    Sakinah,
 }
 
 /// Callback message of the tray icon.
@@ -156,6 +158,7 @@ pub const WM_API: u32 = WM_APP + 20;
 pub const WM_SHELF_TOOL: u32 = WM_APP + 21;
 pub const WM_TRANSFER: u32 = WM_APP + 22;
 pub const WM_QUESTION: u32 = WM_APP + 23;
+pub const WM_SAKINAH: u32 = WM_APP + 24;
 
 static MAIN_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 static TASKBAR_CREATED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -253,6 +256,10 @@ pub fn post_shelf_tool() {
 
 pub fn post_transfer() {
     post_main(WM_TRANSFER);
+}
+
+pub fn post_sakinah() {
+    post_main(WM_SAKINAH);
 }
 
 pub fn post_question() {
@@ -496,10 +503,11 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
             None => LRESULT(0),
         },
         WM_EFFECTS | WM_MEDIA | WM_OUTPUT | WM_BUDS | WM_VOLUME | WM_SETTINGS_FILE | WM_MATCHES | WM_LYRICS | WM_PRIVACY | WM_HEADSETS | WM_WEATHER | WM_SHELF | WM_CAPTURE | WM_UPDATE
-        | WM_TASKBAR_ITEMS | WM_WALLPAPER | WM_GAMES | WM_WELLBEING | WM_API | WM_SHELF_TOOL | WM_TRANSFER | WM_QUESTION => {
+        | WM_TASKBAR_ITEMS | WM_WALLPAPER | WM_GAMES | WM_WELLBEING | WM_API | WM_SHELF_TOOL | WM_TRANSFER | WM_QUESTION | WM_SAKINAH => {
             push_event(match msg {
                 WM_API => UiEvent::Api,
                 WM_QUESTION => UiEvent::Question,
+                WM_SAKINAH => UiEvent::Sakinah,
                 WM_SHELF_TOOL => UiEvent::ShelfTool,
                 WM_TRANSFER => UiEvent::Transfer,
                 WM_WELLBEING => UiEvent::Wellbeing,

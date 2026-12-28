@@ -14,9 +14,11 @@ pub use buds::{bud_art, buds_pages, BudsCard, BudsPage};
 use super::color::media_gradient;
 use super::pill::{
     alert_style, lighten, paint_app_icon, paint_live_mark, store_accent, timer_accent, BUDS_ACCENT, CLAUDE_ACCENT, CLAUDE_ICON, LOW_ACCENT, RAIN_ACCENT, RAIN_ICON, SNOW_ACCENT, SNOW_ICON,
-    WELLBEING_ACCENT, WELLBEING_GLYPH,
+    SAKINAH_ACCENT, SAKINAH_ICON, WELLBEING_ACCENT, WELLBEING_GLYPH,
 };
 use crate::activities::away::AwayKind;
+use crate::activities::sakinah::Prayer;
+use crate::activities::sakinah_text::Quote;
 use crate::activities::live::AppIcon;
 use crate::activities::games::Store;
 use crate::activities::weather_alert::AlertKind;
@@ -310,6 +312,7 @@ pub enum CardContent {
     Game(Box<GameCard>),
     Wellbeing(Box<WellbeingCard>),
     Away(Box<AwayCard>),
+    Prayer(Box<PrayerCard>),
     Music(Box<MusicCard>),
     Question(Box<QuestionCard>),
 }
@@ -343,6 +346,61 @@ const AWAY_MORE: f32 = 28.0;
 /// The rows' panel: 8 above and below, each row, the "+N daha" line.
 fn away_panel_dip(c: &AwayCard) -> f32 {
     16.0 + c.rows.len().max(1) as f32 * AWAY_ROW + if c.more > 0 { AWAY_MORE } else { 0.0 }
+}
+
+/// Sakinah: a prayer's reminder (its quote), or the next prayer over the day's times.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PrayerCard {
+    /// Arabic: laid out from the right.
+    pub rtl: bool,
+    /// "Asr Prayer"
+    pub title: String,
+    /// "2:45 pm · Cairo"
+    pub sub: String,
+    pub quote: Option<Quote>,
+    /// The six times of the day, sunrise among them; empty on a reminder.
+    pub times: Vec<PrayerTime>,
+    /// The close chip's label, on a reminder.
+    pub close: Option<String>,
+    /// The "Prayed" chip: its label, the prayer's day and the prayer.
+    pub prayed: Option<(String, i64, Prayer)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PrayerTime {
+    pub name: String,
+    pub time: String,
+    /// The next one to come in.
+    pub next: bool,
+    pub prayed: bool,
+}
+
+// The prayer card's parts (DIP): a line of each kind of quote, its lead and its source, the
+// day's times, the chips with the gap above them.
+const PRAYER_LINE: f32 = 20.0;
+const PRAYER_LINE_ARABIC: f32 = 38.0;
+const PRAYER_LEAD: f32 = 20.0;
+const PRAYER_SOURCE: f32 = 20.0;
+const PRAYER_TIMES: f32 = 78.0;
+const PRAYER_FOOTER: f32 = 46.0;
+
+/// About how many letters a line of the quote holds, a little short (its area is then rather too
+/// tall than cut); the Arabic marks stand over their letters and take no room.
+fn quote_lines(text: &str, rtl: bool) -> usize {
+    let mark = |c: &char| matches!(*c, '\u{610}'..='\u{61A}' | '\u{64B}'..='\u{65F}' | '\u{670}' | '\u{6D6}'..='\u{6DC}' | '\u{6DF}'..='\u{6E8}' | '\u{6EA}'..='\u{6ED}');
+    text.chars().filter(|c| !mark(c)).count().div_ceil(if rtl { 46 } else { 44 }).max(1)
+}
+
+fn quote_panel_dip(q: &Quote, rtl: bool) -> f32 {
+    let line = if rtl { PRAYER_LINE_ARABIC } else { PRAYER_LINE };
+    24.0 + if q.lead.is_empty() { 0.0 } else { PRAYER_LEAD } + quote_lines(&q.text, rtl) as f32 * line + PRAYER_SOURCE
+}
+
+fn prayer_height_dip(c: &PrayerCard) -> f32 {
+    let quote = c.quote.as_ref().map_or(0.0, |q| BRIEF_GAP + quote_panel_dip(q, c.rtl));
+    let times = if c.times.is_empty() { 0.0 } else { BRIEF_GAP + PRAYER_TIMES };
+    let footer = if c.close.is_some() || c.prayed.is_some() { PRAYER_FOOTER } else { 0.0 };
+    BRIEF_HEADER + quote + times + footer + 12.0
 }
 
 /// Dijital Denge: today's total, the week, the apps used longest.
@@ -825,6 +883,9 @@ pub enum CardAction {
     WellbeingMusic,
     /// The question card's "Copy": the answer onto the clipboard.
     QuestionCopy,
+    /// Sakinah: this day's prayer is prayed; its reminder's close chip.
+    PrayerPrayed(i64, Prayer),
+    PrayerClose,
 }
 
 /// Card size in DIP.
@@ -861,6 +922,7 @@ pub fn card_size_dip(c: &CardContent) -> (f32, f32) {
         CardContent::Wellbeing(c) => (370.0, wellbeing_height_dip(c)),
         CardContent::Away(c) => (370.0, BRIEF_HEADER + BRIEF_GAP + away_panel_dip(c) + 12.0),
         CardContent::Music(c) => (370.0, music_height_dip(c)),
+        CardContent::Prayer(c) => (370.0, prayer_height_dip(c)),
         CardContent::Question(c) => (370.0, question_height_dip(c)),
     }
 }
@@ -919,6 +981,7 @@ pub fn card_radius_dip(c: &CardContent) -> f32 {
         | CardContent::Game(_)
         | CardContent::Wellbeing(_)
         | CardContent::Away(_)
+        | CardContent::Prayer(_)
         | CardContent::Music(_) => 36.0,
         CardContent::Media(_) | CardContent::Match(_) => 32.0,
     }
@@ -965,6 +1028,7 @@ pub fn card_accent(c: &CardContent) -> (u8, u8, u8) {
         CardContent::Match(m) => (m.home.palette.tint[0], m.home.palette.tint[1], m.home.palette.tint[2]),
         CardContent::Game(g) => store_accent(g.store),
         CardContent::Wellbeing(_) => WELLBEING_ACCENT,
+        CardContent::Prayer(_) => SAKINAH_ACCENT,
         CardContent::Music(c) => c.accent,
     }
 }
@@ -1084,6 +1148,7 @@ pub fn paint_card(ink: &Ink, c: &CardContent, s: &Scale, w: f32, h: f32) -> Resu
         CardContent::Wellbeing(c) => p.wellbeing(c),
         CardContent::Away(c) => p.away(c),
         CardContent::Music(c) => p.music(c),
+        CardContent::Prayer(c) => p.prayer(c),
         CardContent::Question(c) => p.question(c, &mut out.answer),
     }?;
     Ok(out)
@@ -1944,6 +2009,77 @@ impl Painter<'_, '_> {
         if c.more > 0 {
             let more = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.6));
             self.ink.text(&crate::text::fill("+{} more", &[&c.more]), rect(d(64.0), d(y), self.w - d(92.0), d(AWAY_MORE - 6.0)), &more)?;
+        }
+        Ok(())
+    }
+
+    /// The prayer and when it is with the mosque's mark, then the quote or the day's times, then
+    /// the chips. Arabic is its mirror image.
+    fn prayer(&mut self, c: &PrayerCard) -> Result<()> {
+        let d = |v: f32| v * self.s.0;
+        // A box `x` in from the reading side.
+        let w = self.w;
+        let from = |x: f32, y: f32, bw: f32, bh: f32| rect(if c.rtl { w - x - bw } else { x }, y, bw, bh);
+        let text = |weight, size: f32, a: f32| TextStyle::new(Face::Text, weight, d(size), white(a)).rtl(c.rtl).ellipsis();
+        let title = TextStyle::new(Face::Display, Weight::Bold, d(22.0), white(1.0)).rtl(c.rtl).top().ellipsis();
+        self.ink.text(&c.title, from(d(20.0), d(18.0), w - d(100.0), d(34.0)), &title)?;
+        self.ink.text(&c.sub, from(d(20.0), d(51.0), w - d(100.0), d(20.0)), &text(Weight::Regular, 12.5, 0.7).top())?;
+        let mark = from(w - d(60.0), d(22.0), d(40.0), d(40.0));
+        let (r, g, b) = SAKINAH_ACCENT;
+        self.ink.rrect(mark, d(20.0), rgba(r, g, b, 1.0))?;
+        self.ink.svg(SAKINAH_ICON, mark, white(1.0))?;
+
+        let mut y = BRIEF_HEADER;
+        if let Some(q) = &c.quote {
+            y += BRIEF_GAP;
+            let tall = quote_panel_dip(q, c.rtl);
+            self.ink.rrect(rect(d(12.0), d(y), w - d(24.0), d(tall)), d(24.0), white(0.06))?;
+            let line = |top: f32, h: f32| rect(d(28.0), d(top), w - d(56.0), d(h));
+            let mut top = y + 12.0;
+            if !q.lead.is_empty() {
+                self.ink.text(&q.lead, line(top, PRAYER_LEAD), &text(Weight::Regular, 12.5, 0.7))?;
+                top += PRAYER_LEAD;
+            }
+            let words = if c.rtl { TextStyle::new(Face::Quran, Weight::Regular, d(19.0), white(1.0)) } else { TextStyle::new(Face::Text, Weight::SemiBold, d(14.0), white(1.0)) };
+            let bottom = y + tall - 12.0 - PRAYER_SOURCE;
+            // Never cut with "…": scripture shows whole or its card is wrong.
+            self.ink.text(&q.text, line(top, bottom - top), &words.rtl(c.rtl).wrap())?;
+            self.ink.text(&q.source, line(bottom, PRAYER_SOURCE), &text(Weight::Regular, 12.0, 0.55))?;
+            y += tall;
+        }
+        if !c.times.is_empty() {
+            y += BRIEF_GAP;
+            self.ink.rrect(rect(d(12.0), d(y), w - d(24.0), d(PRAYER_TIMES)), d(24.0), white(0.06))?;
+            let each = (w - d(36.0)) / c.times.len() as f32;
+            for (i, t) in c.times.iter().enumerate() {
+                let x = d(18.0) + each * i as f32;
+                if t.next {
+                    self.ink.rrect(from(x + d(1.0), d(y + 8.0), each - d(2.0), d(PRAYER_TIMES - 16.0)), d(16.0), rgba(r, g, b, 1.0))?;
+                }
+                let strong = if t.next { 1.0 } else { 0.7 };
+                self.ink.text(&t.name, from(x, d(y + 13.0), each, d(18.0)), &text(Weight::Regular, 11.5, strong).centered())?;
+                self.ink.text(&t.time, from(x, d(y + 31.0), each, d(18.0)), &text(Weight::SemiBold, 11.5, 1.0).centered().tabular())?;
+                if t.prayed {
+                    let check = TextStyle::new(Face::Icons, Weight::Regular, d(10.0), white(0.8)).centered();
+                    self.ink.text(&glyph(Icon::Check).to_string(), from(x, d(y + 50.0), each, d(14.0)), &check)?;
+                }
+            }
+            y += PRAYER_TIMES;
+        }
+        // The answer sits at the end of the row, "Close" before it.
+        let label = TextStyle::new(Face::Text, Weight::SemiBold, d(13.5), white(1.0)).rtl(c.rtl).centered();
+        let chips = [
+            c.prayed.as_ref().map(|(l, day, p)| (l, rgba(r, g, b, 1.0), CardAction::PrayerPrayed(*day, *p))),
+            c.close.as_ref().map(|l| (l, white(0.12), CardAction::PrayerClose)),
+        ];
+        let mut end = d(16.0);
+        for (l, fill, action) in chips.into_iter().flatten() {
+            let cw = (self.ink.measure(l, &label)? + d(36.0)).max(d(84.0));
+            let area = from(w - end - cw, d(y + 12.0), cw, d(34.0));
+            self.ink.rrect(area, d(17.0), fill)?;
+            self.ink.text(l, area, &label)?;
+            self.hits.push((area, action));
+            end += cw + d(8.0);
         }
         Ok(())
     }

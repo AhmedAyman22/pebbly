@@ -51,6 +51,7 @@ the mouse away and it goes back into the pill.
 | **Timer and stopwatch** | Started from the picker (Win+Alt+N) or the tray menu; when time is up an alarm rings and the card opens. |
 | **Live match** | The score, minute and goals of the football and basketball teams you follow. |
 | **Weather** | The clock and the weather when nothing else is on; alerts for rain, snow, storms, strong wind, extreme heat, frost and poor air quality. |
+| **Sakinah** (سكينة) | Prayer times where you are, with a reminder as each prayer comes in. Off until you turn it on ([below](#sakinah)). |
 | **Galaxy Buds** | Both earbuds' and the case's charge, noise control; opening the case offers to connect them to the PC. |
 | **Claude Code** | What Claude is doing, its task list and its permission requests; **Ask Claude** asks a question right in the card. |
 | **Games** | Steam and Epic Games downloads, updates, pauses and play time. |
@@ -100,6 +101,21 @@ the last seven days; it opens from the Digital Wellbeing card or the tray menu.
   **Share** (Windows' share window; to your phone too if Quick Share is installed), **Copy text**
   (puts a screenshot's text on the clipboard), **Shrink** (a JPEG next to the original, its long
   side 1920 pixels at most) and **Zip**.
+
+### Sakinah
+
+A prayer companion, off until you turn it on (Settings → Sakinah). Each part has its own switch:
+
+- As a prayer comes in, a card such as **Fajr Prayer** opens with a short verse or hadith about
+  praying on time, and closes by itself. It can also play a sound (Pebbly has no adhan recording).
+- A **heads-up** some minutes before, and a **Prayed** button: without it, one more reminder.
+- **Pause at the adhan** pauses whatever plays, for the prayers you choose; it can play again after.
+- The next prayer and the time left in the pill when nothing else is on; a click shows the day's.
+- English or Arabic.
+
+The times are worked out on the PC from your location or a city you pick, by your country's usual
+method or another one, and each prayer can be moved by up to 30 minutes to match your mosque. Far
+north and south, where the sun may not set or rise, they are estimates: follow your mosque there.
 
 ## Settings
 
@@ -218,6 +234,7 @@ release page opens instead. Settings → About → Check for updates turns the d
 | Settings | `%APPDATA%\Pebbly\settings.json` |
 | Log | `%LOCALAPPDATA%\Pebbly\log.txt`: when and why the pill hid is here too (`pill: hidden (nothing active)` and the like) |
 | Team crests | `%LOCALAPPDATA%\Pebbly\crests\` |
+| Sakinah | `%LOCALAPPDATA%\Pebbly\sakinah.json` (which of the last prayers you marked), `sakinah-place.json` (the last place found) |
 | The week's music | `%LOCALAPPDATA%\Pebbly\music.json` (the last seven days only) |
 | What the shelf makes | Shrunk pictures and zips go next to their originals; when that folder can't be written to, into `%LOCALAPPDATA%\Pebbly\Raf\` |
 
@@ -230,6 +247,7 @@ Where Pebbly connects; none of them needs an API key:
 | Lyrics | `lrclib.net`, then NetEase Cloud Music (`music.163.com`) and Kugou (`lyrics.kugou.com`) | The playing song's artist, title and length (Settings → Media → Lyrics turns it off) |
 | Weather | Open-Meteo (`api.open-meteo.com`, `geocoding-api.open-meteo.com`) | The chosen city's coordinates |
 | The place's name | OpenStreetMap (`nominatim.openstreetmap.org`) | With **Use my location**, coordinates rounded to about 1 km (the location comes from Windows, which asks first) |
+| Sakinah | The two above, for its own city or **Use my location**; the prayer times need no network | The same |
 | Matches | ESPN (`site.api.espn.com`), EuroLeague/EuroCup (`feeds.incrowdsports.com`, `live.euroleague.net`) | Score requests for the teams you follow; crests come from these sources too |
 | Updates | GitHub (`api.github.com`) | Only the latest release request |
 | Ask Claude | Claude Code on the PC (`claude -p`, with no tools) | Your question; Claude Code sends it to Anthropic with your own session |
@@ -342,6 +360,9 @@ Not covered by this license:
   pictures too.
 - The settings window's font, Inter, comes with its own license (SIL Open Font License,
   `ui\fonts\Inter-OFL.txt`).
+- Sakinah's Arabic verses are from the [Tanzil Project](https://tanzil.net)'s Quran text, unchanged
+  (CC BY 3.0), in the Amiri font (SIL Open Font License, `assets/sakinah/Amiri-OFL.txt`). The
+  English is from Marmaduke Pickthall's 1930 translation.
 
 ---
 

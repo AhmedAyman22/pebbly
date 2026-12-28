@@ -4,7 +4,15 @@
 use std::sync::OnceLock;
 
 use windows::core::w;
-use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+
+/// Whether Windows' own clock counts 24 hours (the region's short time format).
+pub fn clock_24h() -> bool {
+    let mut buf = [0u16; 8];
+    let mut size = (buf.len() * 2) as u32;
+    let read = unsafe { RegGetValueW(HKEY_CURRENT_USER, w!(r"Control Panel\International"), w!("iTime"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut size)) };
+    read.is_ok() && buf[0] == b'1' as u16
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Generation {

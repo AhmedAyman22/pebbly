@@ -27,6 +27,9 @@ pub mod live;
 pub mod lyrics;
 pub mod lyrics_worker;
 pub mod power;
+pub mod sakinah;
+pub mod sakinah_text;
+pub mod sakinah_worker;
 pub mod shelf;
 pub mod shelf_tools;
 pub mod shelf_tools_worker;
@@ -84,6 +87,8 @@ pub enum ActivityKind {
     Away,
     /// Explorer copying, moving or deleting (its dialog, minimised or not), and its end for a moment.
     Transfer,
+    /// Sakinah: a prayer's reminder for a moment, and the next one's countdown at the back.
+    Prayer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,7 +119,8 @@ pub struct Presence {
 }
 
 /// The settings window's page for an activity (a right-click on its pill opens it):
-/// 2 Media, 3 Timer, 4 Galaxy Buds, 5 Live match, 8 System, 9 Games, 10 Digital Wellbeing.
+/// 2 Media, 3 Timer, 4 Galaxy Buds, 5 Live match, 8 System, 9 Games, 10 Digital Wellbeing,
+/// 12 Sakinah.
 pub fn settings_page_for(kind: ActivityKind) -> u8 {
     match kind {
         ActivityKind::Media(_) => 2,
@@ -136,6 +142,7 @@ pub fn settings_page_for(kind: ActivityKind) -> u8 {
         | ActivityKind::Live(_) => 8,
         ActivityKind::Game(_) => 9,
         ActivityKind::Usage => 10,
+        ActivityKind::Prayer => 12,
     }
 }
 
@@ -212,6 +219,10 @@ fn rank(p: &Presence, now_ms: u64, keep_ms: u64, buds_front: u64) -> Option<u8> 
         // Only present while it has items, so never `None`.
         (ActivityKind::Shelf, _) => Some(8),
         (ActivityKind::Clock, _) => Some(10),
+        (ActivityKind::Prayer, PresenceState::Moment) if age < sakinah::PRAYER_MOMENT_MS => Some(1),
+        (ActivityKind::Prayer, PresenceState::Moment) => None,
+        // The countdown waits with the clock and the weather.
+        (ActivityKind::Prayer, _) => Some(10),
         // Always on with a city: the last thing behind everything else.
         (ActivityKind::Weather, _) => Some(10),
         (ActivityKind::Rain, _) if age < RAIN_MOMENT_MS => Some(1),
@@ -250,12 +261,16 @@ pub fn urgent(p: &Presence, now_ms: u64) -> bool {
 
 /// Adds what shows without an activity of its own: the clock (carrying the weather) when nothing
 /// else is on and `idle_clock` allows it, and with other things on, the weather at the back
-/// (`weather_behind`: there is a weather and it may wait in the stack).
-pub fn add_idle(p: &mut Vec<Presence>, now_ms: u64, idle_clock: bool, weather_behind: bool) {
+/// (`weather_behind`: there is a weather and it may wait in the stack). The next prayer's
+/// countdown (`prayer`) goes just ahead of either.
+pub fn add_idle(p: &mut Vec<Presence>, now_ms: u64, idle_clock: bool, weather_behind: bool, prayer: bool) {
     // On means shown: a finished moment or a long-paused player stays in the list unranked.
     let (keep, buds_front) = (media_paused_keep_ms(), buds_front_ms());
     let on = p.iter().any(|x| rank(x, now_ms, keep, buds_front).is_some());
     let running = |kind| Presence { kind, state: PresenceState::Running, changed_ms: 0 };
+    if prayer && (on || idle_clock) {
+        p.push(running(ActivityKind::Prayer));
+    }
     if !on && idle_clock {
         p.push(running(ActivityKind::Clock));
     } else if on && weather_behind {
@@ -482,17 +497,37 @@ mod tests {
     fn the_weather_only_waits_behind_something() {
         let kinds = |p: &[Presence]| p.iter().map(|p| p.kind).collect::<Vec<_>>();
         let mut idle = vec![];
-        add_idle(&mut idle, 0, true, true);
+        add_idle(&mut idle, 0, true, true, false);
         assert_eq!(kinds(&idle), vec![Clock], "idle: the clock carries the weather");
         let mut idle = vec![];
-        add_idle(&mut idle, 0, false, true);
+        add_idle(&mut idle, 0, false, true, false);
         assert_eq!(kinds(&idle), vec![], "\"Show when idle\" off: nothing when nothing is on");
         let mut busy = vec![p(Media(1), Playing, 0)];
-        add_idle(&mut busy, 0, false, true);
+        add_idle(&mut busy, 0, false, true, false);
         assert_eq!(kinds(&busy), vec![Media(1), Weather]);
         let mut busy = vec![p(Media(1), Playing, 0)];
-        add_idle(&mut busy, 0, true, false);
+        add_idle(&mut busy, 0, true, false, false);
         assert_eq!(kinds(&busy), vec![Media(1)], "no city, or not in the stack");
+    }
+
+    #[test]
+    fn a_prayer_leads_for_eight_seconds_and_the_next_one_waits_at_the_back() {
+        use super::sakinah::PRAYER_MOMENT_MS;
+        let live = [p(Media(1), Playing, 100), p(Prayer, Moment, 1_000)];
+        let picked = Some((Media(1), 2_000));
+        assert_eq!(stack_order(&live, 8_900, picked).first(), Some(&Prayer), "ahead of the pick while it lasts");
+        assert!(!stack_order(&live, 1_000 + PRAYER_MOMENT_MS + 1, picked).contains(&Prayer));
+        let mut idle = vec![];
+        add_idle(&mut idle, 0, true, true, true);
+        assert_eq!(stack_order(&idle, 0, None), vec![Prayer, Clock], "the clock is a wheel step behind");
+        let mut busy = vec![p(Media(1), Playing, 0)];
+        add_idle(&mut busy, 0, true, true, true);
+        assert_eq!(stack_order(&busy, 0, None), vec![Media(1), Prayer, Weather]);
+        let mut hidden = vec![];
+        add_idle(&mut hidden, 0, false, true, true);
+        assert!(hidden.is_empty(), "\"Show when idle\" off: nothing when nothing is on");
+        assert!(has_card(Prayer));
+        assert_eq!(settings_page_for(Prayer), 12);
     }
 
     #[test]
@@ -500,14 +535,14 @@ mod tests {
         // The volume's moment stays in the list until the next change, long after its pill went.
         let order = |p: &[Presence]| stack_order(p, 100_000, None);
         let mut idle = vec![p(Volume, Moment, 0)];
-        add_idle(&mut idle, 100_000, true, true);
+        add_idle(&mut idle, 100_000, true, true, false);
         assert_eq!(order(&idle), vec![Clock], "the clock comes back");
         // Paused 16 minutes ago: past the 10 the stack keeps it.
         let mut idle = vec![p(Volume, Moment, 0), p(Media(1), Paused, 0)];
-        add_idle(&mut idle, 1_000_000, false, true);
+        add_idle(&mut idle, 1_000_000, false, true, false);
         assert_eq!(stack_order(&idle, 1_000_000, None), vec![], "a long-paused player isn't on either");
         let mut busy = vec![p(Volume, Moment, 99_500)];
-        add_idle(&mut busy, 100_000, true, true);
+        add_idle(&mut busy, 100_000, true, true, false);
         assert_eq!(order(&busy), vec![Volume, Weather], "while the moment plays");
     }
 

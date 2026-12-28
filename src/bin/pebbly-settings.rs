@@ -10,12 +10,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use pebbly::activities::football::{competition_name, known_team, TeamHit};
 use pebbly::activities::football_worker::{crest_path, fetch_crest, try_search_teams};
 use pebbly::activities::media::app_name;
+use pebbly::activities::sakinah::{day_times, solar_day, Calc, PRAYERS};
+use pebbly::activities::sakinah_text;
 use pebbly::activities::weather_worker::geocode;
 use pebbly::platform::audio::{list_outputs, picker_order};
 use pebbly::platform::fullscreen::visible_apps;
 use pebbly::render::card::output_subline;
 use pebbly::settings::{
-    self, AnimationSpeed, CardSize, FollowedTeam, Hotkey, Marquee, PillButtons, PillSize, QuestionHotkey, Settings, Theme as Look, TrayClick, WeatherCity,
+    self, AnimationSpeed, CardSize, FollowedTeam, Hotkey, Marquee, PillButtons, PillSize, PrayerMethod, PrayerText, QuestionHotkey, SakinahLanguage, Settings, Theme as Look, TrayClick, WeatherCity,
 };
 use pebbly::activities::buds::Paired;
 use pebbly::settings_ui::{app_badge, at_arg, badge_letter, buds_choices, exception_name, page_arg, search, stand_in_colour, team_code, tidy_presets};
@@ -47,6 +49,27 @@ const QUESTION_HOTKEYS: [QuestionHotkey; 3] = [QuestionHotkey::WinAltC, Question
 const KEEP_MIN: [u32; 5] = [1, 5, 10, 30, 0];
 const ADD_MIN: [u32; 3] = [1, 5, 10];
 const BUDS_FRONT_S: [u32; 4] = [0, 5, 15, 30];
+// Sakinah's choices, in the order its page shows them.
+const LANGUAGES: [SakinahLanguage; 2] = [SakinahLanguage::English, SakinahLanguage::Arabic];
+const METHODS: [PrayerMethod; 12] = [
+    PrayerMethod::Auto,
+    PrayerMethod::MuslimWorldLeague,
+    PrayerMethod::Egyptian,
+    PrayerMethod::UmmAlQura,
+    PrayerMethod::Karachi,
+    PrayerMethod::Dubai,
+    PrayerMethod::Kuwait,
+    PrayerMethod::Qatar,
+    PrayerMethod::Singapore,
+    PrayerMethod::Turkey,
+    PrayerMethod::NorthAmerica,
+    PrayerMethod::Tehran,
+];
+const PRAYER_TEXTS: [PrayerText; 4] = [PrayerText::Both, PrayerText::Quran, PrayerText::Hadith, PrayerText::None];
+const PRAYER_CARD_S: [u32; 4] = [10, 20, 30, 60];
+const RESUME_MIN: [u32; 5] = [0, 5, 10, 15, 30];
+const BEFORE_MIN: [u32; 4] = [5, 10, 15, 30];
+const FOLLOW_MIN: [u32; 4] = [15, 30, 45, 60];
 const SAVE_AFTER: Duration = Duration::from_millis(300);
 /// Typing in the team search waits this long before asking ESPN.
 const SEARCH_AFTER: Duration = Duration::from_millis(300);
@@ -275,6 +298,27 @@ fn show_located(st: &Store) {
     let (note, name) = pebbly::activities::weather::located_text(&pebbly::activities::weather_worker::read_located());
     st.set_located(note.into());
     st.set_located_name(name.into());
+}
+
+/// Sakinah's location row, and today's times beside its prayers (as the window's choices give
+/// them, saved or not yet).
+fn show_prayer_times(ui: &SettingsWindow, base: &Settings) {
+    let st = ui.global::<Store>();
+    let located = pebbly::activities::sakinah_worker::read_located();
+    st.set_sakinah_located(pebbly::activities::weather::located_text(&located).0.into());
+    let s = read(ui, base);
+    let place = s.sakinah_city.clone().or(located.city.filter(|_| s.sakinah_locate)).filter(|_| s.sakinah_on);
+    st.set_sakinah_place(place.as_ref().map(|p| p.name.as_str()).unwrap_or_default().into());
+    let now = unix_ms() / 1000;
+    let times = place.map(|p| day_times(solar_day(now, p.lon), p.lat, p.lon, &Calc::of(&s, &p)).at);
+    let rows = st.get_sakinah_rows();
+    for (i, mut row) in rows.iter().enumerate() {
+        let time = times.and_then(|t| t.get(i).copied()).map_or_else(String::new, |t| sakinah_text::clock(t + pebbly::app::tz_offset_s(), pebbly::platform::os::clock_24h(), SakinahLanguage::English));
+        if row.time != time {
+            row.time = time.into();
+            rows.set_row_data(i, row);
+        }
+    }
 }
 
 /// The city in the window, as saved (`None` when it's blank or its coordinates don't parse).
@@ -512,6 +556,35 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     show_located(&st);
     st.set_city_results(model(Vec::new()));
     st.set_city_search_state(0);
+    st.set_sakinah_on(s.sakinah_on);
+    st.set_sakinah_language(index_of(&LANGUAGES, &s.sakinah_language, 0));
+    st.set_sakinah_locate(s.sakinah_locate);
+    st.set_sakinah_city(city_row(s.sakinah_city.as_ref()));
+    st.set_sakinah_city_results(model(Vec::new()));
+    st.set_sakinah_city_search_state(0);
+    st.set_sakinah_method(index_of(&METHODS, &s.sakinah_method, 0));
+    st.set_sakinah_hanafi_asr(s.sakinah_hanafi_asr);
+    let prayers = PRAYERS.iter().enumerate().map(|(i, p)| PrayerRow {
+        name: sakinah_text::name(*p, SakinahLanguage::English).into(),
+        time: SharedString::new(),
+        remind: s.sakinah_prayers[i],
+        pause: s.sakinah_pause_prayers[i],
+        adjust: s.sakinah_adjust_min[i],
+    });
+    st.set_sakinah_rows(model(prayers.collect()));
+    st.set_sakinah_reminders(s.sakinah_reminders);
+    st.set_sakinah_text(index_of(&PRAYER_TEXTS, &s.sakinah_text, 0));
+    st.set_sakinah_card(index_of(&PRAYER_CARD_S, &s.sakinah_card_s, 1));
+    st.set_sakinah_sound(if s.sakinah_sound == "none" { silent().into() } else { s.sakinah_sound.clone().into() });
+    st.set_sakinah_fullscreen(s.sakinah_fullscreen);
+    st.set_sakinah_pause(s.sakinah_pause);
+    st.set_sakinah_resume(index_of(&RESUME_MIN, &s.sakinah_resume_min, 0));
+    st.set_sakinah_before(s.sakinah_before);
+    st.set_sakinah_before_min(index_of(&BEFORE_MIN, &s.sakinah_before_min, 1));
+    st.set_sakinah_follow(s.sakinah_follow);
+    st.set_sakinah_follow_min(index_of(&FOLLOW_MIN, &s.sakinah_follow_min, 1));
+    st.set_sakinah_countdown(s.sakinah_countdown);
+    show_prayer_times(ui, s);
     st.set_fullscreen_hide(s.fullscreen_hide);
     st.set_exceptions(model(exception_rows(s)));
     st.set_running_apps(model(running_rows(s)));
@@ -528,6 +601,7 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
 fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
     let st = ui.global::<Store>();
     let sound = st.get_sound().to_string();
+    let prayers = st.get_sakinah_rows();
     let presets: Vec<i32> = st.get_presets().iter().collect();
     Settings {
         enabled: st.get_enabled(),
@@ -621,6 +695,30 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         weather_city: picked_city(&st.get_city()),
         weather_on: st.get_weather_on(),
         weather_locate: st.get_weather_locate(),
+        sakinah_on: st.get_sakinah_on(),
+        sakinah_language: pick(&LANGUAGES, st.get_sakinah_language(), SakinahLanguage::English),
+        sakinah_locate: st.get_sakinah_locate(),
+        sakinah_city: picked_city(&st.get_sakinah_city()),
+        sakinah_method: pick(&METHODS, st.get_sakinah_method(), PrayerMethod::Auto),
+        sakinah_hanafi_asr: st.get_sakinah_hanafi_asr(),
+        sakinah_adjust_min: std::array::from_fn(|i| prayers.row_data(i).map_or(0, |p| p.adjust)),
+        sakinah_reminders: st.get_sakinah_reminders(),
+        sakinah_prayers: std::array::from_fn(|i| prayers.row_data(i).is_none_or(|p| p.remind)),
+        sakinah_text: pick(&PRAYER_TEXTS, st.get_sakinah_text(), PrayerText::Both),
+        sakinah_card_s: pick(&PRAYER_CARD_S, st.get_sakinah_card(), 20),
+        sakinah_sound: match st.get_sakinah_sound().to_string() {
+            s if is_silent(&s) => "none".into(),
+            s => s,
+        },
+        sakinah_fullscreen: st.get_sakinah_fullscreen(),
+        sakinah_pause: st.get_sakinah_pause(),
+        sakinah_pause_prayers: std::array::from_fn(|i| prayers.row_data(i).is_none_or(|p| p.pause)),
+        sakinah_resume_min: pick(&RESUME_MIN, st.get_sakinah_resume(), 0),
+        sakinah_before: st.get_sakinah_before(),
+        sakinah_before_min: pick(&BEFORE_MIN, st.get_sakinah_before_min(), 10),
+        sakinah_follow: st.get_sakinah_follow(),
+        sakinah_follow_min: pick(&FOLLOW_MIN, st.get_sakinah_follow_min(), 30),
+        sakinah_countdown: st.get_sakinah_countdown(),
         fullscreen_hide: st.get_fullscreen_hide(),
         settings_page: st.get_page().clamp(0, pebbly::settings_ui::LAST_PAGE as i32) as u8,
         settings_preview_collapsed: st.get_preview_collapsed(),
@@ -814,7 +912,7 @@ struct Bridge {
     hits: Vec<TeamHit>,
     /// Bumped by every search, so a slow answer to an older query is dropped.
     search_gen: u64,
-    /// The same for the weather's city search.
+    /// The same for the city searches, the weather's and Sakinah's.
     city_gen: u64,
     removed: Option<Removed>,
     /// The sound "Dinle" is playing.
@@ -868,10 +966,11 @@ fn main() -> Result<(), slint::PlatformError> {
     // Pebbly finds where the PC is a moment after the location is turned on.
     let located_poll = slint::Timer::default();
     {
-        let ui_weak = ui.as_weak();
+        let (ui_weak, bridge) = (ui.as_weak(), bridge.clone());
         located_poll.start(slint::TimerMode::Repeated, Duration::from_secs(2), move || {
             if let Some(ui) = ui_weak.upgrade() {
                 show_located(&ui.global::<Store>());
+                show_prayer_times(&ui, &bridge.borrow().settings);
             }
         });
     }
@@ -942,9 +1041,10 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let st = ui.global::<Store>();
     {
-        let (ui_weak, schedule_save) = (ui.as_weak(), schedule_save.clone());
+        let (ui_weak, bridge, schedule_save) = (ui.as_weak(), bridge.clone(), schedule_save.clone());
         st.on_changed(move || {
             if let Some(ui) = ui_weak.upgrade() {
+                show_prayer_times(&ui, &bridge.borrow().settings);
                 let st = ui.global::<Store>();
                 let theme = pick(&[Look::System, Look::Dark, Look::Light], st.get_theme(), Look::System);
                 let dark = dark_for(theme);
@@ -1105,33 +1205,11 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
-        // Enter in the city box: Open-Meteo off the UI thread; "" (and a pick) clears the results.
+        // Enter in a city box: Open-Meteo off the UI thread; "" (and a pick) clears the results.
+        let (ui_weak, bridge2) = (ui.as_weak(), bridge.clone());
+        st.on_city_search(move |query| find_cities(&ui_weak, &bridge2, &query, false));
         let (ui_weak, bridge) = (ui.as_weak(), bridge.clone());
-        st.on_city_search(move |query| {
-            let query = query.trim().to_string();
-            let generation = {
-                let mut b = bridge.borrow_mut();
-                b.city_gen += 1;
-                b.city_gen
-            };
-            let Some(ui) = ui_weak.upgrade() else { return };
-            let st = ui.global::<Store>();
-            st.set_city_results(model(Vec::new()));
-            if query.is_empty() {
-                st.set_city_search_state(0);
-                return;
-            }
-            st.set_city_search_state(1);
-            let ui_weak = ui_weak.clone();
-            std::thread::spawn(move || {
-                // The request goes through WinRT's HttpClient.
-                unsafe {
-                    let _ = windows::Win32::System::WinRT::RoInitialize(windows::Win32::System::WinRT::RO_INIT_MULTITHREADED);
-                }
-                let found = geocode(&query);
-                let _ = slint::invoke_from_event_loop(move || show_cities(&ui_weak, generation, found));
-            });
-        });
+        st.on_sakinah_city_search(move |query| find_cities(&ui_weak, &bridge, &query, true));
     }
     {
         let (ui_weak, bridge, schedule_save) = (ui.as_weak(), bridge.clone(), schedule_save.clone());
@@ -1576,17 +1654,50 @@ fn show_hits(ui: &slint::Weak<SettingsWindow>, generation: u64, found: Option<Ve
     b.hits = hits;
 }
 
+/// Puts a city search's state and places in the weather's box, or Sakinah's.
+fn set_cities(st: &Store, sakinah: bool, state: i32, found: Vec<City>) {
+    if sakinah {
+        st.set_sakinah_city_search_state(state);
+        st.set_sakinah_city_results(model(found));
+    } else {
+        st.set_city_search_state(state);
+        st.set_city_results(model(found));
+    }
+}
+
+fn find_cities(ui_weak: &slint::Weak<SettingsWindow>, bridge: &Rc<RefCell<Bridge>>, query: &str, sakinah: bool) {
+    let query = query.trim().to_string();
+    let generation = {
+        let mut b = bridge.borrow_mut();
+        b.city_gen += 1;
+        b.city_gen
+    };
+    let Some(ui) = ui_weak.upgrade() else { return };
+    set_cities(&ui.global::<Store>(), sakinah, if query.is_empty() { 0 } else { 1 }, Vec::new());
+    if query.is_empty() {
+        return;
+    }
+    let ui_weak = ui_weak.clone();
+    std::thread::spawn(move || {
+        // The request goes through WinRT's HttpClient.
+        unsafe {
+            let _ = windows::Win32::System::WinRT::RoInitialize(windows::Win32::System::WinRT::RO_INIT_MULTITHREADED);
+        }
+        let found = geocode(&query);
+        let _ = slint::invoke_from_event_loop(move || show_cities(&ui_weak, generation, found, sakinah));
+    });
+}
+
 /// Shows a city search's places (`None`: Open-Meteo couldn't be reached) unless a newer search
 /// has started since. Runs on the UI thread.
-fn show_cities(ui: &slint::Weak<SettingsWindow>, generation: u64, found: Option<Vec<WeatherCity>>) {
+fn show_cities(ui: &slint::Weak<SettingsWindow>, generation: u64, found: Option<Vec<WeatherCity>>, sakinah: bool) {
     let Some(ui) = ui.upgrade() else { return };
     let Some(bridge) = BRIDGE.with(|b| b.borrow().clone()) else { return };
     if bridge.borrow().city_gen != generation {
         return;
     }
-    let st = ui.global::<Store>();
-    st.set_city_search_state(if found.is_some() { 2 } else { 3 });
-    st.set_city_results(model(found.unwrap_or_default().iter().take(CITY_RESULTS).map(|c| city_row(Some(c))).collect()));
+    let state = if found.is_some() { 2 } else { 3 };
+    set_cities(&ui.global::<Store>(), sakinah, state, found.unwrap_or_default().iter().take(CITY_RESULTS).map(|c| city_row(Some(c))).collect());
 }
 
 /// The followed list, and the "Takipte" marks on the shown results.

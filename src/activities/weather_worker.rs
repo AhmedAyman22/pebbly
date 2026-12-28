@@ -22,12 +22,12 @@ const EVERY: Duration = Duration::from_secs(15 * 60);
 pub const HOURS: usize = 24;
 pub const CARD_HOURS: usize = 6;
 /// A laptop moves: where the PC is, looked for again this often.
-const LOCATE_EVERY: Duration = Duration::from_secs(3 * 3600);
+pub(crate) const LOCATE_EVERY: Duration = Duration::from_secs(3 * 3600);
 /// Closer than this to the last place found, its name still holds (no new question to
 /// OpenStreetMap).
 const SAME_PLACE_KM: f64 = 5.0;
 /// The name of a place OpenStreetMap couldn't be asked about.
-const UNNAMED: &str = "Konumun";
+pub(crate) const UNNAMED: &str = "Konumun";
 
 /// The latest weather (`None`: no place, or no answer yet).
 pub type WeatherMailbox = Arc<Mutex<Option<Weather>>>;
@@ -77,13 +77,13 @@ pub fn read_located() -> Located {
 /// Where the PC is: Windows' location service (a position up to 10 minutes old does), the point
 /// to two decimals, named by OpenStreetMap unless it's within a few kilometres of `last`.
 /// `Err(true)` when Windows keeps the location from apps, `Err(false)` when there's no fix now.
-fn locate(last: Option<&WeatherCity>) -> Result<WeatherCity, bool> {
+pub(crate) fn locate(last: Option<&WeatherCity>) -> Result<WeatherCity, bool> {
     let access = Geolocator::RequestAccessAsync().and_then(|op| op.join());
     match access {
         Ok(GeolocationAccessStatus::Allowed) => {}
         Ok(_) => return Err(true),
         Err(e) => {
-            log(&format!("weather: location access: {e:?}"));
+            log(&format!("location access: {e:?}"));
             return Err(false);
         }
     }
@@ -93,7 +93,7 @@ fn locate(last: Option<&WeatherCity>) -> Result<WeatherCity, bool> {
         g.GetGeopositionAsyncWithAgeAndTimeout(ticks(600), ticks(20))?.join()
     });
     let point = fix.and_then(|f| f.Coordinate()?.Point()?.Position()).map_err(|e| {
-        log(&format!("weather: no position: {e:?}"));
+        log(&format!("location: no position: {e:?}"));
         false
     })?;
     let (lat, lon) = (rough(point.Latitude), rough(point.Longitude));
