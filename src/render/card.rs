@@ -11,9 +11,11 @@ use super::layout::Scale;
 
 mod buds;
 pub use buds::{bud_art, buds_pages, BudsCard, BudsPage};
+mod jira;
+pub use jira::{JiraAction, JiraBody, JiraCard, JiraRow};
 use super::color::media_gradient;
 use super::pill::{
-    alert_style, lighten, paint_app_icon, paint_live_mark, store_accent, timer_accent, BUDS_ACCENT, CLAUDE_ACCENT, CLAUDE_ICON, LOW_ACCENT, RAIN_ACCENT, RAIN_ICON, SNOW_ACCENT, SNOW_ICON,
+    alert_style, lighten, paint_app_icon, paint_live_mark, store_accent, timer_accent, BUDS_ACCENT, CLAUDE_ACCENT, CLAUDE_ICON, JIRA_ACCENT, LOW_ACCENT, RAIN_ACCENT, RAIN_ICON, SNOW_ACCENT, SNOW_ICON,
     MEETING_ACCENT, MEETING_GLYPH, SAKINAH_ACCENT, SAKINAH_ICON, WELLBEING_ACCENT, WELLBEING_GLYPH,
 };
 use crate::activities::away::AwayKind;
@@ -315,6 +317,7 @@ pub enum CardContent {
     Away(Box<AwayCard>),
     Prayer(Box<PrayerCard>),
     Meeting(Box<MeetingCard>),
+    Jira(Box<JiraCard>),
     Music(Box<MusicCard>),
     Question(Box<QuestionCard>),
 }
@@ -931,6 +934,8 @@ pub enum CardAction {
     /// The meeting with this id: open its link, or put it away.
     MeetingJoin(u64),
     MeetingDismiss(u64),
+    /// The Jira card's.
+    Jira(JiraAction),
 }
 
 /// Card size in DIP.
@@ -969,6 +974,7 @@ pub fn card_size_dip(c: &CardContent) -> (f32, f32) {
         CardContent::Music(c) => (370.0, music_height_dip(c)),
         CardContent::Prayer(c) => (370.0, prayer_height_dip(c)),
         CardContent::Meeting(c) => (370.0, meeting_height_dip(c)),
+        CardContent::Jira(c) => (370.0, jira::jira_height_dip(c)),
         CardContent::Question(c) => (370.0, question_height_dip(c)),
     }
 }
@@ -1044,6 +1050,7 @@ pub fn card_radius_dip(c: &CardContent) -> f32 {
         | CardContent::Away(_)
         | CardContent::Prayer(_)
         | CardContent::Meeting(_)
+        | CardContent::Jira(_)
         | CardContent::Music(_) => 36.0,
         CardContent::Media(_) | CardContent::Match(_) => 32.0,
     }
@@ -1092,6 +1099,7 @@ pub fn card_accent(c: &CardContent) -> (u8, u8, u8) {
         CardContent::Wellbeing(_) => WELLBEING_ACCENT,
         CardContent::Prayer(_) => SAKINAH_ACCENT,
         CardContent::Meeting(_) => MEETING_ACCENT,
+        CardContent::Jira(_) => JIRA_ACCENT,
         CardContent::Music(c) => c.accent,
     }
 }
@@ -1213,6 +1221,7 @@ pub fn paint_card(ink: &Ink, c: &CardContent, s: &Scale, w: f32, h: f32) -> Resu
         CardContent::Music(c) => p.music(c),
         CardContent::Prayer(c) => p.prayer(c),
         CardContent::Meeting(c) => p.meeting(c),
+        CardContent::Jira(c) => p.jira(c),
         CardContent::Question(c) => p.question(c, &mut out.answer),
     }?;
     Ok(out)
@@ -2052,7 +2061,7 @@ impl Painter<'_, '_> {
             self.ink.text(&row.head, line(y + 4.0, 18.0), &head)?;
             self.ink.text(&row.sub, line(y + 22.0, 18.0), &TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).ellipsis())?;
         }
-        if row.url.is_some() {
+        if row.url.is_some() || row.kind == DayKind::Tasks {
             self.hits.push((rect(d(12.0), d(y), self.w - d(24.0), d(BRIEF_DAY_ROW)), CardAction::BriefDay(i)));
         }
         Ok(())

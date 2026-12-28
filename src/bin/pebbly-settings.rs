@@ -69,6 +69,7 @@ const PRAYER_TEXTS: [PrayerText; 4] = [PrayerText::Both, PrayerText::Quran, Pray
 const PRAYER_CARD_S: [u32; 4] = [10, 20, 30, 60];
 const RESUME_MIN: [u32; 5] = [0, 5, 10, 15, 30];
 const BEFORE_MIN: [u32; 4] = [5, 10, 15, 30];
+const FOCUS_MIN: [u32; 6] = [15, 25, 30, 45, 50, 60];
 const FOLLOW_MIN: [u32; 4] = [15, 30, 45, 60];
 // The next meeting's choices.
 const CALENDAR_SHOW_MIN: [u32; 4] = [15, 30, 60, 120];
@@ -322,6 +323,47 @@ fn show_prayer_times(ui: &SettingsWindow, base: &Settings) {
             rows.set_row_data(i, row);
         }
     }
+}
+
+/// Whether Jira is signed in, and as whom.
+fn show_jira(st: &Store, s: &Settings) {
+    let login = pebbly::activities::jira_worker::load_login().filter(|_| s.jira_signed_in != 0);
+    st.set_jira_state(if login.is_some() { 2 } else { 0 });
+    st.set_jira_account(login.map(|l| format!("{} · {}", l.name, l.site.trim_start_matches("https://"))).unwrap_or_default().into());
+    st.set_jira_problem(SharedString::new());
+}
+
+/// Signs in to Jira off the UI thread; a working sign-in is saved and turns Jira on.
+fn jira_sign_in(ui_weak: slint::Weak<SettingsWindow>, site: String, email: String, token: String) {
+    use pebbly::activities::jira_worker::{save_login, sign_in};
+    std::thread::spawn(move || {
+        let went = sign_in(&site, &email, &token).and_then(|l| save_login(&l));
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let st = ui.global::<Store>();
+            match went {
+                Ok(()) => {
+                    jira_signed(&ui, unix_ms() / 1000);
+                    st.set_jira_on(true);
+                    ui.global::<Ui>().invoke_changed();
+                }
+                Err(e) => {
+                    st.set_jira_state(0);
+                    st.set_jira_problem(e.into());
+                }
+            }
+        });
+    });
+}
+
+/// Notes when Jira was signed in to (0: out) in the working copy, and shows it.
+fn jira_signed(ui: &SettingsWindow, at: i64) {
+    BRIDGE.with(|b| {
+        if let Some(bridge) = b.borrow().as_ref() {
+            bridge.borrow_mut().settings.jira_signed_in = at;
+            show_jira(&ui.global::<Store>(), &bridge.borrow().settings);
+        }
+    });
 }
 
 /// The city in the window, as saved (`None` when it's blank or its coordinates don't parse).
@@ -627,6 +669,13 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_calendar_links_only(s.calendar_links_only);
     st.set_calendar_in_brief(s.calendar_in_brief);
     show_calendars(&st, s);
+    st.set_jira_on(s.jira_on);
+    st.set_jira_pill(s.jira_pill);
+    st.set_jira_focus(s.jira_focus);
+    st.set_jira_focus_min(index_of(&FOCUS_MIN, &s.jira_focus_min, 1));
+    st.set_jira_focus_log(s.jira_focus_log);
+    st.set_jira_in_brief(s.jira_in_brief);
+    show_jira(&st, s);
     st.set_fullscreen_hide(s.fullscreen_hide);
     st.set_exceptions(model(exception_rows(s)));
     st.set_running_apps(model(running_rows(s)));
@@ -774,6 +823,12 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         calendar_open_card: st.get_calendar_open_card(),
         calendar_links_only: st.get_calendar_links_only(),
         calendar_in_brief: st.get_calendar_in_brief(),
+        jira_on: st.get_jira_on(),
+        jira_pill: st.get_jira_pill(),
+        jira_focus: st.get_jira_focus(),
+        jira_focus_min: pick(&FOCUS_MIN, st.get_jira_focus_min(), 25),
+        jira_focus_log: st.get_jira_focus_log(),
+        jira_in_brief: st.get_jira_in_brief(),
         fullscreen_hide: st.get_fullscreen_hide(),
         settings_page: st.get_page().clamp(0, pebbly::settings_ui::LAST_PAGE as i32) as u8,
         settings_preview_collapsed: st.get_preview_collapsed(),
@@ -1357,6 +1412,25 @@ fn main() -> Result<(), slint::PlatformError> {
         st.on_city_search(move |query| find_cities(&ui_weak, &bridge2, &query, false));
         let (ui_weak, bridge) = (ui.as_weak(), bridge.clone());
         st.on_sakinah_city_search(move |query| find_cities(&ui_weak, &bridge, &query, true));
+    }
+    {
+        let ui_weak = ui.as_weak();
+        st.on_jira_sign_in(move |site, email, token| {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.global::<Store>().set_jira_state(1);
+                ui.global::<Store>().set_jira_problem(SharedString::new());
+                jira_sign_in(ui_weak.clone(), site.into(), email.into(), token.into());
+            }
+        });
+        let ui_weak = ui.as_weak();
+        st.on_jira_sign_out(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                pebbly::activities::jira_worker::forget_login();
+                jira_signed(&ui, 0);
+                ui.global::<Ui>().invoke_changed();
+            }
+        });
+        st.on_jira_token_page(|| open_path(std::path::Path::new(pebbly::activities::jira_worker::TOKEN_PAGE)));
     }
     {
         let (ui_weak, bridge, schedule_save) = (ui.as_weak(), bridge.clone(), schedule_save.clone());

@@ -122,7 +122,7 @@ pub struct DayRow {
     pub head: String,
     /// Empty: the head stands alone.
     pub sub: String,
-    /// What a click opens.
+    /// What a click opens (the tasks open Jira's card instead).
     pub url: Option<String>,
 }
 

@@ -305,6 +305,20 @@ export global Store {
     /// Adding a link: what the box says ("" before anything was pasted), and whether it's being tried.
     in-out property <string> calendar-said;
     in-out property <bool> calendar-busy: false;
+    // Jira
+    in-out property <bool> jira-on: false;
+    in-out property <bool> jira-pill: true;
+    in-out property <bool> jira-focus: true;
+    /// Of the page's lengths, by place.
+    in-out property <int> jira-focus-min: 1;
+    in-out property <bool> jira-focus-log: true;
+    in-out property <bool> jira-in-brief: true;
+    /// 0 signed out, 1 signing in, 2 signed in.
+    in-out property <int> jira-state: 0;
+    /// "Dana Kay · yourteam.atlassian.net"
+    in-out property <string> jira-account;
+    /// What went wrong signing in ("" for nothing).
+    in-out property <string> jira-problem;
     // Tam ekran
     in-out property <bool> fullscreen-hide: true;
     in-out property <[string]> exceptions;
@@ -321,7 +335,7 @@ export global Store {
     in-out property <bool> update-busy: false;
     // Window state (remembered in settings.json, not settings of Pebbly itself)
     /// 0 Appearance, 1 General, 2 Media, 3 Timer, 4 Galaxy Buds, 5 Live match, 6 Fullscreen, 7 About, 8 System,
-    /// 9 Games, 10 Digital Wellbeing, 11 Features, 12 Sakinah.
+    /// 9 Games, 10 Digital Wellbeing, 11 Features, 12 Sakinah, 13 Jira.
     in-out property <int> page: 0;
     in-out property <bool> preview-collapsed: false;
     /// Windows' own mode (the preview taskbar follows it).
@@ -362,6 +376,11 @@ export global Store {
     /// A calendar's link pasted; a calendar removed.
     callback calendar-add(string);
     callback calendar-removed(int);
+    /// The site, the email, the token.
+    callback jira-sign-in(string, string, string);
+    callback jira-sign-out();
+    /// Atlassian's page where a token is made.
+    callback jira-token-page();
     callback team-added(Team);
     callback team-removed(int);
     /// Puts back the team or exception removed last ("Geri al").

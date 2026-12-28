@@ -66,10 +66,10 @@ impl Profile {
         match self {
             Profile::Mine => &[],
             Profile::Work => &["match", "games_downloads", "games_playtime", "island", "lyrics"],
-            Profile::Gaming => &["brief", "away", "weather", "shelf", "transfer", "question"],
+            Profile::Gaming => &["brief", "away", "weather", "shelf", "transfer", "question", "jira"],
             Profile::Minimal => &[
                 "spotify", "lyrics", "weather", "brief", "away", "match", "games_downloads", "games_playtime", "island", "shelf", "capture", "transfer", "question", "live",
-                "power", "buds", "headsets",
+                "power", "buds", "headsets", "jira",
             ],
         }
     }
@@ -99,7 +99,7 @@ impl PillGroup {
 /// The features' main switches by name, as a profile keeps them. App notifications aren't here:
 /// only the user turns those on. A profile saved before a feature came leaves it as it is.
 type Switch = (&'static str, fn(&mut Settings) -> &mut bool);
-const SWITCHES: [Switch; 27] = [
+const SWITCHES: [Switch; 28] = [
     ("media", |s| &mut s.media_enabled),
     ("spotify", |s| &mut s.spotify_on),
     ("lyrics", |s| &mut s.media_lyrics),
@@ -127,6 +127,7 @@ const SWITCHES: [Switch; 27] = [
     ("wellbeing", |s| &mut s.wellbeing_on),
     ("sakinah", |s| &mut s.sakinah_on),
     ("calendar", |s| &mut s.calendar_on),
+    ("jira", |s| &mut s.jira_on),
 ];
 
 /// What a long press on the Buds does when their touch and hold is the PC's.
@@ -509,6 +510,21 @@ pub struct Settings {
     pub calendar_links_only: bool,
     /// Now Brief has a row for the day's meetings.
     pub calendar_in_brief: bool,
+    // Jira
+    /// Jira at all; off, nothing is asked of it.
+    pub jira_on: bool,
+    /// The task being worked on (or "pick a task") waits in the pill.
+    pub jira_pill: bool,
+    /// Focus sessions: a countdown on the task being worked on.
+    pub jira_focus: bool,
+    pub jira_focus_min: u32,
+    /// A session's time goes into the task's work log.
+    pub jira_focus_log: bool,
+    /// Now Brief has a row for the open tasks.
+    pub jira_in_brief: bool,
+    /// When the settings window last signed in (UTC seconds), 0 signed out: the app looks again
+    /// when it changes. The sign-in itself is in jira_worker's encrypted file, never here.
+    pub jira_signed_in: i64,
     // About
     /// Ask GitHub once a day whether a newer release is out.
     pub update_check: bool,
@@ -659,6 +675,13 @@ impl Default for Settings {
             calendar_open_card: true,
             calendar_links_only: false,
             calendar_in_brief: true,
+            jira_on: false,
+            jira_pill: true,
+            jira_focus: true,
+            jira_focus_min: 25,
+            jira_focus_log: true,
+            jira_in_brief: true,
+            jira_signed_in: 0,
             update_check: true,
             fullscreen_hide: true,
             fullscreen_exceptions: Vec::new(),
@@ -708,6 +731,7 @@ impl Settings {
         self.sakinah_card_s = self.sakinah_card_s.clamp(5, 300);
         self.sakinah_resume_min = self.sakinah_resume_min.min(120);
         self.sakinah_before_min = self.sakinah_before_min.clamp(1, 60);
+        self.jira_focus_min = self.jira_focus_min.clamp(5, 180);
         self.sakinah_follow_min = self.sakinah_follow_min.clamp(5, 120);
         self.calendar_show_min = self.calendar_show_min.clamp(5, 12 * 60);
         self.calendar_before_min = self.calendar_before_min.min(60);

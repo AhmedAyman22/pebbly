@@ -198,6 +198,10 @@ pub enum PillContent {
     Prayer { rtl: bool, head: String, detail: String },
     /// The next meeting: "Design review" and "in 12 min".
     Meeting { title: String, when: String },
+    /// Jira: "PB-12" and its title, or "Jira" and "pick a task".
+    Jira { head: String, detail: String },
+    /// A focus session: the time left and its task, "24:13 PB-12".
+    Focus { text: String, key: String, paused: bool },
     /// A screenshot just saved: its wide preview and "1920×1080".
     Capture { thumb: Option<Crest>, size: String },
     /// Something another program sent: its title and "4:12" / "40%" / "Asking permission" / "Bitti".
@@ -326,6 +330,8 @@ impl PillContent {
             PillContent::Usage { .. } => 260.0,
             // "Maghrib Prayer · began 40 min ago" whole.
             PillContent::Prayer { .. } | PillContent::Meeting { .. } => 270.0,
+            PillContent::Jira { .. } => 250.0,
+            PillContent::Focus { .. } => 190.0,
             // "While you were away · 12 things" whole.
             PillContent::Away { .. } => 240.0,
             PillContent::Transfer { .. } => 260.0,
@@ -354,6 +360,7 @@ impl PillContent {
             PillContent::Usage { .. } => WELLBEING_ACCENT,
             PillContent::Prayer { .. } => SAKINAH_ACCENT,
             PillContent::Meeting { .. } => MEETING_ACCENT,
+            PillContent::Jira { .. } | PillContent::Focus { .. } => JIRA_ACCENT,
             PillContent::Live { claude: true, .. } => CLAUDE_ACCENT,
             PillContent::Live { .. } => timer_accent(),
             PillContent::App { accent, .. } => *accent,
@@ -1058,7 +1065,7 @@ fn paint_layer(
     layer.content.SetSize(Vector2 { X: w, Y: h })?;
     let mut buttons = Vec::new();
     match front {
-        PillContent::Timer { .. } | PillContent::Stopwatch { .. } => {
+        PillContent::Timer { .. } | PillContent::Stopwatch { .. } | PillContent::Focus { .. } => {
             layer.bars.SetOpacity(0.0)?;
             paint_surface(g, &layer.content_surface, l.content_w, l.pill_h, |ink| paint_timer(ink, front, w, h, s))?;
             buttons.push(((w - d(36.0)) as i32, l.content_w, PillButton::Toggle));
@@ -1081,6 +1088,7 @@ fn paint_layer(
         | PillContent::Usage { .. }
         | PillContent::Prayer { .. }
         | PillContent::Meeting { .. }
+        | PillContent::Jira { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1118,6 +1126,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
     let (icon, text, label, paused) = match front {
         PillContent::Timer { text, label, paused } => (Icon::Timer, text, *label, *paused),
         PillContent::Stopwatch { text, paused } => (Icon::Stopwatch, text, "Stopwatch", *paused),
+        PillContent::Focus { text, key, paused } => (Icon::Timer, text, key.as_str(), *paused),
         PillContent::Media(_)
         | PillContent::Buds(_)
         | PillContent::Match(_)
@@ -1135,6 +1144,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
         | PillContent::Usage { .. }
         | PillContent::Prayer { .. }
         | PillContent::Meeting { .. }
+        | PillContent::Jira { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1154,7 +1164,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
     let time = TextStyle::new(Face::Display, Weight::Bold, d(14.0), white(1.0)).tabular();
     ink.text(text, rect(d(36.0), 0.0, d(70.0), h), &time)?;
     let label_x = d(36.0) + ink.measure(text, &time)? + d(7.0);
-    let label_style = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.8));
+    let label_style = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.8)).ellipsis();
     ink.text(label, rect(label_x, 0.0, w - label_x - d(34.0), h), &label_style)?;
     let button = TextStyle::new(Face::Icons, Weight::Regular, d(16.0), white(1.0)).centered();
     let toggle = if paused { Icon::Play } else { Icon::Pause };
@@ -1165,7 +1175,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
 /// is a separate scrolling layer). Public for the cardsheet dev tool.
 pub fn paint_pill_content(ink: &Ink, c: &PillContent, w: f32, h: f32, s: &Scale) -> Result<()> {
     match c {
-        PillContent::Timer { .. } | PillContent::Stopwatch { .. } => paint_timer(ink, c, w, h, s),
+        PillContent::Timer { .. } | PillContent::Stopwatch { .. } | PillContent::Focus { .. } => paint_timer(ink, c, w, h, s),
         PillContent::Media(m) => paint_media(ink, m, w, h, s),
         PillContent::Buds(b) => paint_buds(ink, b, w, h, s),
         PillContent::Match(m) => paint_match(ink, m, w, h, s),
@@ -1183,6 +1193,7 @@ pub fn paint_pill_content(ink: &Ink, c: &PillContent, w: f32, h: f32, s: &Scale)
         PillContent::Usage { app, text } => paint_usage(ink, app, text, w, h, s),
         PillContent::Meeting { title, when } => paint_meeting(ink, title, when, w, h, s),
         PillContent::Prayer { rtl, head, detail } => paint_prayer(ink, *rtl, head, detail, w, h, s),
+        PillContent::Jira { head, detail } => paint_jira(ink, head, detail, w, h, s),
         PillContent::Away { count } => paint_away(ink, c, count, w, h, s),
         PillContent::Transfer { kind, pct, detail, done } => paint_transfer(ink, *kind, *pct, detail, *done, w, h, s),
         PillContent::Capture { thumb, size } => paint_capture(ink, c, thumb.as_ref(), size, w, h, s),
@@ -1611,6 +1622,27 @@ fn paint_meeting(ink: &Ink, title: &str, when: &str, w: f32, h: f32, s: &Scale) 
     let head_w = (ink.measure(title, &head)? + d(1.0)).min(room - tail_w);
     ink.text(title, rect(x, 0.0, head_w, h), &head)?;
     ink.text(&tail, rect(x + head_w, 0.0, tail_w, h), &rest)
+}
+
+/// Jira's blue.
+pub const JIRA_ACCENT: (u8, u8, u8) = (0x18, 0x68, 0xDB);
+/// A ticked task (Jira's own logo is Atlassian's).
+pub const JIRA_ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M16.6 11.6v3.6a1.6 1.6 0 0 1-1.6 1.6H8.8a1.6 1.6 0 0 1-1.6-1.6V9a1.6 1.6 0 0 1 1.6-1.6h4.4M9.8 11.4l2.2 2.2 5-5.6"/></svg>"#;
+
+/// The task in the blue circle, then "PB-12 · Fix login" in the media pill's type.
+fn paint_jira(ink: &Ink, head: &str, detail: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
+    let d = |v: f32| v * s.0;
+    let (r, g, b) = JIRA_ACCENT;
+    let circle = d(24.0);
+    let dot = rect(d(4.0), ((h - circle) / 2.0).round(), circle, circle);
+    ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
+    ink.svg(JIRA_ICON, dot, white(1.0))?;
+    let title = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0)).tabular();
+    let head_w = ink.measure(head, &title)?;
+    ink.text(head, rect(d(36.0), 0.0, head_w + d(2.0), h), &title)?;
+    let x = d(36.0) + head_w;
+    let rest = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).ellipsis();
+    ink.text(&format!(" · {detail}"), rect(x, 0.0, (w - x - d(14.0)).max(0.0), h), &rest)
 }
 
 /// Sakinah's calm teal.
