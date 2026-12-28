@@ -56,7 +56,7 @@ pub struct TrackWeek {
     pub accent: [u8; 3],
 }
 
-fn key(title: &str, artist: &str) -> String {
+pub fn key(title: &str, artist: &str) -> String {
     format!("{}\u{1}{}", title.trim().to_lowercase(), artist.trim().to_lowercase())
 }
 

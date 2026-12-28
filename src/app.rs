@@ -1999,7 +1999,7 @@ impl App {
                     card.repeat_one = p.repeat == spotify::Repeat::One;
                 }
                 card.spotify = spotify::is_spotify(&card.m.app_id);
-                card.liked = card.spotify && spotify::liked(&card.m.title) == Some(true);
+                card.liked = card.spotify && spotify::liked(&spotify::Song::of(&card.m)) == Some(true);
                 // Spotify idle has no player to ask: the last volume seen, else full.
                 let spotify_volume = spotify::player().and_then(|p| p.volume).or_else(spotify::last_volume).map_or(1.0, |p| p as f32 / 100.0);
                 let spotify_volume = Some(spotify_volume);
@@ -3112,8 +3112,8 @@ impl App {
             CardAction::Volume => self.spotify_volume_open = !self.spotify_volume_open,
             CardAction::Like => {
                 if let Some(m) = self.media_target().and_then(|id| self.media_of(id)) {
-                    let title = m.title.clone();
-                    spotify::run(move || spotify::toggle_like(title));
+                    let song = spotify::Song::of(m);
+                    spotify::run(move || spotify::toggle_like(song));
                 }
                 return Ok(());
             }
@@ -3738,16 +3738,16 @@ impl App {
             for came in live.iter().filter(|n| !self.media.iter().any(|m| m.app_id == n.app_id)) {
                 log(&format!("media: {} came ({})", came.app_id, if came.playing { "playing" } else { "paused" }));
             }
-            let spotify_title = |media: &[MediaSnapshot]| media.iter().find(|m| spotify::is_spotify(&m.app_id)).map(|m| m.title.clone());
+            let spotify_song = |media: &[MediaSnapshot]| media.iter().find(|m| spotify::is_spotify(&m.app_id)).map(spotify::Song::of);
             let spotify_playing = |media: &[MediaSnapshot]| media.iter().any(|m| spotify::is_spotify(&m.app_id) && m.playing);
-            let track_changed = spotify_title(&self.media) != spotify_title(&live);
+            let track_changed = spotify_song(&self.media) != spotify_song(&live);
             // Spotify idle a while has no player for the Web API until it plays again: ask then.
             let started = !spotify_playing(&self.media) && spotify_playing(&live);
             self.media = live;
             // A new Spotify track under an open card: its heart, and the queue moved on.
             if (track_changed || started) && self.media_is_spotify() && matches!(self.open, Some(OpenCard::Activity(ActivityKind::Media(_)))) {
-                if let Some(title) = spotify_title(&self.media) {
-                    spotify::run(move || spotify::sync(title));
+                if let Some(song) = spotify_song(&self.media) {
+                    spotify::run(move || spotify::sync(song));
                 }
                 if self.queue_page.is_some() {
                     spotify::run(spotify::load_queue);
@@ -4285,8 +4285,8 @@ impl App {
         // connected; the card follows when the answer comes).
         if let CardContent::Media(c) = &content {
             if spotify::is_spotify(&c.m.app_id) {
-                let title = c.m.title.clone();
-                spotify::run(move || spotify::sync(title));
+                let song = spotify::Song::of(&c.m);
+                spotify::run(move || spotify::sync(song));
             }
         }
 
