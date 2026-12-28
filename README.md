@@ -220,6 +220,10 @@ the GitHub Actions builds you started fail or pass. Sign in by pasting a short c
 then choose which repositories Pebbly may see; it can only read pull requests and build results.
 Builds are followed in the ten of those repositories pushed to last.
 
+**GitLab alerts** (Settings → GitLab) do the same for gitlab.com: review requests, and the pipelines
+you started that fail or pass, in the ten projects you pushed to last. The sign-in is a short code
+too, and Pebbly can only read. A GitLab your company hosts itself isn't supported.
+
 - **Profiles**: My setup, Work, Gaming and Minimal, from the tray menu or the Features page. Each
   keeps its own switches; the first time, it starts from yours with a few features off.
 - **Quiet hours** (Features): no pop-ups or sounds between the times you choose. A timer or a
@@ -363,6 +367,7 @@ Where Pebbly connects; none of them needs an API key, except Jira, which takes y
 | Jira | Your own site (`….atlassian.net`), and `api.atlassian.com` for a token with scopes | Your email and token, the changes you make, and the focus time you log. Nothing while Jira is off |
 | Updates | GitHub (`api.github.com`) | Only the latest release request |
 | GitHub alerts | GitHub (`github.com`, `api.github.com`) | Once you sign in: your login (kept encrypted for your Windows account) and, once a minute, requests for your review requests and builds |
+| GitLab alerts | GitLab (`gitlab.com`) | Once you sign in: your login (kept encrypted for your Windows account) and, once a minute, requests for your review requests, pushes and pipelines |
 | Ask Claude | Claude Code on the PC (`claude -p`, with no tools) | Your question; Claude Code sends it to Anthropic with your own session |
 
 What stays on this PC: the week's music is counted here; **Copy text** uses Windows' own text

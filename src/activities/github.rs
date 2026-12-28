@@ -1,6 +1,6 @@
 //! GitHub alerts: a review requested from the user, a build of theirs that failed or finished.
 //! The pure part: what GitHub's answers say, which of it is news, and how it reads in the pill.
-//! github_worker.rs signs in and asks.
+//! github_worker.rs signs in and asks. GitLab's alerts (gitlab.rs) are made of the same parts.
 
 use std::collections::{HashMap, HashSet};
 
@@ -20,7 +20,29 @@ pub const SETTINGS_PAGE: u8 = 15;
 const ALERT_MS: u64 = 60_000;
 /// More new reviews than this at once are one alert, not a row of them.
 const REVIEWS_EACH: usize = 2;
-const REVIEWS_PAGE: &str = "https://github.com/pulls/review-requested";
+
+/// How a code host's alerts read, and where they lead.
+pub struct Host {
+    pub owner: &'static str,
+    pub name: &'static str,
+    /// Its own pages start with this; only they are opened.
+    pub web: &'static str,
+    /// What a pull request's number starts with.
+    pub mark: char,
+    pub build: &'static str,
+    pub reviews: &'static str,
+    pub reviews_page: &'static str,
+}
+
+const GITHUB: Host = Host {
+    owner: OWNER,
+    name: "GitHub",
+    web: "https://github.com/",
+    mark: '#',
+    build: "Build",
+    reviews: "Pull requests waiting for you",
+    reviews_page: "https://github.com/pulls/review-requested",
+};
 
 /// What the worker keeps in github.json, for itself and the settings window.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +175,10 @@ impl Builds {
         let mut order: Vec<&str> = Vec::new();
         let mut commits: HashMap<&str, Vec<&Run>> = HashMap::new();
         for r in runs {
+            // GitLab runs a pipeline again under the same id: how it ends this time is news.
+            if r.outcome == Outcome::Running {
+                self.told.retain(|(id, _)| *id != r.id);
+            }
             commits.entry(&r.sha).or_insert_with(|| {
                 order.push(&r.sha);
                 Vec::new()
@@ -212,27 +238,31 @@ pub fn wanted(a: &Alert, s: &Settings) -> bool {
 
 /// The alert as an item of the live set: an app's notification, sent by Pebbly itself.
 pub fn message(a: &Alert) -> LiveMsg {
+    message_from(a, &GITHUB)
+}
+
+pub fn message_from(a: &Alert, host: &Host) -> LiveMsg {
     const PURPLE: (u8, u8, u8) = (0x89, 0x57, 0xE5);
     const RED: (u8, u8, u8) = (0xDA, 0x36, 0x33);
     const GREEN: (u8, u8, u8) = (0x23, 0x86, 0x36);
     let (id, title, text, repo, url, icon, accent) = match a {
         Alert::Review(r) => {
             let by = if r.author.is_empty() { String::new() } else { format!(" by {}", r.author) };
-            (format!("r{}", r.id), "Review requested".to_string(), format!("{} · #{}{by}", r.title, r.number), r.repo.as_str(), r.url.as_str(), Icon::People, PURPLE)
+            (format!("r{}", r.id), "Review requested".to_string(), format!("{} · {}{}{by}", r.title, host.mark, r.number), r.repo.as_str(), r.url.as_str(), Icon::People, PURPLE)
         }
-        Alert::Reviews(n) => ("reviews".into(), format!("{n} reviews requested"), "Pull requests waiting for you".into(), "github.com", REVIEWS_PAGE, Icon::People, PURPLE),
+        Alert::Reviews(n) => ("reviews".into(), format!("{n} reviews requested"), host.reviews.into(), host.web.trim_start_matches("https://").trim_end_matches('/'), host.reviews_page, Icon::People, PURPLE),
         Alert::Build { ok, id, repo, workflows, title, branch, url } => {
-            let what = if *ok { title.clone() } else { format!("{} · {title}", workflows.join(", ")) };
-            let on = if branch.is_empty() { String::new() } else { format!(" · {branch}") };
-            let (head, icon, accent) = if *ok { ("Build passed", Icon::Check, GREEN) } else { ("Build failed", Icon::Close, RED) };
-            (format!("b{id}"), head.to_string(), format!("{what}{on}"), repo.as_str(), url.as_str(), icon, accent)
+            let failed = if *ok { String::new() } else { workflows.join(", ") };
+            let text = [failed.as_str(), title, branch].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · ");
+            let (end, icon, accent) = if *ok { ("passed", Icon::Check, GREEN) } else { ("failed", Icon::Close, RED) };
+            (format!("b{id}"), format!("{} {end}", host.build), text, repo.as_str(), url.as_str(), icon, accent)
         }
     };
-    // Only GitHub's own pages are opened.
-    let open = url.starts_with("https://github.com/").then(|| Button { id: "open".into(), label: "Open".into(), uri: Some(url.to_string()) });
+    // Only the host's own pages are opened.
+    let open = url.starts_with(host.web).then(|| Button { id: "open".into(), label: "Open".into(), uri: Some(url.to_string()) });
     let app = AppMeta {
-        owner: OWNER.into(),
-        name: "GitHub".into(),
+        owner: host.owner.into(),
+        name: host.name.into(),
         // The card says "GitHub · pebbly": the repository, where an app has its exe.
         exe: repo.to_string(),
         client_id: id.clone(),
@@ -242,7 +272,7 @@ pub fn message(a: &Alert) -> LiveMsg {
         prompt: false,
         life_ms: Some(ALERT_MS),
     };
-    LiveMsg { id: format!("app:{OWNER}:{id}"), title, text, progress: None, state: LiveState::Wait, claude: None, app: Some(Box::new(app)) }
+    LiveMsg { id: format!("app:{}:{id}", host.owner), title, text, progress: None, state: LiveState::Wait, claude: None, app: Some(Box::new(app)) }
 }
 
 #[cfg(test)]

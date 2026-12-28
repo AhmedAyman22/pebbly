@@ -50,18 +50,18 @@ pub fn open_repositories() {
     open_browser(&format!("{WEB}/apps/{APP_SLUG}/installations/new"));
 }
 
-/// The login, as kept. A token without `refresh` doesn't run out.
+/// The login, as kept (GitLab's too). A token without `refresh` doesn't run out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Login {
-    access: String,
-    refresh: Option<String>,
+pub(super) struct Login {
+    pub access: String,
+    pub refresh: Option<String>,
     /// Unix seconds.
-    until: i64,
+    pub until: i64,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Fail {
-    /// GitHub doesn't take the login any more.
+pub(super) enum Fail {
+    /// The host doesn't take the login any more.
     SignedOut,
     Busy,
     Other(String),
@@ -73,7 +73,7 @@ impl From<String> for Fail {
     }
 }
 
-fn unix_now() -> i64 {
+pub(super) fn unix_now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
@@ -85,11 +85,11 @@ fn state_path() -> PathBuf {
     log_path().with_file_name("github.json")
 }
 
-fn load(path: &Path) -> Option<Login> {
+pub(super) fn load(path: &Path) -> Option<Login> {
     serde_json::from_slice(&unprotect(&std::fs::read(path).ok()?)?).ok()
 }
 
-fn save(path: &Path, l: &Login) -> Result<(), String> {
+pub(super) fn save(path: &Path, l: &Login) -> Result<(), String> {
     let sealed = serde_json::to_vec(l).ok().and_then(|b| protect(&b)).ok_or("couldn't encrypt the login")?;
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
@@ -136,7 +136,7 @@ pub fn open_code_page() {
 /// GitHub's page. `Ok(false)`: cancelled.
 pub fn sign_in(code: impl Fn(String)) -> Result<bool, String> {
     let mine = SIGN_IN.fetch_add(1, Ordering::AcqRel) + 1;
-    let got = device_flow(WEB, &client_id(), code, || SIGN_IN.load(Ordering::Acquire) == mine)?;
+    let got = device_flow(&auth(WEB), &client_id(), code, || SIGN_IN.load(Ordering::Acquire) == mine)?;
     let Some(login) = got else { return Ok(false) };
     // Another account's review requests say nothing about this one's.
     let _ = std::fs::remove_file(state_path());
@@ -145,10 +145,29 @@ pub fn sign_in(code: impl Fn(String)) -> Result<bool, String> {
     Ok(true)
 }
 
-fn device_flow(web: &str, id: &str, show: impl Fn(String), go_on: impl Fn() -> bool) -> Result<Option<Login>, String> {
-    let v = post(&format!("{web}/login/device/code"), &[("client_id", id)])?;
+/// Where a host's device flow is asked, and what for.
+pub(super) struct Auth {
+    pub host: &'static str,
+    pub code_url: String,
+    pub token_url: String,
+    /// Empty: what the app was registered with.
+    pub scope: &'static str,
+    /// The error that says a refresh token is no longer good.
+    pub refused: &'static str,
+}
+
+fn auth(web: &str) -> Auth {
+    Auth { host: "GitHub", code_url: format!("{web}/login/device/code"), token_url: format!("{web}/login/oauth/access_token"), scope: "", refused: "bad_refresh_token" }
+}
+
+pub(super) fn device_flow(at: &Auth, id: &str, show: impl Fn(String), go_on: impl Fn() -> bool) -> Result<Option<Login>, String> {
+    let mut ask = vec![("client_id", id)];
+    if !at.scope.is_empty() {
+        ask.push(("scope", at.scope));
+    }
+    let v = post(&at.code_url, &ask)?;
     let (Some(device), Some(user)) = (v["device_code"].as_str(), v["user_code"].as_str()) else {
-        return Err(format!("GitHub gave no code: {}", said(&v)));
+        return Err(format!("{} gave no code: {}", at.host, said(&v)));
     };
     let mut every = v["interval"].as_u64().unwrap_or(5);
     let until = Instant::now() + Duration::from_secs(v["expires_in"].as_u64().unwrap_or(900));
@@ -164,7 +183,7 @@ fn device_flow(web: &str, id: &str, show: impl Fn(String), go_on: impl Fn() -> b
         if Instant::now() > until {
             return Err("The code ran out".into());
         }
-        let asked = post(&format!("{web}/login/oauth/access_token"), &[("client_id", id), ("device_code", device), ("grant_type", "urn:ietf:params:oauth:grant-type:device_code")]);
+        let asked = post(&at.token_url, &[("client_id", id), ("device_code", device), ("grant_type", "urn:ietf:params:oauth:grant-type:device_code")]);
         // The network gone for a moment doesn't end the sign-in; the code's time does.
         let Ok(v) = asked else { continue };
         if let Some(login) = parse_login(&v, unix_now()) {
@@ -174,18 +193,18 @@ fn device_flow(web: &str, id: &str, show: impl Fn(String), go_on: impl Fn() -> b
             Some("authorization_pending") => {}
             Some("slow_down") => every = v["interval"].as_u64().unwrap_or(every + 5),
             Some("expired_token") => return Err("The code ran out".into()),
-            Some("access_denied") => return Err("Cancelled on GitHub".into()),
-            _ => return Err(format!("GitHub said no: {}", said(&v))),
+            Some("access_denied") => return Err(format!("Cancelled on {}", at.host)),
+            _ => return Err(format!("{} said no: {}", at.host, said(&v))),
         }
     }
 }
 
-fn said(v: &Value) -> &str {
+pub(super) fn said(v: &Value) -> &str {
     v["error_description"].as_str().or(v["error"].as_str()).or(v["message"].as_str()).unwrap_or("no reason given")
 }
 
-/// A form to GitHub's login pages; they answer refusals with JSON too.
-fn post(url: &str, pairs: &[(&str, &str)]) -> Result<Value, String> {
+/// A form to a host's login pages; they answer refusals with JSON too.
+pub(super) fn post(url: &str, pairs: &[(&str, &str)]) -> Result<Value, String> {
     let (status, body) = request("POST", url, &[("Accept", "application/json"), ("Content-Type", "application/x-www-form-urlencoded")], form(pairs).as_bytes())?;
     serde_json::from_slice(&body).map_err(|_| format!("HTTP {status}"))
 }
@@ -199,12 +218,12 @@ fn parse_login(v: &Value, now: i64) -> Option<Login> {
 }
 
 /// A new login for one that ran out. No answer isn't a no: the login is kept.
-fn renew(web: &str, id: &str, old: &Login) -> Result<Login, Fail> {
+pub(super) fn renew(at: &Auth, id: &str, old: &Login) -> Result<Login, Fail> {
     let refresh = old.refresh.as_deref().ok_or(Fail::SignedOut)?;
-    let v = post(&format!("{web}/login/oauth/access_token"), &[("client_id", id), ("grant_type", "refresh_token"), ("refresh_token", refresh)])?;
+    let v = post(&at.token_url, &[("client_id", id), ("grant_type", "refresh_token"), ("refresh_token", refresh)])?;
     match (parse_login(&v, unix_now()), v["error"].as_str()) {
         (Some(login), _) => Ok(login),
-        (None, Some("bad_refresh_token")) => Err(Fail::SignedOut),
+        (None, Some(e)) if e == at.refused => Err(Fail::SignedOut),
         (None, _) => Err(Fail::Other(format!("renewing the login: {}", said(&v)))),
     }
 }
@@ -377,7 +396,7 @@ fn fresh(login: &Login, anyway: bool) -> Result<Login, Fail> {
     if !anyway && unix_now() + 120 < login.until {
         return Ok(login.clone());
     }
-    let new = renew(WEB, &client_id(), login)?;
+    let new = renew(&auth(WEB), &client_id(), login)?;
     // The user signed out, or in again, while GitHub answered: theirs stands.
     if load(&login_path()).as_ref() == Some(login) {
         save(&login_path(), &new)?;
@@ -386,13 +405,13 @@ fn fresh(login: &Login, anyway: bool) -> Result<Login, Fail> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
-    /// A stand-in GitHub on this machine: `answer` gets each request's first line and body.
-    fn github(answer: impl Fn(&str, &str) -> (u16, String) + Send + 'static) -> String {
+    /// A stand-in GitHub (or GitLab) on this machine: `answer` gets each request's first line and body.
+    pub fn github(answer: impl Fn(&str, &str) -> (u16, String) + Send + 'static) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let at = format!("http://{}", listener.local_addr().unwrap());
         std::thread::spawn(move || {
@@ -436,7 +455,7 @@ mod tests {
             (200, text)
         });
         let shown = Mutex::new(String::new());
-        let login = device_flow(&at, "abc", |code| *shown.lock().unwrap() = code, || true).unwrap().unwrap();
+        let login = device_flow(&auth(&at), "abc", |code| *shown.lock().unwrap() = code, || true).unwrap().unwrap();
         assert_eq!((login.access.as_str(), login.refresh.as_deref()), ("ghu_1", Some("ghr_1")));
         assert_eq!((shown.lock().unwrap().as_str(), polls.load(Ordering::Acquire)), ("WDJB-MJHT", 2));
     }
@@ -445,12 +464,12 @@ mod tests {
     fn a_login_is_renewed_and_only_a_no_ends_it() {
         let old = Login { access: "a".into(), refresh: Some("r".into()), until: 0 };
         let at = github(|_, body| (200, if body.contains("refresh_token=r&") || body.ends_with("refresh_token=r") { r#"{"access_token":"b","refresh_token":"s","expires_in":28800}"# } else { r#"{"error":"bad_refresh_token"}"# }.into()));
-        let new = renew(&at, "abc", &old).unwrap();
+        let new = renew(&auth(&at), "abc", &old).unwrap();
         assert_eq!((new.access.as_str(), new.refresh.as_deref()), ("b", Some("s")));
         assert!(new.until > unix_now());
-        assert_eq!(renew(&at, "abc", &Login { refresh: Some("gone".into()), ..old.clone() }), Err(Fail::SignedOut));
+        assert_eq!(renew(&auth(&at), "abc", &Login { refresh: Some("gone".into()), ..old.clone() }), Err(Fail::SignedOut));
         let down = github(|_, _| (502, "<html>".into()));
-        assert!(matches!(renew(&down, "abc", &old), Err(Fail::Other(_))), "GitHub down: still signed in");
+        assert!(matches!(renew(&auth(&down), "abc", &old), Err(Fail::Other(_))), "GitHub down: still signed in");
     }
 
     #[test]

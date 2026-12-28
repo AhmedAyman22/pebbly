@@ -10,6 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use pebbly::activities::football::{competition_name, known_team, TeamHit};
 use pebbly::activities::football_worker::{crest_path, fetch_crest, try_search_teams};
 use pebbly::activities::github_worker;
+use pebbly::activities::gitlab_worker;
 use pebbly::activities::media::app_name;
 use pebbly::activities::imap::Fail;
 use pebbly::activities::mail::{address_ok, app_password};
@@ -721,6 +722,11 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_github_builds(s.github_builds);
     st.set_github_passed(s.github_passed);
     show_github(&st);
+    st.set_gitlab_on(s.gitlab_on);
+    st.set_gitlab_reviews(s.gitlab_reviews);
+    st.set_gitlab_builds(s.gitlab_builds);
+    st.set_gitlab_passed(s.gitlab_passed);
+    show_gitlab(&st);
     st.set_api_address(api_address().into());
     st.set_api_apps(model(api_rows(s)));
     st.set_idle_clock(s.idle_clock);
@@ -909,6 +915,10 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         github_reviews: st.get_github_reviews(),
         github_builds: st.get_github_builds(),
         github_passed: st.get_github_passed(),
+        gitlab_on: st.get_gitlab_on(),
+        gitlab_reviews: st.get_gitlab_reviews(),
+        gitlab_builds: st.get_gitlab_builds(),
+        gitlab_passed: st.get_gitlab_passed(),
         update_check: st.get_update_check(),
         idle_clock: st.get_idle_clock(),
         weather_in_stack: st.get_weather_in_stack(),
@@ -1231,8 +1241,9 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(ui) = ui_weak.upgrade() {
                 show_located(&ui.global::<Store>());
                 show_prayer_times(&ui, &bridge.borrow().settings);
-                // ...and who signed in to GitHub, a moment after they do.
+                // ...and who signed in to GitHub or GitLab, a moment after they do.
                 show_github(&ui.global::<Store>());
+                show_gitlab(&ui.global::<Store>());
                 show_calendars(&ui.global::<Store>(), &bridge.borrow().settings);
                 show_mail(&ui.global::<Store>());
                 // The first press of a Spotify button signs in, over in Pebbly.
@@ -1808,6 +1819,33 @@ fn main() -> Result<(), slint::PlatformError> {
                     github_ended(&ui.global::<Store>(), "");
                 }
             }
+            "gitlab-in" => {
+                if let Some(ui) = ui_weak.upgrade() {
+                    gitlab_sign_in(&ui);
+                }
+            }
+            "gitlab-copy" | "gitlab-open" => {
+                if let Some(ui) = ui_weak.upgrade() {
+                    let st = ui.global::<Store>();
+                    let copied = hwnd_of(&ui).is_some_and(|hwnd| pebbly::platform::clipboard::set_text(hwnd, &st.get_gitlab_code()).is_ok());
+                    st.set_gitlab_copied(copied);
+                    if what == "gitlab-open" {
+                        gitlab_worker::open_code_page();
+                    }
+                }
+            }
+            "gitlab-cancel" => {
+                gitlab_worker::cancel_sign_in();
+                if let Some(ui) = ui_weak.upgrade() {
+                    gitlab_ended(&ui.global::<Store>(), "");
+                }
+            }
+            "gitlab-out" => {
+                gitlab_worker::sign_out();
+                if let Some(ui) = ui_weak.upgrade() {
+                    gitlab_ended(&ui.global::<Store>(), "");
+                }
+            }
             "github-repos" => github_worker::open_repositories(),
             "file" => {
                 let path = settings::settings_path();
@@ -2152,6 +2190,65 @@ fn github_sign_in(ui: &SettingsWindow) {
         Err(e) => {
             pebbly::platform::log::log(&format!("github: sign-in: {e}"));
             on_ui(&weak, |st, e| github_ended(st, &e), e);
+        }
+    });
+}
+
+/// The GitLab row: who is signed in. A sign-in under way, or
+/// how the last one failed, stays.
+fn show_gitlab(st: &Store) {
+    if gitlab_worker::client_id().is_empty() {
+        st.set_gitlab_state(0);
+        st.set_gitlab_line("This version has no GitLab sign-in".into());
+        return;
+    }
+    if st.get_gitlab_state() == 2 {
+        return;
+    }
+    if !gitlab_worker::signed_in() {
+        if st.get_gitlab_state() != 1 {
+            gitlab_ended(st, "");
+        }
+        return;
+    }
+    let s = gitlab_worker::state();
+    st.set_gitlab_state(3);
+    st.set_gitlab_line(
+        match s.login.as_str() {
+            "" => "Signed in".to_string(),
+            who => format!("Signed in as {who}"),
+        }
+        .into(),
+    );
+}
+
+/// Signed out, and why when the sign-in failed.
+fn gitlab_ended(st: &Store, why: &str) {
+    st.set_gitlab_state(1);
+    st.set_gitlab_code("".into());
+    st.set_gitlab_line(why.into());
+}
+
+/// Signs in to GitLab on a thread of its own; the row shows the code meanwhile.
+fn gitlab_sign_in(ui: &SettingsWindow) {
+    let st = ui.global::<Store>();
+    st.set_gitlab_state(2);
+    st.set_gitlab_code("".into());
+    st.set_gitlab_copied(false);
+    let on_ui = |weak: &slint::Weak<SettingsWindow>, f: fn(&Store, String), text: String| {
+        let _ = weak.upgrade_in_event_loop(move |ui| f(&ui.global::<Store>(), text));
+    };
+    let weak = ui.as_weak();
+    std::thread::spawn(move || match gitlab_worker::sign_in(|code| on_ui(&weak, |st, code| st.set_gitlab_code(code.into()), code)) {
+        Ok(true) => on_ui(&weak, |st, _| {
+            st.set_gitlab_state(3);
+            show_gitlab(st);
+        }, String::new()),
+        // Cancelled: the row has moved on already.
+        Ok(false) => {}
+        Err(e) => {
+            pebbly::platform::log::log(&format!("gitlab: sign-in: {e}"));
+            on_ui(&weak, |st, e| gitlab_ended(st, &e), e);
         }
     });
 }

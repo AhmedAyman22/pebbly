@@ -16,7 +16,7 @@ import {
     AppearanceBody, AppearanceInspector, GeneralBody, GeneralInspector, MediaBody, MediaInspector, TimerBody, TimerInspector,
     BudsBody, BudsInspector, MatchBody, MatchInspector, FullscreenBody, FullscreenInspector, AboutBody, AboutInspector,
     SystemBody, SystemInspector, GamesBody, GamesInspector, WellbeingBody, WellbeingInspector,
-    SakinahBody, SakinahInspector, JiraBody, JiraInspector, MailBody, MailInspector, GithubBody, GithubInspector, FeaturesBody, FeaturesInspector,
+    SakinahBody, SakinahInspector, JiraBody, JiraInspector, MailBody, MailInspector, GithubBody, GithubInspector, GitlabBody, GitlabInspector, FeaturesBody, FeaturesInspector,
     CalendarBody, CalendarInspector, WeatherBody, WeatherInspector, BriefBody, BriefInspector,
     ClaudeBody, ClaudeInspector, FilesBody, FilesInspector, NotificationsBody, NotificationsInspector,
     HeadphonesBody, HeadphonesInspector, SpotifyBody, SpotifyInspector, RemindersBody, RemindersInspector
@@ -195,7 +195,7 @@ export component SettingsWindow inherits Window {
     changed focus-serial => { search.focus(); }
 
     /// The pages' names (settings_ui.rs PAGES).
-    property <[string]> names: ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah", "Jira", "Gmail", "GitHub", "Calendar", "Weather", "Now Brief", "Claude Code", "Files", "App notifications", "Headphones", "Spotify", "Reminders"];
+    property <[string]> names: ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah", "Jira", "Gmail", "GitHub", "Calendar", "Weather", "Now Brief", "Claude Code", "Files", "App notifications", "Headphones", "Spotify", "Reminders", "GitLab"];
 
     /// Scrolls the list panel so a row of it shows.
     function show-row(y: length, h: length) {
@@ -349,13 +349,14 @@ export component SettingsWindow inherits Window {
                                 }
                                 SideLabel {
                                     title: "Integrations";
-                                    count: "7";
+                                    count: "8";
                                 }
                                 for p in [
                                     { title: "Spotify", glyph: "\u{E8D6}", page: 23, off: !Store.spotify-on },
                                     { title: "Calendar", glyph: "\u{E787}", page: 16, off: !Store.calendar-on },
                                     { title: "Gmail", glyph: "\u{E715}", page: 14, off: !Store.mail-on },
                                     { title: "GitHub", glyph: "\u{E943}", page: 15, off: !Store.github-on },
+                                    { title: "GitLab", glyph: "\u{E9F5}", page: 25, off: !Store.gitlab-on },
                                     { title: "Jira", glyph: "\u{E73A}", page: 13, off: !Store.jira-on },
                                     { title: "Claude Code", glyph: "\u{E945}", page: 19, off: !Store.question-on && !Store.live-on },
                                     { title: "App notifications", glyph: "\u{E8BD}", page: 21, off: !Store.api-on },
@@ -552,6 +553,7 @@ export component SettingsWindow inherits Window {
                                 if !root.searching && Store.page == 22: HeadphonesBody { }
                                 if !root.searching && Store.page == 23: SpotifyBody { }
                                 if !root.searching && Store.page == 24: RemindersBody { }
+                                if !root.searching && Store.page == 25: GitlabBody { }
                             }
                         }
                     }
@@ -806,6 +808,7 @@ export component SettingsWindow inherits Window {
                             if Store.page == 22: HeadphonesInspector { }
                             if Store.page == 23: SpotifyInspector { }
                             if Store.page == 24: RemindersInspector { }
+                            if Store.page == 25: GitlabInspector { }
                         }
                     }
                 }
