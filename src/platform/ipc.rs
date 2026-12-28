@@ -21,6 +21,8 @@ pub enum Command {
     Live(Box<LiveMsg>),
     /// Install the latest release if it's newer (the settings window's row, `pebbly.exe update`).
     Update,
+    /// The settings window deleted the Spotify login: forget it here too.
+    SpotifySignOut,
     /// The card's answer to a permission, to the hook process waiting for it (`id`), with the
     /// ask's nonce (proof it comes from Pebbly).
     Answer { id: String, nonce: String, allow: bool },
