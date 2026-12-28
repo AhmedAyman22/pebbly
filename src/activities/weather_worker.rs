@@ -9,6 +9,7 @@ use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use windows_future::AsyncOperationCompletedHandler;
 use windows::Devices::Geolocation::{GeolocationAccessStatus, Geolocator, PositionAccuracy};
 use windows::Foundation::TimeSpan;
 
@@ -72,6 +73,20 @@ fn located_path() -> PathBuf {
 /// What Pebbly last found of where the PC is (the settings window's location row).
 pub fn read_located() -> Located {
     std::fs::read_to_string(located_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// Has Windows ask the user for the location, if it hasn't yet; `then` runs once they answered.
+/// From the thread of the app's windows, as Windows wants it.
+pub(crate) fn ask_location(then: impl Fn() + Send + 'static) {
+    let asked = Geolocator::RequestAccessAsync().and_then(|op| {
+        op.SetCompleted(&AsyncOperationCompletedHandler::new(move |_, _| {
+            then();
+            Ok(())
+        }))
+    });
+    if let Err(e) = asked {
+        log(&format!("location: not asked: {e:?}"));
+    }
 }
 
 /// Where the PC is: Windows' location service (a position up to 10 minutes old does), the point

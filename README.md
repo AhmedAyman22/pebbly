@@ -132,18 +132,20 @@ the last seven days; it opens from the Digital Wellbeing card or the tray menu.
 A prayer companion, off until you turn it on (Settings → Sakinah). Each part has its own switch:
 
 - As a prayer comes in, a card such as **Fajr Prayer** opens with a short verse or hadith about
-  praying on time, and closes by itself. It can also play a sound (Pebbly has no adhan recording).
-- A **heads-up** some minutes before, and a **Prayed** button: without it, one more reminder.
-- **Pause at the adhan** pauses whatever plays, for the prayers you choose; it can play again after.
-- The next prayer and the time left in the pill when nothing else is on; a click shows the day's.
+  praying on time, always in Arabic, and closes by itself. It can also play a sound: a short adhan
+  (its opening takbirs), the full one, an adhan file of your own, or one of Windows' sounds.
+- What plays pauses at the adhan, unless you turn that off.
+- A **heads-up** 10 minutes before (5 minutes to an hour), and from then on the time left in the
+  pill when nothing else is on; a click shows the day's prayers. The countdown can stay all day.
 - The day's prayer times on the morning card, **Now Brief**.
-- **Morning and evening adhkar**, once a day each in their time: a card to go through one by one,
-  counting how many times each is said. Closed halfway, it goes on from there (a click on the
-  next prayer, then **Morning adhkar** or **Evening adhkar**).
+- **Morning and evening adhkar**, once a day each in their time: a card offers them for 5 seconds,
+  and a click on it opens them in a window of their own, one by one, counting how many times each is
+  said. Closed halfway, it goes on from there. The settings page opens them at any time.
 - **Through the day**, a short dhikr in the pill: light (every 3 hours), moderate (every hour) or
   frequent (every 30 minutes), only while you use the PC, never over a full screen or in the quiet
   hours.
-- English or Arabic. The adhkar are always in Arabic, with their meaning under them in English.
+- English or Arabic. Verses, hadith and adhkar are always in Arabic; in English, the adhkar's
+  window also has their meaning.
 
 The times are worked out on the PC from your location or a city you pick, by your country's usual
 method or another one, and each prayer can be moved by up to 30 minutes to match your mosque. Far
@@ -336,7 +338,7 @@ release page opens instead. Settings → About → Check for updates turns the d
 | Reminders not done yet | `%APPDATA%\Pebbly\reminders.json`; they never leave this PC |
 | Log | `%LOCALAPPDATA%\Pebbly\log.txt`: when and why the pill hid is here too (`pill: hidden (nothing active)` and the like) |
 | Team crests | `%LOCALAPPDATA%\Pebbly\crests\` |
-| Sakinah | `%LOCALAPPDATA%\Pebbly\sakinah.json` (which of the last prayers you marked, and how far the day's adhkar are), `sakinah-place.json` (the last place found) |
+| Sakinah | `%LOCALAPPDATA%\Pebbly\sakinah.json` (which reminders were shown), `sakinah-adhkar.json` (how far the day's adhkar are), `sakinah-place.json` (the last place found), `adhan.mp3` and `adhan-short.mp3` (once played) |
 | Next meeting | The links, encrypted, in `settings.json`; `%LOCALAPPDATA%\Pebbly\calendar.json` (which of them no longer open) |
 | Jira | `%LOCALAPPDATA%\Pebbly\jira.bin` (the sign-in, encrypted for your Windows account), `jira.json` (the task you're working on, the focus session, time not logged yet) |
 | Gmail | `%LOCALAPPDATA%\Pebbly\mail.bin` (the address and app password, encrypted for your Windows account), `mail-state.json` (whether it is connected); the messages are not kept |
@@ -472,9 +474,12 @@ Not covered by this license:
   `ui\fonts\Inter-OFL.txt`).
 - Sakinah's Arabic verses are from the [Tanzil Project](https://tanzil.net)'s Quran text, unchanged
   (CC BY 3.0), in the Amiri font (SIL Open Font License, `assets/sakinah/Amiri-OFL.txt`). The
-  English is from Marmaduke Pickthall's 1930 translation. Each hadith is named beside its words;
-  their English is Pebbly's own. The Arabic of the adhkar is after
+  adhkar's English is from Marmaduke Pickthall's 1930 translation for the Quran, and Pebbly's own for
+  the rest. Each hadith is named beside its words. The Arabic of the adhkar is after
   [Morning-And-Evening-Adhkar-DB](https://github.com/Seen-Arabic/Morning-And-Evening-Adhkar-DB) (MIT).
+- Sakinah's adhan (`assets/sakinah/adhan.mp3`, and its opening in `adhan-short.mp3`) is recited by
+  Aaqib Azeez: [The Adhan - Muslim Call to Prayer](https://commons.wikimedia.org/wiki/File:The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3)
+  on Wikimedia Commons, CC0 1.0.
 
 ---
 

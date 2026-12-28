@@ -20,6 +20,7 @@ pub mod power;
 pub mod privacy;
 pub mod session;
 pub mod share;
+pub mod sound;
 pub mod taskbar;
 pub mod tray;
 pub mod uninstall_entry;

@@ -38,14 +38,21 @@ use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_R
 use windows::Win32::System::Threading::{CreateMutexW, WaitForInputIdle};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
+use windows::Win32::UI::Shell::{Common::COMDLG_FILTERSPEC, FileOpenDialog, IFileOpenDialog, ShellExecuteW, SIGDN_FILESYSPATH};
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, FindWindowW, GetCursorPos, GetForegroundWindow, GetWindowRect, IsIconic, SetForegroundWindow, ShowWindow, ASFW_ANY,
     SM_CXFRAME, SM_CXPADDEDBORDER, SM_CYFRAME, SW_RESTORE, SW_SHOWNORMAL,
 };
 
 use pebbly::platform::frame::{adopt, frame_from_creation, style_frame};
+use pebbly::platform::sound;
 use pebbly_ui::*;
+
+#[path = "pebbly-settings/adhkar_window.rs"]
+mod adhkar_window;
+#[path = "pebbly-settings/wrap.rs"]
+mod wrap;
 
 const TITLE: PCWSTR = w!("Pebbly Settings");
 const HOTKEYS: [Hotkey; 5] = [Hotkey::WinAltN, Hotkey::WinAltT, Hotkey::CtrlAltN, Hotkey::WinShiftN, Hotkey::Off];
@@ -72,10 +79,8 @@ const METHODS: [PrayerMethod; 12] = [
 ];
 const PRAYER_TEXTS: [PrayerText; 4] = [PrayerText::Both, PrayerText::Quran, PrayerText::Hadith, PrayerText::None];
 const PRAYER_CARD_S: [u32; 4] = [10, 20, 30, 60];
-const RESUME_MIN: [u32; 5] = [0, 5, 10, 15, 30];
-const BEFORE_MIN: [u32; 4] = [5, 10, 15, 30];
+const BEFORE_MIN: [u32; 7] = [5, 10, 15, 20, 30, 45, 60];
 const FOCUS_MIN: [u32; 6] = [15, 25, 30, 45, 50, 60];
-const FOLLOW_MIN: [u32; 4] = [15, 30, 45, 60];
 // The next meeting's choices.
 const CALENDAR_SHOW_MIN: [u32; 4] = [15, 30, 60, 120];
 const CALENDAR_BEFORE_MIN: [u32; 5] = [0, 2, 5, 10, 15];
@@ -155,6 +160,40 @@ fn goal_sounds() -> Vec<SharedString> {
         .collect();
     names.push(silent().into());
     names
+}
+
+/// The prayer sound list's names for the adhan that comes with Pebbly and the user's own file,
+/// and the settings' names for them.
+const ADHANS: [(&str, &str); 3] =
+    [("Short adhan, 11 s", sound::ADHAN_SHORT), ("Full adhan, 1:25", sound::ADHAN), (OWN_ADHAN, sound::OWN_FILE)];
+const OWN_ADHAN: &str = "My own adhan";
+
+/// For a prayer: the adhan, the user's own file, Windows' notification sounds, and "Muted".
+fn prayer_sounds() -> Vec<SharedString> {
+    let windows = ["Windows Notify", "Windows Notify System Generic", "Windows Notify Calendar", "Windows Notify Email", "Windows Notify Messaging", "Windows Proximity Notification"]
+        .into_iter()
+        .filter(|n| std::path::Path::new(&format!(r"{}\{n}.wav", media_dir())).exists());
+    ADHANS.iter().map(|(shown, _)| *shown).chain(windows).chain([silent()]).map(SharedString::from).collect()
+}
+
+/// The user's own sound file, and its name on its button.
+fn show_sound_file(st: &Store, path: &str) {
+    st.set_sakinah_sound_file(path.into());
+    st.set_sakinah_sound_name(std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default().into());
+}
+
+/// Asks for an audio file.
+fn pick_audio() -> Option<String> {
+    unsafe {
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let audio = COMDLG_FILTERSPEC { pszName: w!("Audio"), pszSpec: w!("*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.ogg") };
+        dialog.SetFileTypes(&[audio]).ok()?;
+        dialog.Show(Some(GetForegroundWindow())).ok()?;
+        let name = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = name.to_string().ok();
+        CoTaskMemFree(Some(name.0 as *const _));
+        path
+    }
 }
 
 /// The alarm sounds Windows ships (Alarm01…, Ring01…), plus "Muted".
@@ -317,6 +356,7 @@ fn show_prayer_times(ui: &SettingsWindow, base: &Settings) {
     let st = ui.global::<Store>();
     let located = pebbly::activities::sakinah_worker::read_located();
     st.set_sakinah_located(pebbly::activities::weather::located_text(&located).0.into());
+    st.set_sakinah_denied(located.state == pebbly::activities::weather::LocateState::Denied);
     let s = read(ui, base);
     let place = s.sakinah_city.clone().or(located.city.filter(|_| s.sakinah_locate)).filter(|_| s.sakinah_on);
     st.set_sakinah_place(place.as_ref().map(|p| p.name.as_str()).unwrap_or_default().into());
@@ -710,21 +750,23 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
         name: sakinah_text::name(*p, SakinahLanguage::English).into(),
         time: SharedString::new(),
         remind: s.sakinah_prayers[i],
-        pause: s.sakinah_pause_prayers[i],
         adjust: s.sakinah_adjust_min[i],
     });
     st.set_sakinah_rows(model(prayers.collect()));
     st.set_sakinah_reminders(s.sakinah_reminders);
     st.set_sakinah_text(index_of(&PRAYER_TEXTS, &s.sakinah_text, 0));
     st.set_sakinah_card(index_of(&PRAYER_CARD_S, &s.sakinah_card_s, 1));
-    st.set_sakinah_sound(if s.sakinah_sound == "none" { silent().into() } else { s.sakinah_sound.clone().into() });
+    st.set_sakinah_sounds(model(prayer_sounds()));
+    st.set_sakinah_sound(match s.sakinah_sound.as_str() {
+        "none" => silent().into(),
+        name => ADHANS.iter().find(|(_, n)| *n == name).map_or(name, |(shown, _)| shown).into(),
+    });
+    show_sound_file(&st, &s.sakinah_sound_file);
     st.set_sakinah_fullscreen(s.sakinah_fullscreen);
-    st.set_sakinah_pause(s.sakinah_pause);
-    st.set_sakinah_resume(index_of(&RESUME_MIN, &s.sakinah_resume_min, 0));
+    st.set_sakinah_pause(s.sakinah_pause_media);
     st.set_sakinah_before(s.sakinah_before);
     st.set_sakinah_before_min(index_of(&BEFORE_MIN, &s.sakinah_before_min, 1));
-    st.set_sakinah_follow(s.sakinah_follow);
-    st.set_sakinah_follow_min(index_of(&FOLLOW_MIN, &s.sakinah_follow_min, 1));
+    st.set_sakinah_countdown_always(s.sakinah_countdown_always);
     st.set_sakinah_countdown(s.sakinah_countdown);
     st.set_sakinah_in_brief(s.sakinah_in_brief);
     st.set_calendar_on(s.calendar_on);
@@ -892,16 +934,14 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         sakinah_card_s: pick(&PRAYER_CARD_S, st.get_sakinah_card(), 20),
         sakinah_sound: match st.get_sakinah_sound().to_string() {
             s if is_silent(&s) => "none".into(),
-            s => s,
+            s => ADHANS.iter().find(|(shown, _)| *shown == s).map_or(s, |(_, n)| n.to_string()),
         },
         sakinah_fullscreen: st.get_sakinah_fullscreen(),
-        sakinah_pause: st.get_sakinah_pause(),
-        sakinah_pause_prayers: std::array::from_fn(|i| prayers.row_data(i).is_none_or(|p| p.pause)),
-        sakinah_resume_min: pick(&RESUME_MIN, st.get_sakinah_resume(), 0),
+        sakinah_sound_file: st.get_sakinah_sound_file().into(),
+        sakinah_pause_media: st.get_sakinah_pause(),
         sakinah_before: st.get_sakinah_before(),
         sakinah_before_min: pick(&BEFORE_MIN, st.get_sakinah_before_min(), 10),
-        sakinah_follow: st.get_sakinah_follow(),
-        sakinah_follow_min: pick(&FOLLOW_MIN, st.get_sakinah_follow_min(), 30),
+        sakinah_countdown_always: st.get_sakinah_countdown_always(),
         sakinah_countdown: st.get_sakinah_countdown(),
         sakinah_in_brief: st.get_sakinah_in_brief(),
         calendar_on: st.get_calendar_on(),
@@ -1134,6 +1174,9 @@ struct Bridge {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    if let Some((set, day)) = adhkar_window::asked(&std::env::args().collect::<Vec<_>>()) {
+        return adhkar_window::run(set, day);
+    }
     // Dev: PEBBLY_SETTINGS_SHOTS=<dir> draws every page with the real renderer, off-screen, into
     // <dir>, and quits without saving (and without touching a settings window that is open).
     let shots_dir = std::env::var("PEBBLY_SETTINGS_SHOTS").ok();
@@ -1607,14 +1650,18 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
-        let bridge = bridge.clone();
+        let (ui_weak, bridge) = (ui.as_weak(), bridge.clone());
         st.on_preview_sound(move |name| {
             let mut b = bridge.borrow_mut();
             let again = b.playing.as_deref() == Some(name.as_str());
             unsafe {
                 if again || is_silent(&name) {
-                    let _ = PlaySoundW(None, None, SND_ASYNC);
+                    sound::stop();
                     b.playing = None;
+                } else if let Some((_, adhan)) = ADHANS.iter().find(|(shown, _)| name == *shown) {
+                    let file = ui_weak.upgrade().map(|ui| ui.global::<Store>().get_sakinah_sound_file()).unwrap_or_default();
+                    sound::play(adhan, &file);
+                    b.playing = Some(name.to_string());
                 } else {
                     let path = HSTRING::from(format!(r"{}\{name}.wav", media_dir()));
                     let _ = PlaySoundW(&path, None, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
@@ -1788,6 +1835,19 @@ fn main() -> Result<(), slint::PlatformError> {
                 if let Some(ui) = ui_weak.upgrade() {
                     fill(&ui, &defaults, &live_apps);
                     style_title_bar(&ui, dark_for(defaults.settings_theme));
+                }
+            }
+            "location-settings" => open_path(std::path::Path::new("ms-settings:privacy-location")),
+            "adhkar-morning" | "adhkar-evening" => {
+                if let Ok(exe) = std::env::current_exe() {
+                    let _ = std::process::Command::new(exe).args(["--adhkar", what.trim_start_matches("adhkar-")]).spawn();
+                }
+            }
+            "sakinah-sound-file" => {
+                if let (Some(path), Some(ui)) = (pick_audio(), ui_weak.upgrade()) {
+                    let st = ui.global::<Store>();
+                    show_sound_file(&st, &path);
+                    st.invoke_changed();
                 }
             }
             "app-passwords" => open_path(std::path::Path::new("https://myaccount.google.com/apppasswords")),

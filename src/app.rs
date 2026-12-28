@@ -682,13 +682,19 @@ fn open_settings() {
 
 /// The settings window on `page` (`--page N`; an open window switches to it).
 fn open_settings_at(page: Option<u8>) {
+    match page {
+        Some(p) => open_settings_with(&["--page", &p.to_string()]),
+        None => open_settings_with(&[]),
+    }
+}
+
+/// `pebbly-settings.exe` with a command line: the settings, or the adhkar's window (`--adhkar`).
+fn open_settings_with(args: &[&str]) {
     let exe = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("pebbly-settings.exe")));
     match exe {
         Some(path) if path.exists() => {
             let mut cmd = std::process::Command::new(path);
-            if let Some(p) = page {
-                cmd.args(["--page", &p.to_string()]);
-            }
+            cmd.args(args);
             // The click was ours, so we may hand the foreground on: the window opens in front.
             unsafe {
                 let _ = windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(windows::Win32::UI::WindowsAndMessaging::ASFW_ANY);
@@ -3183,21 +3189,15 @@ impl App {
                 self.close_card()?;
             }
             CardAction::Jira(a) => return self.act_jira(a),
-            CardAction::PrayerClose => return self.close_card(),
+            CardAction::PrayerClose => {
+                crate::platform::sound::stop();
+                return self.close_card();
+            }
             CardAction::MailStep(by) => self.step_mail(by),
             CardAction::MailOpen => return self.open_in_gmail(),
-            CardAction::AdhkarOpen => self.open_adhkar(),
-            CardAction::AdhkarSay | CardAction::AdhkarSkip | CardAction::AdhkarBack => {
-                if self.step_adhkar(action) {
-                    self.close_card()?;
-                }
-            }
-            CardAction::PrayerPrayed(day, prayer) => {
-                self.pray(day, prayer);
-                // The reminder is answered; the day's card marks it and stays.
-                if self.prayer_reminding() {
-                    self.close_card()?;
-                }
+            CardAction::AdhkarOpen => {
+                self.open_adhkar();
+                return self.close_card();
             }
             CardAction::ClaudeAllow(painted) => self.answer_claude(true, painted),
             CardAction::ClaudeDeny(painted) => self.answer_claude(false, painted),
@@ -3708,7 +3708,7 @@ impl App {
             self.alerts.clear();
         }
         if new.sakinah_on != old.sakinah_on || new.sakinah_city != old.sakinah_city || new.sakinah_locate != old.sakinah_locate {
-            self.sakinah.worker.set_place(crate::activities::sakinah_worker::place_of(&new));
+            self.sakinah.set_place(&new);
         }
         if new.calendar_on != old.calendar_on || new.calendars != old.calendars {
             self.meetings.worker.set_links(crate::activities::calendar_worker::links_of(&new));
@@ -3987,7 +3987,6 @@ impl App {
                     self.ear_pause = None;
                 }
             }
-            self.forget_played();
             self.ask_lyrics();
             self.follow_music();
             self.refresh()?;
@@ -5353,7 +5352,7 @@ mod tests {
         assert_eq!(fit_brief(full.clone(), CARD_FRAME_H_DIP), full, "nothing to leave out");
         // A full day keeps its rows and the prayer times; the rest makes room.
         let row = |kind| crate::activities::brief::DayRow { kind, head: "3 meetings today".into(), sub: "10:00 · Standup".into(), url: None };
-        let time = || PrayerTime { name: "Asr".into(), time: "2:45 pm".into(), next: false, prayed: false };
+        let time = || PrayerTime { name: "Asr".into(), time: "2:45 pm".into(), next: false };
         let busy = BriefCard {
             day: vec![row(super::DayKind::Meetings), row(super::DayKind::Tasks), row(super::DayKind::Mail)],
             prayers: Some(BriefPrayers { rtl: false, times: (0..6).map(|_| time()).collect() }),
