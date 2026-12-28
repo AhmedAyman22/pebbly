@@ -253,7 +253,7 @@ Silent uninstall: `"%LOCALAPPDATA%\Programs\Pebbly\pebbly-setup.exe" --uninstall
 
 > [!NOTE]
 > **Coming from Now Bar:** Pebbly used to be called Now Bar. Now Bar 0.5.0 or older moves to Pebbly
-> with the **Update** row in About or with `pebbly-setup.exe`. The settings, log and caches (the
+> by running `pebbly-setup.exe`. The settings, log and caches (the
 > `%APPDATA%\NowBar` and `%LOCALAPPDATA%\NowBar` folders become `Pebbly`), start with Windows,
 > the Claude Code connection and the shortcuts stay as they were; `%LOCALAPPDATA%\Programs\NowBar`
 > moves to a `Pebbly` folder beside it. If your own scripts call `nowbar.exe push`, make it
@@ -446,12 +446,11 @@ needed) into `dist\`, and deletes its build folder at the end (`-Keep` keeps it,
 many jobs run at once; with the default 2 it takes about half an hour). Then:
 
 ```
-gh release create vX.Y.Z dist\pebbly-setup.exe dist\pebbly.exe dist\pebbly-settings.exe dist\nowbar.exe dist\nowbar-settings.exe dist\SHA256SUMS.txt
+gh release create vX.Y.Z dist\pebbly-setup.exe dist\pebbly.exe dist\pebbly-settings.exe dist\SHA256SUMS.txt
 ```
 
-`nowbar.exe` (the setup itself) and `nowbar-settings.exe` are for Now Bar 0.2–0.5's updater,
-which downloads only these names and starts `nowbar.exe`; the setup then moves that copy to
-Pebbly. Every release needs them.
+Releases up to 0.8.0 also carried `nowbar.exe` and `nowbar-settings.exe`, for the updater of Now Bar
+0.2–0.5 (the app's name before). Those copies now move to Pebbly by running `pebbly-setup.exe`.
 
 </details>
 
