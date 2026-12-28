@@ -228,6 +228,29 @@ pub enum PrayerText {
     None,
 }
 
+/// How often a short dhikr shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DhikrPace {
+    /// Every three hours.
+    #[default]
+    Light,
+    /// Every hour.
+    Moderate,
+    /// Every half hour.
+    Frequent,
+}
+
+impl DhikrPace {
+    pub fn minutes(self) -> u32 {
+        match self {
+            DhikrPace::Light => 180,
+            DhikrPace::Moderate => 60,
+            DhikrPace::Frequent => 30,
+        }
+    }
+}
+
 /// A place picked for the weather (Open-Meteo's geocoding).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WeatherCity {
@@ -483,6 +506,14 @@ pub struct Settings {
     pub sakinah_follow_min: u32,
     /// The next prayer and the time left, in the pill when nothing else is on.
     pub sakinah_countdown: bool,
+    /// The morning's adhkar, this many minutes after Fajr comes in, and the evening's after Asr.
+    pub sakinah_morning: bool,
+    pub sakinah_morning_min: u32,
+    pub sakinah_evening: bool,
+    pub sakinah_evening_min: u32,
+    /// A short dhikr in the pill now and then.
+    pub sakinah_dhikr: bool,
+    pub sakinah_dhikr_pace: DhikrPace,
     // Jira
     /// Jira at all; off, nothing is asked of it.
     pub jira_on: bool,
@@ -638,6 +669,12 @@ impl Default for Settings {
             sakinah_follow: true,
             sakinah_follow_min: 30,
             sakinah_countdown: true,
+            sakinah_morning: true,
+            sakinah_morning_min: 15,
+            sakinah_evening: true,
+            sakinah_evening_min: 15,
+            sakinah_dhikr: true,
+            sakinah_dhikr_pace: DhikrPace::Light,
             jira_on: false,
             jira_pill: true,
             jira_focus: true,
@@ -695,6 +732,8 @@ impl Settings {
         self.sakinah_before_min = self.sakinah_before_min.clamp(1, 60);
         self.jira_focus_min = self.jira_focus_min.clamp(5, 180);
         self.sakinah_follow_min = self.sakinah_follow_min.clamp(5, 120);
+        self.sakinah_morning_min = self.sakinah_morning_min.min(120);
+        self.sakinah_evening_min = self.sakinah_evening_min.min(120);
         self.wellbeing_limits.retain(|l| l.minutes > 0 && !l.exe.trim().is_empty());
         for l in &mut self.wellbeing_limits {
             l.minutes = l.minutes.min(24 * 60);

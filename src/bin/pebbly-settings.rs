@@ -17,7 +17,7 @@ use pebbly::platform::audio::{list_outputs, picker_order};
 use pebbly::platform::fullscreen::visible_apps;
 use pebbly::render::card::output_subline;
 use pebbly::settings::{
-    self, AnimationSpeed, CardSize, FollowedTeam, Hotkey, Marquee, PillButtons, PillGroup, PillSize, Profile, PrayerMethod, PrayerText, QuestionHotkey, SakinahLanguage, Settings, Theme as Look, TrayClick, WeatherCity,
+    self, AnimationSpeed, CardSize, DhikrPace, FollowedTeam, Hotkey, Marquee, PillButtons, PillGroup, PillSize, Profile, PrayerMethod, PrayerText, QuestionHotkey, SakinahLanguage, Settings, Theme as Look, TrayClick, WeatherCity,
 };
 use pebbly::activities::buds::Paired;
 use pebbly::settings_ui::{app_badge, at_arg, badge_letter, buds_choices, exception_name, page_arg, search, stand_in_colour, team_code, tidy_presets};
@@ -71,6 +71,8 @@ const RESUME_MIN: [u32; 5] = [0, 5, 10, 15, 30];
 const BEFORE_MIN: [u32; 4] = [5, 10, 15, 30];
 const FOCUS_MIN: [u32; 6] = [15, 25, 30, 45, 50, 60];
 const FOLLOW_MIN: [u32; 4] = [15, 30, 45, 60];
+const ADHKAR_MIN: [u32; 4] = [0, 15, 30, 60];
+const DHIKR_PACES: [DhikrPace; 3] = [DhikrPace::Light, DhikrPace::Moderate, DhikrPace::Frequent];
 const SAVE_AFTER: Duration = Duration::from_millis(300);
 /// Typing in the team search waits this long before asking ESPN.
 const SEARCH_AFTER: Duration = Duration::from_millis(300);
@@ -656,6 +658,12 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_sakinah_follow(s.sakinah_follow);
     st.set_sakinah_follow_min(index_of(&FOLLOW_MIN, &s.sakinah_follow_min, 1));
     st.set_sakinah_countdown(s.sakinah_countdown);
+    st.set_sakinah_morning(s.sakinah_morning);
+    st.set_sakinah_morning_min(index_of(&ADHKAR_MIN, &s.sakinah_morning_min, 1));
+    st.set_sakinah_evening(s.sakinah_evening);
+    st.set_sakinah_evening_min(index_of(&ADHKAR_MIN, &s.sakinah_evening_min, 1));
+    st.set_sakinah_dhikr(s.sakinah_dhikr);
+    st.set_sakinah_dhikr_pace(index_of(&DHIKR_PACES, &s.sakinah_dhikr_pace, 0));
     show_prayer_times(ui, s);
     st.set_jira_on(s.jira_on);
     st.set_jira_pill(s.jira_pill);
@@ -803,6 +811,12 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         sakinah_follow: st.get_sakinah_follow(),
         sakinah_follow_min: pick(&FOLLOW_MIN, st.get_sakinah_follow_min(), 30),
         sakinah_countdown: st.get_sakinah_countdown(),
+        sakinah_morning: st.get_sakinah_morning(),
+        sakinah_morning_min: pick(&ADHKAR_MIN, st.get_sakinah_morning_min(), 15),
+        sakinah_evening: st.get_sakinah_evening(),
+        sakinah_evening_min: pick(&ADHKAR_MIN, st.get_sakinah_evening_min(), 15),
+        sakinah_dhikr: st.get_sakinah_dhikr(),
+        sakinah_dhikr_pace: pick(&DHIKR_PACES, st.get_sakinah_dhikr_pace(), DhikrPace::Light),
         jira_on: st.get_jira_on(),
         jira_pill: st.get_jira_pill(),
         jira_focus: st.get_jira_focus(),

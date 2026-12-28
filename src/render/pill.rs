@@ -196,6 +196,8 @@ pub enum PillContent {
     Transfer { kind: TransferKind, pct: u8, detail: String, done: bool },
     /// Sakinah: "Asr Prayer" and "2:45 pm", or the next prayer and "in 2 h 14 min". `rtl`: Arabic.
     Prayer { rtl: bool, head: String, detail: String },
+    /// A short dhikr, in Arabic whichever language Sakinah speaks.
+    Dhikr { text: &'static str },
     /// Jira: "PB-12" and its title, or "Jira" and "pick a task".
     Jira { head: String, detail: String },
     /// A focus session: the time left and its task, "24:13 PB-12".
@@ -328,6 +330,8 @@ impl PillContent {
             PillContent::Usage { .. } => 260.0,
             // "Maghrib Prayer · began 40 min ago" whole.
             PillContent::Prayer { .. } => 270.0,
+            // The longest one whole.
+            PillContent::Dhikr { .. } => 300.0,
             PillContent::Jira { .. } => 250.0,
             PillContent::Focus { .. } => 190.0,
             // "While you were away · 12 things" whole.
@@ -356,7 +360,7 @@ impl PillContent {
             PillContent::WeatherAlert { kind, .. } => alert_style(*kind).0,
             PillContent::Game { store, .. } => store_accent(*store),
             PillContent::Usage { .. } => WELLBEING_ACCENT,
-            PillContent::Prayer { .. } => SAKINAH_ACCENT,
+            PillContent::Prayer { .. } | PillContent::Dhikr { .. } => SAKINAH_ACCENT,
             PillContent::Jira { .. } | PillContent::Focus { .. } => JIRA_ACCENT,
             PillContent::Live { claude: true, .. } => CLAUDE_ACCENT,
             PillContent::Live { .. } => timer_accent(),
@@ -1084,6 +1088,7 @@ fn paint_layer(
         | PillContent::Game { .. }
         | PillContent::Usage { .. }
         | PillContent::Prayer { .. }
+        | PillContent::Dhikr { .. }
         | PillContent::Jira { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
@@ -1139,6 +1144,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
         | PillContent::Game { .. }
         | PillContent::Usage { .. }
         | PillContent::Prayer { .. }
+        | PillContent::Dhikr { .. }
         | PillContent::Jira { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
@@ -1187,6 +1193,7 @@ pub fn paint_pill_content(ink: &Ink, c: &PillContent, w: f32, h: f32, s: &Scale)
         PillContent::Game { store, title, line, progress, art, done, paused, .. } => paint_game(ink, *store, (title, line), *progress, art.as_ref(), (*done, *paused), w, h, s),
         PillContent::Usage { app, text } => paint_usage(ink, app, text, w, h, s),
         PillContent::Prayer { rtl, head, detail } => paint_prayer(ink, *rtl, head, detail, w, h, s),
+        PillContent::Dhikr { text } => paint_dhikr(ink, text, w, h, s),
         PillContent::Jira { head, detail } => paint_jira(ink, head, detail, w, h, s),
         PillContent::Away { count } => paint_away(ink, c, count, w, h, s),
         PillContent::Transfer { kind, pct, detail, done } => paint_transfer(ink, *kind, *pct, detail, *done, w, h, s),
@@ -1641,6 +1648,20 @@ fn paint_prayer(ink: &Ink, rtl: bool, head: &str, detail: &str, w: f32, h: f32, 
     ink.text(head, rect(head_x, 0.0, head_w, h), &title)?;
     ink.text("·", rect(dot_x, 0.0, dot_w, h), &TextStyle { ellipsis: false, ..rest }.centered())?;
     ink.text(detail, rect(detail_x, 0.0, detail_w, h), &rest)
+}
+
+/// The mosque in its circle, then the dhikr from the right, smaller if it wouldn't fit whole.
+fn paint_dhikr(ink: &Ink, text: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
+    let d = |v: f32| v * s.0;
+    let (r, g, b) = SAKINAH_ACCENT;
+    let circle = d(24.0);
+    let dot = rect(d(4.0), ((h - circle) / 2.0).round(), circle, circle);
+    ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
+    ink.svg(SAKINAH_ICON, dot, white(1.0))?;
+    let (x, room) = (d(36.0), w - d(36.0) - d(14.0));
+    let style = |size: f32| TextStyle::new(Face::Quran, Weight::Regular, size, white(1.0)).rtl(true);
+    let size = d(15.0) * (room / ink.measure(text, &style(d(15.0)))?.max(1.0)).min(1.0);
+    ink.text(text, rect(x, 0.0, room, h), &style(size))
 }
 
 /// The clock turning back in the accent circle, then "While you were away · 4 things" in the media pill's type.

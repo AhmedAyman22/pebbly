@@ -119,6 +119,7 @@ fn main() -> Result<()> {
         ("Focus, paused", PillContent::Focus { text: "24:13".into(), key: "PLATFORM-1234".into(), paused: true }),
         ("Jira, no task", PillContent::Jira { head: "Jira".into(), detail: "pick a task".into() }),
         ("Prayer, Arabic", PillContent::Prayer { rtl: true, head: "العشاء".into(), detail: "بعد ساعتين و١٤ دقيقة".into() }),
+        ("Dhikr", PillContent::Dhikr { text: pebbly::activities::sakinah_adhkar::short(0).arabic }),
         ("Heat", PillContent::WeatherAlert { kind: AlertKind::Heat, head: "Extreme heat".into(), detail: "37° today".into() }),
         ("Frost", PillContent::WeatherAlert { kind: AlertKind::Frost, head: "Frost".into(), detail: "gece -3°".into() }),
         ("Hava kalitesi", PillContent::WeatherAlert { kind: AlertKind::Air, head: "Very poor air quality".into(), detail: "AQI 88".into() }),

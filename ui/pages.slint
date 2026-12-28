@@ -2571,6 +2571,69 @@ export component SakinahInspector inherits VerticalLayout {
         }
     }
     ISection {
+        title: "Adhkar";
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Morning adhkar";
+            note: "A card to go through, with counts";
+            Toggle {
+                checked <=> Store.sakinah-morning;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-morning ? 1 : 0.4;
+            label: "Shown";
+            note: "";
+            Select {
+                options: ["At Fajr", "15 min after Fajr", "30 min after Fajr", "1 h after Fajr"];
+                selected <=> Store.sakinah-morning-min;
+                box-width: 150px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Evening adhkar";
+            note: "Until a third of the night";
+            Toggle {
+                checked <=> Store.sakinah-evening;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-evening ? 1 : 0.4;
+            label: "Shown";
+            note: "";
+            Select {
+                options: ["At Asr", "15 min after Asr", "30 min after Asr", "1 h after Asr"];
+                selected <=> Store.sakinah-evening-min;
+                box-width: 150px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Through the day";
+            note: "A short dhikr in the pill";
+            Toggle {
+                checked <=> Store.sakinah-dhikr;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-dhikr ? 1 : 0.4;
+            label: "How often";
+            note: "While at the PC";
+            Select {
+                options: ["Light, every 3 h", "Moderate, every 1 h", "Frequent, every 30 min"];
+                selected <=> Store.sakinah-dhikr-pace;
+                box-width: 150px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
         title: "Media";
         IRow {
             opacity: Store.sakinah-on ? 1 : 0.4;
@@ -2684,7 +2747,7 @@ export component FeaturesBody inherits VerticalLayout {
     }
     FeatureRow {
         title: "Sakinah";
-        sub: "prayer times and reminders";
+        sub: "prayer times, reminders and adhkar";
         glyph: "\u{E708}";
         on <=> Store.sakinah-on;
     }
