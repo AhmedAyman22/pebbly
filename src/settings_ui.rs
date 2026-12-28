@@ -140,6 +140,8 @@ pub const INDEX: &[Entry] = &[
     e(12, "sakinah-pause", "Media", "Pause media at the adhan", "Whatever plays pauses as the prayer's time comes in, for the prayers you choose", "pause music video spotify youtube adhan azan prayer"),
     e(13, "jira-on", "Jira", "Jira tasks", "Your open tasks on a card: pick the one you're working on, change its status and details", "jira atlassian task issue ticket work status"),
     e(13, "jira-pill", "Jira", "My task in the pill", "The task you're working on waits in the pill", "jira task pill current"),
+    e(13, "jira-focus", "Focus sessions", "Focus sessions", "A countdown on the task you're working on, in the pill", "jira focus pomodoro timer session work concentrate length"),
+    e(13, "jira-focus-log", "Focus sessions", "Log the time to the task", "A session's minutes go into the task's work log in Jira", "jira focus time tracking worklog log hours"),
     e(13, "jira-sign-in", "Sign in", "Sign in to Jira", "With your site, your email and an API token", "jira atlassian login token account sign out"),
 ];
 
@@ -402,7 +404,7 @@ mod tests {
 
     #[test]
     fn search_finds_jira() {
-        for (q, row) in [("jira", "jira-on"), ("ticket", "jira-on"), ("token", "jira-sign-in")] {
+        for (q, row) in [("jira", "jira-on"), ("ticket", "jira-on"), ("token", "jira-sign-in"), ("pomodoro", "jira-focus"), ("worklog", "jira-focus-log")] {
             assert!(search(q).iter().any(|h| h.row == row && PAGES[h.page as usize] == "Jira"), "{q}");
         }
     }

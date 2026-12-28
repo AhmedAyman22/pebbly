@@ -198,6 +198,8 @@ pub enum PillContent {
     Prayer { rtl: bool, head: String, detail: String },
     /// Jira: "PB-12" and its title, or "Jira" and "pick a task".
     Jira { head: String, detail: String },
+    /// A focus session: the time left and its task, "24:13 PB-12".
+    Focus { text: String, key: String, paused: bool },
     /// A screenshot just saved: its wide preview and "1920×1080".
     Capture { thumb: Option<Crest>, size: String },
     /// Something another program sent: its title and "4:12" / "40%" / "Asking permission" / "Bitti".
@@ -327,6 +329,7 @@ impl PillContent {
             // "Maghrib Prayer · began 40 min ago" whole.
             PillContent::Prayer { .. } => 270.0,
             PillContent::Jira { .. } => 250.0,
+            PillContent::Focus { .. } => 190.0,
             // "While you were away · 12 things" whole.
             PillContent::Away { .. } => 240.0,
             PillContent::Transfer { .. } => 260.0,
@@ -354,7 +357,7 @@ impl PillContent {
             PillContent::Game { store, .. } => store_accent(*store),
             PillContent::Usage { .. } => WELLBEING_ACCENT,
             PillContent::Prayer { .. } => SAKINAH_ACCENT,
-            PillContent::Jira { .. } => JIRA_ACCENT,
+            PillContent::Jira { .. } | PillContent::Focus { .. } => JIRA_ACCENT,
             PillContent::Live { claude: true, .. } => CLAUDE_ACCENT,
             PillContent::Live { .. } => timer_accent(),
             PillContent::App { accent, .. } => *accent,
@@ -1059,7 +1062,7 @@ fn paint_layer(
     layer.content.SetSize(Vector2 { X: w, Y: h })?;
     let mut buttons = Vec::new();
     match front {
-        PillContent::Timer { .. } | PillContent::Stopwatch { .. } => {
+        PillContent::Timer { .. } | PillContent::Stopwatch { .. } | PillContent::Focus { .. } => {
             layer.bars.SetOpacity(0.0)?;
             paint_surface(g, &layer.content_surface, l.content_w, l.pill_h, |ink| paint_timer(ink, front, w, h, s))?;
             buttons.push(((w - d(36.0)) as i32, l.content_w, PillButton::Toggle));
@@ -1119,6 +1122,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
     let (icon, text, label, paused) = match front {
         PillContent::Timer { text, label, paused } => (Icon::Timer, text, *label, *paused),
         PillContent::Stopwatch { text, paused } => (Icon::Stopwatch, text, "Stopwatch", *paused),
+        PillContent::Focus { text, key, paused } => (Icon::Timer, text, key.as_str(), *paused),
         PillContent::Media(_)
         | PillContent::Buds(_)
         | PillContent::Match(_)
@@ -1155,7 +1159,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
     let time = TextStyle::new(Face::Display, Weight::Bold, d(14.0), white(1.0)).tabular();
     ink.text(text, rect(d(36.0), 0.0, d(70.0), h), &time)?;
     let label_x = d(36.0) + ink.measure(text, &time)? + d(7.0);
-    let label_style = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.8));
+    let label_style = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.8)).ellipsis();
     ink.text(label, rect(label_x, 0.0, w - label_x - d(34.0), h), &label_style)?;
     let button = TextStyle::new(Face::Icons, Weight::Regular, d(16.0), white(1.0)).centered();
     let toggle = if paused { Icon::Play } else { Icon::Pause };
@@ -1166,7 +1170,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
 /// is a separate scrolling layer). Public for the cardsheet dev tool.
 pub fn paint_pill_content(ink: &Ink, c: &PillContent, w: f32, h: f32, s: &Scale) -> Result<()> {
     match c {
-        PillContent::Timer { .. } | PillContent::Stopwatch { .. } => paint_timer(ink, c, w, h, s),
+        PillContent::Timer { .. } | PillContent::Stopwatch { .. } | PillContent::Focus { .. } => paint_timer(ink, c, w, h, s),
         PillContent::Media(m) => paint_media(ink, m, w, h, s),
         PillContent::Buds(b) => paint_buds(ink, b, w, h, s),
         PillContent::Match(m) => paint_match(ink, m, w, h, s),

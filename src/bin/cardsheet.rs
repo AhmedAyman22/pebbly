@@ -175,6 +175,8 @@ fn jira_rows() -> Vec<JiraRow> {
 
 fn jira_task() -> JiraBody {
     let rows = vec![
+        ("Time", "25 min on PB-31 · not logged yet", Some(JiraAction::Unlogged)),
+        ("Focus", "Start 25 min", Some(JiraAction::Focus)),
         ("Title", "Fix login after the session runs out", Some(JiraAction::Title)),
         ("Status", "In Progress", Some(JiraAction::Status)),
         ("Priority", "High", Some(JiraAction::Priority)),
@@ -486,6 +488,8 @@ fn main() -> Result<()> {
         jira("My tasks", "Pick the one you're working on", JiraBody::Tasks { rows: jira_rows(), scroll: 0, note: String::new(), settings: false }),
         jira("My tasks", "Jira", JiraBody::Tasks { rows: Vec::new(), scroll: 0, note: "Sign in to Jira in Pebbly's settings to see your tasks.".into(), settings: true }),
         jira("PB-12", "Working on this", jira_task()),
+        jira("PB-12", "Fix login after the session runs out", JiraBody::Focus { time: "15:47".into(), label: "9 min so far".into(), part: 0.37, paused: false }),
+        jira("PB-12", "Fix login after the session runs out", JiraBody::Focus { time: "15:47".into(), label: "Paused · 9 min so far".into(), part: 0.37, paused: true }),
         jira("Move to", "PB-12 · now In Progress", JiraBody::Choices { rows: ["To Do", "In Review", "Done"].map(|n| (n.to_string(), false)).to_vec(), scroll: 0, note: String::new() }),
         jira("Priority", "PB-12", JiraBody::Choices { rows: ["Highest", "High", "Medium", "Low", "Lowest"].map(|n| (n.to_string(), n == "High")).to_vec(), scroll: 0, note: String::new() }),
         jira("Due date", "PB-12 · Enter to save", jira_text("2026-12-31", None, vec![("Today", JiraAction::DueIn(Some(0))), ("Tomorrow", JiraAction::DueIn(Some(1))), ("None", JiraAction::DueIn(None))])),

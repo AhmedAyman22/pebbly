@@ -18,6 +18,7 @@ pub mod claude;
 pub mod media;
 pub mod media_worker;
 pub mod music;
+pub mod focus;
 pub mod football;
 pub mod football_worker;
 pub mod games;
@@ -93,7 +94,7 @@ pub enum ActivityKind {
     Transfer,
     /// Sakinah: a prayer's reminder for a moment, and the next one's countdown at the back.
     Prayer,
-    /// Jira: the task being worked on, or the wait for one to be picked.
+    /// Jira: the task being worked on (or the wait for one to be picked), and a focus session on it.
     Jira,
 }
 
@@ -232,6 +233,10 @@ fn rank(p: &Presence, now_ms: u64, keep_ms: u64, buds_front: u64) -> Option<u8> 
         (ActivityKind::Prayer, PresenceState::Moment) => None,
         // The countdown waits with the clock and the weather.
         (ActivityKind::Prayer, _) => Some(10),
+        // A focus session ended; one that runs counts down as the timer does.
+        (ActivityKind::Jira, PresenceState::Moment) if age < focus::FOCUS_MOMENT_MS => Some(1),
+        (ActivityKind::Jira, PresenceState::Moment) => None,
+        (ActivityKind::Jira, PresenceState::Running | PresenceState::Paused) => Some(2),
         (ActivityKind::Jira, _) => Some(9),
         // Always on with a city: the last thing behind everything else.
         (ActivityKind::Weather, _) => Some(10),
@@ -300,7 +305,7 @@ pub fn quieten(p: &mut Vec<Presence>) {
 /// The group an activity is in, in the user's own order (none for the clock and the weather).
 fn group(kind: ActivityKind) -> Option<PillGroup> {
     Some(match kind {
-        ActivityKind::Timer | ActivityKind::Stopwatch => PillGroup::Timer,
+        ActivityKind::Timer | ActivityKind::Stopwatch | ActivityKind::Jira => PillGroup::Timer,
         ActivityKind::Match(_) => PillGroup::Match,
         ActivityKind::Media(_) => PillGroup::Music,
         ActivityKind::Live(_) => PillGroup::Live,
@@ -325,9 +330,9 @@ fn stack_order_by(p: &[Presence], now_ms: u64, user_front: Option<(ActivityKind,
     let (keep, buds_front) = (media_paused_keep_ms(), buds_front_ms());
     let mut ranked: Vec<(u8, Reverse<u64>, ActivityKind)> =
         p.iter().filter_map(|x| rank(x, now_ms, keep, buds_front).map(|r| (r, Reverse(x.changed_ms), x.kind))).collect();
-    let paused = |kind: ActivityKind| p.iter().any(|x| x.kind == kind && matches!((x.kind, x.state), (ActivityKind::Media(_), PresenceState::Paused)));
+    let waits = |kind: ActivityKind| p.iter().any(|x| x.kind == kind && matches!((x.kind, x.state), (ActivityKind::Media(_), PresenceState::Paused) | (_, PresenceState::Resting)));
     let place = |r: u8, kind: ActivityKind| match groups {
-        Some(groups) if r > 1 => group(kind).filter(|_| !paused(kind)).and_then(|g| groups.iter().position(|x| *x == g)).unwrap_or(groups.len()),
+        Some(groups) if r > 1 => group(kind).filter(|_| !waits(kind)).and_then(|g| groups.iter().position(|x| *x == g)).unwrap_or(groups.len()),
         _ => 0,
     };
     ranked.sort_by_key(|(r, changed, kind)| (*r > 1, place(*r, *kind), *r, *changed));
@@ -371,6 +376,11 @@ mod tests {
         let mut paused = live.to_vec();
         paused[1].state = Paused;
         assert_eq!(by(&paused, None), [Shelf, Match(7), Timer, Media(1), Clock], "paused media waits behind");
+        let mut jira = live.to_vec();
+        jira.push(p(Jira, Resting, 0));
+        assert_eq!(by(&jira, None)[4..], [Jira, Clock], "a task at rest waits with what isn't in the order");
+        jira[5].state = Running;
+        assert_eq!(by(&jira, None)[3..5], [Timer, Jira], "a focus session goes with the timer");
         assert_eq!(stack_order_by(&live, 1_000, None, None)[..3], [Timer, Match(7), Media(1)], "automatic, as ever");
     }
 

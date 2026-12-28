@@ -10,7 +10,7 @@ pub const ISLAND_MS: u64 = 5_000;
 /// The kinds the island carries; the battery only when it runs low (plugging in can wait).
 pub fn island_wants(kind: ActivityKind, power_low: bool) -> bool {
     match kind {
-        ActivityKind::Timer | ActivityKind::Match(_) | ActivityKind::Live(_) | ActivityKind::WeatherAlert | ActivityKind::Usage | ActivityKind::Prayer => true,
+        ActivityKind::Timer | ActivityKind::Match(_) | ActivityKind::Live(_) | ActivityKind::WeatherAlert | ActivityKind::Usage | ActivityKind::Prayer | ActivityKind::Jira => true,
         ActivityKind::Power => power_low,
         _ => false,
     }
@@ -29,7 +29,7 @@ mod tests {
 
     #[test]
     fn what_cant_wait_goes_on_the_island() {
-        for kind in [Timer, Match(3), Live(7), WeatherAlert, Usage, Prayer] {
+        for kind in [Timer, Match(3), Live(7), WeatherAlert, Usage, Prayer, Jira] {
             assert!(island_wants(kind, false), "{kind:?}");
         }
         assert!(island_wants(Power, true), "the battery low");

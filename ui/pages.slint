@@ -3094,6 +3094,7 @@ export component JiraBody inherits VerticalLayout {
             "If you choose a token with scopes, give it read:jira-work, write:jira-work and read:jira-user.",
             "The token is encrypted for your Windows account and is sent only to Atlassian. Signing out deletes it from this PC; to end it for good, revoke it on the same page.",
             "It works with Jira Cloud (addresses ending in atlassian.net), not with a Jira your company hosts itself.",
+            "A focus session pauses by itself while the PC sleeps or is locked, so only time you worked is logged.",
         ]: Text {
             text: line;
             font-size: 13px;
@@ -3123,6 +3124,38 @@ export component JiraInspector inherits VerticalLayout {
             note: "The one you're working on";
             Toggle {
                 checked <=> Store.jira-pill;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
+        title: "Focus sessions";
+        IRow {
+            opacity: Store.jira-on ? 1 : 0.4;
+            label: "Focus sessions";
+            note: "A countdown on your task";
+            Toggle {
+                checked <=> Store.jira-focus;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.jira-on && Store.jira-focus ? 1 : 0.4;
+            label: "Length";
+            note: "";
+            Select {
+                options: ["15 min", "25 min", "30 min", "45 min", "50 min", "60 min"];
+                selected <=> Store.jira-focus-min;
+                box-width: 112px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.jira-on && Store.jira-focus ? 1 : 0.4;
+            label: "Log the time to the task";
+            note: "In its work log in Jira";
+            Toggle {
+                checked <=> Store.jira-focus-log;
                 toggled => { Ui.changed(); }
             }
         }

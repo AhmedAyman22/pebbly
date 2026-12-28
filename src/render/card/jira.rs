@@ -11,6 +11,17 @@ pub enum JiraAction {
     Back,
     /// The list's task (its row): the one being worked on from now.
     Pick(usize),
+    /// Starts a focus session on the task, or shows the one there is.
+    Focus,
+    /// Pauses or goes on.
+    FocusToggle,
+    FocusMore,
+    /// Ends it; its time is logged.
+    FocusFinish,
+    /// Asks before its time is thrown away.
+    FocusDiscard,
+    /// Time Jira didn't take.
+    Unlogged,
     Status,
     Priority,
     Title,
@@ -45,6 +56,8 @@ pub enum JiraBody {
     Tasks { rows: Vec<JiraRow>, scroll: usize, note: String, settings: bool },
     /// Label, value, and what a click changes (`None`: Jira doesn't let it).
     Task { rows: Vec<(&'static str, String, Option<JiraAction>)> },
+    /// A focus session: the time left, what it says under it, how much is done (0 to 1).
+    Focus { time: String, label: String, part: f32, paused: bool },
     /// Names, the one it is now ticked.
     Choices { rows: Vec<(String, bool)>, scroll: usize, note: String },
     /// `lines`: a box of this many lines, else one line. `chips` stand beside "Save".
@@ -69,6 +82,8 @@ const ROW: f32 = 42.0;
 const NOTE: f32 = 72.0;
 const LINE: f32 = 19.0;
 const FOOTER: f32 = 46.0;
+/// The focus session's panel.
+const FOCUS: f32 = 104.0;
 /// The text box grows to this many lines; a longer text shows its end.
 const MAX_LINES: usize = 10;
 
@@ -77,6 +92,7 @@ pub fn jira_height_dip(c: &JiraCard) -> f32 {
     let body = match &c.body {
         JiraBody::Tasks { rows, settings, .. } => list(rows.len(), TASK_ROW) + if *settings { FOOTER } else { 0.0 },
         JiraBody::Task { rows } => rows.len() as f32 * ROW + 8.0 + FOOTER,
+        JiraBody::Focus { .. } => FOCUS + FOOTER,
         JiraBody::Choices { rows, .. } => list(rows.len(), ROW + 4.0),
         JiraBody::Text { lines, .. } => lines.map_or(40.0, |n| n.clamp(3, MAX_LINES) as f32 * LINE + 24.0) + FOOTER,
     };
@@ -157,6 +173,28 @@ impl Painter<'_, '_> {
                 let half = (self.w - d(32.0 + 8.0)) / 2.0;
                 self.chip(rect(d(16.0), footer, half, d(34.0)), "Comment", white(0.12), CardAction::Jira(JiraAction::Comment))?;
                 self.chip(rect(d(24.0) + half, footer, half, d(34.0)), "Open in Jira", white(0.12), CardAction::Jira(JiraAction::Browse))?;
+            }
+            JiraBody::Focus { time, label, part, paused } => {
+                let panel = rect(d(12.0), d(HEADER), self.w - d(24.0), d(FOCUS));
+                self.ink.rrect(panel, d(22.0), white(0.06))?;
+                let big = TextStyle::new(Face::Display, Weight::Medium, d(38.0), white(if *paused { 0.6 } else { 1.0 })).tabular().centered();
+                self.ink.text(time, rect(panel.left, panel.top + d(8.0), panel.right - panel.left, d(48.0)), &big)?;
+                let small = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.65)).centered().ellipsis();
+                self.ink.text(label, rect(panel.left + d(16.0), panel.top + d(56.0), panel.right - panel.left - d(32.0), d(18.0)), &small)?;
+                let bar = rect(panel.left + d(20.0), panel.top + d(84.0), panel.right - panel.left - d(40.0), d(6.0));
+                self.ink.rrect(bar, d(3.0), white(0.14))?;
+                let done = ((bar.right - bar.left) * part.clamp(0.0, 1.0)).max(d(6.0));
+                self.ink.rrect(D2D_RECT_F { right: bar.left + done, ..bar }, d(3.0), accent)?;
+                let chips = [
+                    (if *paused { "Resume" } else { "Pause" }, white(0.12), JiraAction::FocusToggle),
+                    ("+5 min", white(0.12), JiraAction::FocusMore),
+                    ("Discard", white(0.12), JiraAction::FocusDiscard),
+                    ("Finish", accent, JiraAction::FocusFinish),
+                ];
+                let w = (self.w - d(32.0 + 18.0)) / 4.0;
+                for (i, (name, fill, action)) in chips.into_iter().enumerate() {
+                    self.chip(rect(d(16.0) + i as f32 * (w + d(6.0)), footer, w, d(34.0)), name, fill, CardAction::Jira(action))?;
+                }
             }
             JiraBody::Choices { rows, scroll, note } => {
                 if rows.is_empty() {

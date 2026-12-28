@@ -488,6 +488,11 @@ pub struct Settings {
     pub jira_on: bool,
     /// The task being worked on (or "pick a task") waits in the pill.
     pub jira_pill: bool,
+    /// Focus sessions: a countdown on the task being worked on.
+    pub jira_focus: bool,
+    pub jira_focus_min: u32,
+    /// A session's time goes into the task's work log.
+    pub jira_focus_log: bool,
     /// When the settings window last signed in (UTC seconds), 0 signed out: the app looks again
     /// when it changes. The sign-in itself is in jira_worker's encrypted file, never here.
     pub jira_signed_in: i64,
@@ -635,6 +640,9 @@ impl Default for Settings {
             sakinah_countdown: true,
             jira_on: false,
             jira_pill: true,
+            jira_focus: true,
+            jira_focus_min: 25,
+            jira_focus_log: true,
             jira_signed_in: 0,
             update_check: true,
             fullscreen_hide: true,
@@ -685,6 +693,7 @@ impl Settings {
         self.sakinah_card_s = self.sakinah_card_s.clamp(5, 300);
         self.sakinah_resume_min = self.sakinah_resume_min.min(120);
         self.sakinah_before_min = self.sakinah_before_min.clamp(1, 60);
+        self.jira_focus_min = self.jira_focus_min.clamp(5, 180);
         self.sakinah_follow_min = self.sakinah_follow_min.clamp(5, 120);
         self.wellbeing_limits.retain(|l| l.minutes > 0 && !l.exe.trim().is_empty());
         for l in &mut self.wellbeing_limits {

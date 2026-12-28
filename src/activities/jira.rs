@@ -224,9 +224,12 @@ pub fn date(days: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotADate;
+
 /// A due date as typed: "2026-12-31", "today", "tomorrow", a weekday (the next one), or
-/// nothing for none. `Err` when it's no date. `today`: days since 1970.
-pub fn parse_due(typed: &str, today: i64) -> Result<Option<String>, ()> {
+/// nothing for none. `today`: days since 1970.
+pub fn parse_due(typed: &str, today: i64) -> Result<Option<String>, NotADate> {
     let t = typed.trim().to_lowercase();
     match t.as_str() {
         "" => return Ok(None),
@@ -240,17 +243,17 @@ pub fn parse_due(typed: &str, today: i64) -> Result<Option<String>, ()> {
         let ahead = (i as i64 - today).rem_euclid(7);
         return Ok(Some(date(today + if ahead == 0 { 7 } else { ahead })));
     }
-    let parts: Vec<i64> = t.split('-').map(str::parse).collect::<Result<_, _>>().map_err(|_| ())?;
-    let [y, m, d] = parts[..] else { return Err(()) };
+    let parts: Vec<i64> = t.split('-').map(str::parse).collect::<Result<_, _>>().map_err(|_| NotADate)?;
+    let [y, m, d] = parts[..] else { return Err(NotADate) };
     let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
     let last = match m {
         2 => 28 + leap as i64,
         4 | 6 | 9 | 11 => 30,
         1..=12 => 31,
-        _ => return Err(()),
+        _ => return Err(NotADate),
     };
     if !(1970..=9999).contains(&y) || !(1..=last).contains(&d) {
-        return Err(());
+        return Err(NotADate);
     }
     Ok(Some(format!("{y:04}-{m:02}-{d:02}")))
 }
@@ -386,7 +389,7 @@ mod tests {
         assert_eq!((due("thu"), due("monday")), (Ok("2026-12-31".into()), Ok("2027-01-04".into())), "a weekday is the next one");
         assert_eq!(due(""), Ok(String::new()));
         for wrong in ["2026-02-29", "2026-13-01", "31", "soon", "1-2-3-4"] {
-            assert_eq!(due(wrong), Err(()), "{wrong}");
+            assert_eq!(due(wrong), Err(NotADate), "{wrong}");
         }
         assert_eq!(due("2028-02-29"), Ok("2028-02-29".into()));
         assert_eq!(due_text("2026-12-28", TODAY), ("Today".into(), false));

@@ -69,6 +69,7 @@ const PRAYER_TEXTS: [PrayerText; 4] = [PrayerText::Both, PrayerText::Quran, Pray
 const PRAYER_CARD_S: [u32; 4] = [10, 20, 30, 60];
 const RESUME_MIN: [u32; 5] = [0, 5, 10, 15, 30];
 const BEFORE_MIN: [u32; 4] = [5, 10, 15, 30];
+const FOCUS_MIN: [u32; 6] = [15, 25, 30, 45, 50, 60];
 const FOLLOW_MIN: [u32; 4] = [15, 30, 45, 60];
 const SAVE_AFTER: Duration = Duration::from_millis(300);
 /// Typing in the team search waits this long before asking ESPN.
@@ -658,6 +659,9 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     show_prayer_times(ui, s);
     st.set_jira_on(s.jira_on);
     st.set_jira_pill(s.jira_pill);
+    st.set_jira_focus(s.jira_focus);
+    st.set_jira_focus_min(index_of(&FOCUS_MIN, &s.jira_focus_min, 1));
+    st.set_jira_focus_log(s.jira_focus_log);
     show_jira(&st, s);
     st.set_fullscreen_hide(s.fullscreen_hide);
     st.set_exceptions(model(exception_rows(s)));
@@ -801,6 +805,9 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         sakinah_countdown: st.get_sakinah_countdown(),
         jira_on: st.get_jira_on(),
         jira_pill: st.get_jira_pill(),
+        jira_focus: st.get_jira_focus(),
+        jira_focus_min: pick(&FOCUS_MIN, st.get_jira_focus_min(), 25),
+        jira_focus_log: st.get_jira_focus_log(),
         fullscreen_hide: st.get_fullscreen_hide(),
         settings_page: st.get_page().clamp(0, pebbly::settings_ui::LAST_PAGE as i32) as u8,
         settings_preview_collapsed: st.get_preview_collapsed(),

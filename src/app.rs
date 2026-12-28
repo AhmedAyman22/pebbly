@@ -2599,6 +2599,7 @@ impl App {
         let open_done_card = self.check_done(now);
         self.tick_sakinah(now);
         self.tick_jira(now);
+        self.tick_focus(now);
         if let Some((kind, _)) = self.user_front {
             if !self.presences(now).iter().any(|p| p.kind == kind) {
                 self.user_front = None;
@@ -2730,6 +2731,7 @@ impl App {
             ActivityKind::Live(key) => self.live.get(key).map(|i| i.changed_ms),
             ActivityKind::WeatherAlert => self.alert_moment.map(|(_, at)| at),
             ActivityKind::Usage => self.usage_moment.as_ref().map(|(_, _, at)| *at),
+            ActivityKind::Jira => self.jira.focus_ended_ms(),
             ActivityKind::Prayer => self.sakinah.moment_since().filter(|_| settings::current().sakinah_fullscreen),
             ActivityKind::Power => self.power_moment.map(|(_, at)| at),
             _ => None,
@@ -3044,6 +3046,7 @@ impl App {
                     slot.changed_ms = now;
                 }
             }
+            ActivityKind::Jira => self.toggle_focus(now),
             _ => {}
         }
     }

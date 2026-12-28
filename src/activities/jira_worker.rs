@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 
 use super::jira::{document, error_text, parse_issue, parse_tasks, plain_text, Edit, Issue, Task, MY_TASKS_JQL};
+use super::focus::{jira_time, same_time, Spent};
 use super::spotify::{protect, unprotect};
 use crate::platform::http::request;
 use crate::platform::log::log;
@@ -148,6 +149,22 @@ impl Login {
         }
         self.call("PUT", &format!("issue/{key}"), Some(&edit.body())).map(|_| ())
     }
+
+    /// Logs the time once: an earlier try whose answer got lost may have made it.
+    fn log_time(&self, spent: &Spent) -> Result<(), Fail> {
+        if !spent.task.url.starts_with(&format!("{}/", self.site)) {
+            return Err(Fail::Said("This time is for a task in another Jira".into()));
+        }
+        let path = format!("issue/{}/worklog", spent.task.key);
+        let seconds = spent.minutes * 60;
+        let ms = spent.started * 1000;
+        let there = self.call("GET", &format!("{path}?startedAfter={}&startedBefore={}", ms - 1000, ms + 1000), None)?;
+        let ours = |w: &Value| w["timeSpentSeconds"] == seconds && w["started"].as_str().is_some_and(|t| same_time(t, spent.started));
+        if there["worklogs"].as_array().is_some_and(|l| l.iter().any(ours)) {
+            return Ok(());
+        }
+        self.call("POST", &path, Some(&json!({ "started": jira_time(spent.started), "timeSpentSeconds": seconds }))).map(|_| ())
+    }
 }
 
 fn unreadable() -> Fail {
@@ -222,6 +239,8 @@ pub enum Change {
     /// The edit, and the text it was made from.
     Edit(Edit, Option<String>),
     Comment(String),
+    /// Time worked, into the task's work log.
+    Log(Spent),
 }
 
 /// What is known of Jira now; the card and the pill read it.
@@ -317,8 +336,9 @@ fn run(job: &Job, login: Option<Login>, mailbox: &JiraMailbox) {
                 Change::Move(id) => login.call("POST", &format!("issue/{key}/transitions"), Some(&json!({ "transition": { "id": id } }))).map(|_| ()),
                 Change::Edit(e, was) => login.edit(key, e, was.as_deref()),
                 Change::Comment(text) => login.call("POST", &format!("issue/{key}/comment"), Some(&json!({ "body": document(text) }))).map(|_| ()),
+                Change::Log(spent) => login.log_time(spent),
             };
-            if went.is_ok() {
+            if went.is_ok() && !matches!(change, Change::Log(_)) {
                 looked(open(key).err());
             } else if went == Err(Fail::SignIn) {
                 looked(Some(Fail::SignIn));
@@ -396,6 +416,14 @@ mod tests {
                     ("POST", "/rest/api/3/issue/PB-12/transitions") => {
                         f["status"] = json!({ "name": "In Progress", "statusCategory": { "key": "indeterminate" } });
                         (204, Value::Null)
+                    }
+                    ("GET", p) if p.starts_with("/rest/api/3/issue/PB-12/worklog?") => (200, json!({ "worklogs": f["log"].as_array().cloned().unwrap_or_default() })),
+                    ("POST", "/rest/api/3/issue/PB-12/worklog") => {
+                        // Told back in the account's own zone.
+                        let mut kept = sent.clone();
+                        kept["started"] = json!("2026-12-28T10:04:58.000+0200");
+                        f["log"] = json!([kept]);
+                        (201, json!({ "id": "7" }))
                     }
                     ("POST", "/rest/api/3/issue/PB-12/comment") => (201, json!({ "id": "1" })),
                     _ => (404, json!({ "errorMessages": ["Issue does not exist"] })),
@@ -475,6 +503,27 @@ mod tests {
         assert_eq!((b.account, b.tasks.map(|t| t.len())), (Account::Expired, Some(1)));
         run(&Job::Clear, Some(login), &mailbox);
         assert_eq!(mailbox.lock().unwrap().tasks, None);
+    }
+
+    #[test]
+    fn time_is_logged_once() {
+        let m = mock("t");
+        let login = m.sign_in("t").unwrap();
+        let task = login.tasks().unwrap().remove(0);
+        let spent = Spent { task: task.clone(), started: 1_798_445_098, minutes: 25 };
+        let posts = || m.seen.lock().unwrap().iter().filter(|l| l.starts_with("POST") && l.contains("/worklog")).cloned().collect::<Vec<_>>();
+        let mailbox = JiraMailbox::default();
+        for n in 1..3 {
+            run(&Job::Change(n, "PB-12".into(), Change::Log(spent.clone())), Some(login.clone()), &mailbox);
+        }
+        assert_eq!(mailbox.lock().unwrap().done, [(1, Ok(())), (2, Ok(()))]);
+        assert_eq!(posts().len(), 1, "a second try finds the first");
+        assert!(posts()[0].contains(r#""started":"2026-12-28T08:04:58.000+0000""#) && posts()[0].contains(r#""timeSpentSeconds":1500"#), "{:?}", posts());
+        assert_eq!(login.log_time(&Spent { minutes: 5, ..spent.clone() }), Ok(()));
+        assert_eq!(posts().len(), 2, "other work is its own");
+        let elsewhere = Spent { task: Task { url: "https://other.atlassian.net/browse/PB-12".into(), ..task }, ..spent };
+        assert!(matches!(login.log_time(&elsewhere), Err(Fail::Said(_))));
+        assert_eq!(posts().len(), 2);
     }
 
     #[test]

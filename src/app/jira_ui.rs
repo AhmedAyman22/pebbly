@@ -1,15 +1,19 @@
 //! Jira in the app: the task being worked on (kept over restarts), the card's pages, what is
-//! typed into them, and how its changes went.
+//! typed into them, how its changes went, and the focus session.
 
 use super::*;
+use crate::activities::focus::{minutes_text, Focus, Spent, FOCUS_MOMENT_MS};
 use crate::activities::jira::{clamp_rows, date, due_text, parse_due, Edit, Issue, Task};
-use crate::activities::jira_worker::{Account, Change, JiraBox, JiraMailbox, JiraWorker, Job};
+use crate::activities::jira_worker::{Account, Change, Fail, JiraBox, JiraMailbox, JiraWorker, Job};
 use crate::activities::question::MAX_QUESTION;
 use crate::render::card::{JiraAction, JiraBody, JiraCard, JiraRow};
 
 /// Jira is looked at again this often, and when the card opens (not twice in `LOOK_AGAIN_MS`).
 const POLL_MS: u64 = 5 * 60_000;
 const LOOK_AGAIN_MS: u64 = 10_000;
+/// A running focus session is written this often.
+const FOCUS_KEEP_S: i64 = 60;
+const FOCUS_MORE_MIN: u32 = 5;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Page {
@@ -20,6 +24,12 @@ enum Page {
     Status,
     Priority,
     Text,
+    /// The focus session.
+    Focus,
+    /// Whether to throw its time away.
+    Discard,
+    /// Time Jira didn't take: again, or not at all.
+    Unlogged,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +54,9 @@ struct Draft {
 #[serde(default)]
 struct Kept {
     task: Option<Task>,
+    focus: Option<Focus>,
+    /// Time worked that Jira hasn't confirmed, the oldest first.
+    unlogged: Vec<Spent>,
 }
 
 pub(super) struct Jira {
@@ -60,6 +73,16 @@ pub(super) struct Jira {
     /// What went wrong last, until the next step.
     wrong: Option<String>,
     polled_ms: Option<u64>,
+    /// When the focus session was started, paused or went on.
+    focus_ms: u64,
+    /// When it was last written (UTC seconds).
+    focus_kept: i64,
+    /// A session that ended, for a moment: what the pill says, and when.
+    ended: Option<(String, u64)>,
+    /// The first of the unlogged time, on its way, by its number.
+    logging: Option<u32>,
+    /// Why Jira didn't take it.
+    log_wrong: Option<Fail>,
 }
 
 fn kept_path() -> PathBuf {
@@ -77,7 +100,7 @@ impl Jira {
         let mailbox = JiraMailbox::default();
         let worker = JiraWorker::start(mailbox.clone(), crate::platform::windows::post_jira);
         let kept = std::fs::read(kept_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Jira { worker, mailbox, seen: JiraBox::default(), kept, page: Page::Home, scroll: 0, draft: None, sending: None, sent: 0, wrong: None, polled_ms: None }
+        Jira { worker, mailbox, seen: JiraBox::default(), kept, page: Page::Home, scroll: 0, draft: None, sending: None, sent: 0, wrong: None, polled_ms: None, focus_ms: 0, focus_kept: 0, ended: None, logging: None, log_wrong: None }
     }
 
     fn keep(&self) {
@@ -106,6 +129,36 @@ impl Jira {
     fn look(&mut self, now: u64) {
         self.polled_ms = Some(now);
         self.worker.send(Job::Refresh(self.kept.task.as_ref().map(|t| t.key.clone())));
+        // Time that found no network goes when there may be one; what Jira refused waits for the user.
+        if !matches!(self.log_wrong, Some(Fail::Said(_))) {
+            self.log_time();
+        }
+    }
+
+    /// Sends the oldest unlogged time. The worker looks whether an earlier try made it, so a
+    /// second one can't log it twice.
+    fn log_time(&mut self) {
+        let Some(spent) = self.kept.unlogged.first().filter(|_| self.logging.is_none()) else { return };
+        self.sent += 1;
+        self.logging = Some(self.sent);
+        self.worker.send(Job::Change(self.sent, spent.task.key.clone(), Change::Log(spent.clone())));
+    }
+
+    /// The session is over: its time goes to Jira, if the user wants it there.
+    fn end_focus(&mut self, utc: i64) -> Option<Spent> {
+        let spent = self.kept.focus.take()?.spent(utc);
+        if settings::current().jira_focus_log {
+            self.kept.unlogged.push(spent.clone());
+        }
+        self.keep();
+        if !self.signed_out() && !matches!(self.log_wrong, Some(Fail::Said(_))) {
+            self.log_time();
+        }
+        Some(spent)
+    }
+
+    pub(super) fn focus_ended_ms(&self) -> Option<u64> {
+        self.ended.as_ref().map(|(_, at)| *at)
     }
 
     fn change(&mut self, key: String, change: Change) {
@@ -117,7 +170,14 @@ impl Jira {
 
     /// The page on show: the list stands in for a task there isn't.
     fn page(&self) -> Page {
-        if self.kept.task.is_none() || self.signed_out() { Page::Tasks } else { self.page }
+        match self.page {
+            _ if self.signed_out() => Page::Tasks,
+            Page::Focus | Page::Discard if focus_on() && self.kept.focus.is_some() => self.page,
+            Page::Unlogged if !self.kept.unlogged.is_empty() => self.page,
+            _ if self.kept.task.is_none() => Page::Tasks,
+            Page::Focus | Page::Discard | Page::Unlogged => Page::Home,
+            page => page,
+        }
     }
 
     fn signed_out(&self) -> bool {
@@ -125,9 +185,18 @@ impl Jira {
     }
 }
 
+/// "24:13"
+fn focus_left(f: &Focus) -> String {
+    format_timer(f.left_s(unix_now()) as u64 * 1000)
+}
+
 fn jira_on() -> bool {
     let s = settings::current();
     s.enabled && s.jira_on
+}
+
+fn focus_on() -> bool {
+    jira_on() && settings::current().jira_focus
 }
 
 impl App {
@@ -147,6 +216,7 @@ impl App {
         self.jira.seen = JiraBox::default();
         self.jira.polled_ms = None;
         self.jira.wrong = None;
+        self.jira.log_wrong = None;
         if new.jira_signed_in == 0 {
             self.jira.work_on(None);
             self.jira.draft = None;
@@ -161,8 +231,67 @@ impl App {
     }
 
     pub(super) fn jira_wake_in(&self, now: u64) -> Option<u64> {
-        let at = self.jira.polled_ms.filter(|_| jira_on() && !self.jira.signed_out())?;
-        Some((at + POLL_MS).saturating_sub(now) + 5)
+        let look = self.jira.polled_ms.filter(|_| jira_on() && !self.jira.signed_out()).map(|at| (at + POLL_MS).saturating_sub(now) + 5);
+        let moment = self.jira.focus_ended_ms().map(|at| (at + FOCUS_MOMENT_MS).saturating_sub(now) + 5);
+        // The countdown turns with the clock's seconds.
+        let second = self.jira.kept.focus.as_ref().filter(|f| f.running()).map(|_| {
+            let part = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis() as u64);
+            1005 - part
+        });
+        [look, moment, second].into_iter().flatten().min()
+    }
+
+    // ---- the focus session --------------------------------------------------------------------
+
+    /// Follows the session: called with every refresh.
+    pub(super) fn tick_focus(&mut self, now: u64) {
+        if self.jira.focus_ended_ms().is_some_and(|at| now.saturating_sub(at) >= FOCUS_MOMENT_MS) {
+            self.jira.ended = None;
+        }
+        let utc = unix_now();
+        let away = self.away_log.locked() || !focus_on() || self.jira.signed_out();
+        let Some(f) = self.jira.kept.focus.as_mut() else { return };
+        let ran = f.running();
+        let done = f.look(utc);
+        // Nobody works on it while the PC is locked, and what can't be seen doesn't count on.
+        if away && !done {
+            f.pause(utc);
+        }
+        if ran != f.running() {
+            self.jira.focus_ms = now;
+        }
+        if ran != self.jira.kept.focus.as_ref().is_some_and(Focus::running) || ran && (utc - self.jira.focus_kept).abs() >= FOCUS_KEEP_S {
+            self.jira.focus_kept = utc;
+            self.jira.keep();
+        }
+        if done {
+            self.focus_over(now, utc);
+        }
+    }
+
+    /// The goal is reached: a sound and a moment in the pill, as a timer's end.
+    fn focus_over(&mut self, now: u64, utc: i64) {
+        let Some(spent) = self.jira.end_focus(utc) else { return };
+        let s = settings::current();
+        if quiet_now() && !s.quiet_timer {
+            return;
+        }
+        self.jira.ended = Some((format!("{} on {}", minutes_text(spent.minutes), spent.task.key), now));
+        if s.timer_sound != "none" {
+            play_windows_sound(&s.timer_sound);
+        }
+    }
+
+    pub(super) fn toggle_focus(&mut self, now: u64) {
+        let utc = unix_now();
+        let Some(f) = self.jira.kept.focus.as_mut() else { return };
+        if f.running() {
+            f.pause(utc);
+        } else {
+            f.resume(utc);
+        }
+        self.jira.focus_ms = now;
+        self.jira.keep();
     }
 
     /// The worker's answer.
@@ -176,6 +305,16 @@ impl App {
             Err(_) => return Ok(()),
         };
         for (n, went) in done {
+            if self.jira.logging == Some(n) {
+                self.jira.logging = None;
+                self.jira.log_wrong = went.err();
+                if self.jira.log_wrong.is_none() && !self.jira.kept.unlogged.is_empty() {
+                    self.jira.kept.unlogged.remove(0);
+                    self.jira.keep();
+                    self.jira.log_time();
+                }
+                continue;
+            }
             if self.jira.sending != Some(n) {
                 continue;
             }
@@ -210,6 +349,12 @@ impl App {
         let now = now_ms();
         if jira_on() && !self.jira.signed_out() && self.jira.polled_ms.is_none_or(|at| now.saturating_sub(at) >= LOOK_AGAIN_MS) {
             self.jira.look(now);
+        }
+        // What's going on comes first, then what needs the user.
+        if focus_on() && self.jira.kept.focus.is_some() {
+            self.jira.page = Page::Focus;
+        } else if matches!(self.jira.log_wrong, Some(Fail::Said(_))) && self.jira.logging.is_none() {
+            self.jira.page = Page::Unlogged;
         }
     }
 
@@ -279,7 +424,7 @@ impl App {
             What::Due => match parse_due(&text, today()) {
                 Ok(due) if due.as_deref().unwrap_or_default() == d.was => None,
                 Ok(due) => Some(Change::Edit(Edit::Due(due), None)),
-                Err(()) => {
+                Err(_) => {
                     self.jira.wrong = Some("Type a date like 2026-12-31, or \"friday\"".into());
                     return;
                 }
@@ -344,7 +489,11 @@ impl App {
         self.jira.wrong = None;
         match action {
             JiraAction::Back => {
-                let page = if self.jira.page() == Page::Home { Page::Tasks } else { Page::Home };
+                let page = match self.jira.page() {
+                    Page::Home => Page::Tasks,
+                    Page::Discard => Page::Focus,
+                    _ => Page::Home,
+                };
                 if self.jira.page == Page::Text {
                     self.jira.draft = None;
                     // (Its answer no longer has a page to close.)
@@ -361,6 +510,47 @@ impl App {
             }
             JiraAction::PutDown => {
                 self.jira.work_on(None);
+                self.jira_page(Page::Home);
+            }
+            JiraAction::Focus => {
+                if let (None, Some(task), true) = (&self.jira.kept.focus, &self.jira.kept.task, focus_on()) {
+                    self.jira.kept.focus = Some(Focus::start(task.clone(), settings::current().jira_focus_min, unix_now()));
+                    self.jira.focus_ms = now_ms();
+                    self.jira.keep();
+                }
+                self.jira_page(Page::Focus);
+            }
+            JiraAction::FocusToggle => self.toggle_focus(now_ms()),
+            JiraAction::FocusMore => {
+                if let Some(f) = self.jira.kept.focus.as_mut() {
+                    f.add_minutes(FOCUS_MORE_MIN);
+                    self.jira.keep();
+                }
+            }
+            JiraAction::FocusFinish => {
+                self.jira.end_focus(unix_now());
+                self.jira_page(Page::Home);
+            }
+            JiraAction::FocusDiscard => self.jira_page(Page::Discard),
+            JiraAction::Unlogged => self.jira_page(Page::Unlogged),
+            JiraAction::Choose(i) if self.jira.page == Page::Discard => {
+                if i == 0 {
+                    self.jira_page(Page::Focus);
+                } else {
+                    self.jira.kept.focus = None;
+                    self.jira.keep();
+                    self.jira_page(Page::Home);
+                }
+            }
+            JiraAction::Choose(i) if self.jira.page == Page::Unlogged => {
+                if i == 0 {
+                    self.jira.log_time();
+                } else if self.jira.logging.is_none() && !self.jira.kept.unlogged.is_empty() {
+                    self.jira.kept.unlogged.remove(0);
+                    self.jira.log_wrong = None;
+                    self.jira.keep();
+                    self.jira.log_time();
+                }
                 self.jira_page(Page::Home);
             }
             JiraAction::Status => self.jira_page(Page::Status),
@@ -408,11 +598,11 @@ impl App {
     /// `false`: the wheel goes on to the next activity.
     pub(super) fn jira_wheel(&mut self, notches: i32) -> bool {
         let rows = match self.jira.page() {
-            Page::Home => return false,
+            Page::Home | Page::Focus => return false,
             Page::Tasks => self.jira_tasks().map_or(0, <[_]>::len),
             Page::Status => self.jira.issue().map_or(0, |i| i.moves.len()),
             Page::Priority => self.jira.issue().map_or(0, |i| i.priorities.len()),
-            Page::Text => 0,
+            Page::Text | Page::Discard | Page::Unlogged => 0,
         };
         self.jira.scroll = clamp_rows(self.jira.scroll as i32 - notches, rows);
         true
@@ -421,11 +611,24 @@ impl App {
     // ---- what shows ---------------------------------------------------------------------------
 
     pub(super) fn jira_presence(&self) -> Option<Presence> {
+        let is = |state, changed_ms| Some(Presence { kind: ActivityKind::Jira, state, changed_ms });
+        if let Some(at) = self.jira.focus_ended_ms().filter(|_| focus_on()) {
+            return is(PresenceState::Moment, at);
+        }
+        if let Some(f) = self.jira.kept.focus.as_ref().filter(|_| focus_on() && !self.jira.signed_out()) {
+            return is(if f.running() { PresenceState::Running } else { PresenceState::Paused }, self.jira.focus_ms);
+        }
         let shows = jira_on() && settings::current().jira_pill && !self.jira.signed_out() && (self.jira.kept.task.is_some() || self.jira_tasks().is_some_and(|t| !t.is_empty()));
-        shows.then_some(Presence { kind: ActivityKind::Jira, state: PresenceState::Resting, changed_ms: 0 })
+        if shows { is(PresenceState::Resting, 0) } else { None }
     }
 
     pub(super) fn jira_pill(&self) -> PillContent {
+        if let Some((detail, _)) = self.jira.ended.as_ref().filter(|_| focus_on()) {
+            return PillContent::Jira { head: "Focus done".into(), detail: detail.clone() };
+        }
+        if let Some(f) = self.jira.kept.focus.as_ref().filter(|_| focus_on()) {
+            return PillContent::Focus { text: focus_left(f), key: f.task.key.clone(), paused: !f.running() };
+        }
         match &self.jira.kept.task {
             Some(t) => PillContent::Jira { head: t.key.clone(), detail: t.title.clone() },
             None => PillContent::Jira { head: "Jira".into(), detail: "pick a task".into() },
@@ -448,7 +651,26 @@ impl App {
         let page = j.page();
         let card = |title: &str, usual: &str, body| Some(JiraCard { title: title.into(), sub: or(usual), wrong, back: page != Page::Tasks || task.is_some() && !j.signed_out(), body });
         let key = task.map_or("", |t| t.key.as_str());
+        let focus = j.kept.focus.as_ref().filter(|_| focus_on());
+        let choices = |names: [String; 2]| JiraBody::Choices { rows: names.map(|n| (n, false)).to_vec(), scroll: 0, note: String::new() };
         match (page, task, j.issue()) {
+            (Page::Focus, ..) if focus.is_some() => {
+                let f = focus?;
+                let ran = minutes_text(f.ran_s(unix_now()) / 60);
+                let label = if f.running() { format!("{ran} so far") } else { format!("Paused · {ran} so far") };
+                card(&f.task.key, &f.task.title, JiraBody::Focus { time: focus_left(f), label, part: f.part(unix_now()), paused: !f.running() })
+            }
+            (Page::Discard, ..) if focus.is_some() => {
+                let f = focus?;
+                let ran = minutes_text(f.ran_s(unix_now()) / 60);
+                card("Discard this session?", &f.task.key, choices(["Keep going".into(), format!("Discard {ran}")]))
+            }
+            (Page::Unlogged, ..) if !j.kept.unlogged.is_empty() => {
+                let spent = &j.kept.unlogged[0];
+                let title = format!("{} on {}", minutes_text(spent.minutes), spent.task.key);
+                let why = j.log_wrong.as_ref().map_or("Not in Jira yet".into(), Fail::text);
+                card(&title, &why, choices(["Log it now".into(), "Don't log it".into()]))
+            }
             (Page::Status, _, Some(i)) => {
                 let rows = i.moves.iter().map(|m| (m.name.clone(), false)).collect();
                 card("Move to", &format!("{key} · now {}", i.task.status), JiraBody::Choices { rows, scroll: j.scroll, note: "Jira offers no other status from here.".into() })
@@ -511,6 +733,16 @@ impl App {
                     rows.push(("Priority", or_none(i.priority.as_ref().map(|p| p.name.clone()).unwrap_or_default()), i.can.priority.then_some(JiraAction::Priority)));
                     rows.push(("Due date", or_none(due.unwrap_or_default()), i.can.due.then_some(JiraAction::Due)));
                     rows.push(("Description", or_none(first(&i.description)), i.can.description.then_some(JiraAction::Description)));
+                }
+                match focus {
+                    Some(f) if f.task.key == t.key => rows.insert(0, ("Focus", format!("{} left", focus_left(f)), Some(JiraAction::Focus))),
+                    Some(f) => rows.insert(0, ("Focus", format!("On {} · {} left", f.task.key, focus_left(f)), Some(JiraAction::Focus))),
+                    None if focus_on() => rows.insert(0, ("Focus", format!("Start {}", minutes_text(settings::current().jira_focus_min)), Some(JiraAction::Focus))),
+                    None => {}
+                }
+                if let Some(spent) = j.kept.unlogged.first() {
+                    let state = if j.logging.is_some() { "logging…" } else { "not logged yet" };
+                    rows.insert(0, ("Time", format!("{} on {} · {state}", minutes_text(spent.minutes), spent.task.key), Some(JiraAction::Unlogged)));
                 }
                 card(&t.key, if issue.is_some() { "Working on this" } else { "Asking Jira…" }, JiraBody::Task { rows })
             }

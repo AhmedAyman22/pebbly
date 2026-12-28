@@ -293,6 +293,10 @@ export global Store {
     // Jira
     in-out property <bool> jira-on: false;
     in-out property <bool> jira-pill: true;
+    in-out property <bool> jira-focus: true;
+    /// Of the page's lengths, by place.
+    in-out property <int> jira-focus-min: 1;
+    in-out property <bool> jira-focus-log: true;
     /// 0 signed out, 1 signing in, 2 signed in.
     in-out property <int> jira-state: 0;
     /// "Dana Kay · yourteam.atlassian.net"
