@@ -113,6 +113,11 @@ The **Features** page lists every feature with its on/off switch, so Pebbly show
 want; **Turn everything off** is a quick way to start from nothing. With **Spotify controls** off,
 Spotify is a player like any other: no heart, queue or volume, and nothing asks you to sign in.
 
+**GitHub alerts** (Settings → System → GitHub) tell you when someone requests your review, and when
+the GitHub Actions builds you started fail or pass. Sign in by typing a short code on GitHub's page,
+then choose which repositories Pebbly may see; it can only read pull requests and build results.
+Builds are followed in the ten of those repositories pushed to last.
+
 ## Install
 
 <img src="assets/readme/setup.png" width="440" align="right" alt="The setup window">
@@ -232,6 +237,7 @@ Where Pebbly connects; none of them needs an API key:
 | The place's name | OpenStreetMap (`nominatim.openstreetmap.org`) | With **Use my location**, coordinates rounded to about 1 km (the location comes from Windows, which asks first) |
 | Matches | ESPN (`site.api.espn.com`), EuroLeague/EuroCup (`feeds.incrowdsports.com`, `live.euroleague.net`) | Score requests for the teams you follow; crests come from these sources too |
 | Updates | GitHub (`api.github.com`) | Only the latest release request |
+| GitHub alerts | GitHub (`github.com`, `api.github.com`) | Once you sign in: your login (kept encrypted for your Windows account) and, once a minute, requests for your review requests and builds |
 | Ask Claude | Claude Code on the PC (`claude -p`, with no tools) | Your question; Claude Code sends it to Anthropic with your own session |
 
 What stays on this PC: the week's music is counted here; **Copy text** uses Windows' own text

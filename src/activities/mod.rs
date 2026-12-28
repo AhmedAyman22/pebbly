@@ -22,6 +22,8 @@ pub mod football;
 pub mod football_worker;
 pub mod games;
 pub mod games_worker;
+pub mod github;
+pub mod github_worker;
 pub mod island;
 pub mod live;
 pub mod lyrics;

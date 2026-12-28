@@ -276,6 +276,14 @@ pub struct Settings {
     pub api_enabled: bool,
     /// The user's answers to the apps that asked, newest last.
     pub api_apps: Vec<ApiApp>,
+    /// GitHub alerts, once the user has signed in there (nothing asks GitHub before).
+    pub github_on: bool,
+    /// A review requested from the user.
+    pub github_reviews: bool,
+    /// Their builds (GitHub Actions) that failed...
+    pub github_builds: bool,
+    /// ...and those that passed.
+    pub github_passed: bool,
     // Oyunlar
     /// Steam's games (downloads, play) from its registry key and files.
     pub games_steam: bool,
@@ -400,6 +408,10 @@ impl Default for Settings {
             transfer_on: true,
             claude_ask: true,
             api_enabled: false,
+            github_on: true,
+            github_reviews: true,
+            github_builds: true,
+            github_passed: true,
             api_apps: Vec::new(),
             claude_ask_wait_s: 60,
             games_steam: true,
