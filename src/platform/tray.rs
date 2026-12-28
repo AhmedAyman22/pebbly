@@ -7,6 +7,7 @@ use windows::Win32::UI::Shell::{Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TI
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use super::windows::WM_TRAY;
+use crate::settings::Profile;
 
 pub const MENU_TIMER: u32 = 1;
 pub const MENU_STOPWATCH: u32 = 2;
@@ -20,6 +21,9 @@ pub const MENU_BRIEF: u32 = 9;
 pub const MENU_WELLBEING: u32 = 10;
 pub const MENU_MUSIC: u32 = 11;
 pub const MENU_QUESTION: u32 = 12;
+
+/// The profiles' items: this and the place in `Profile::ALL`.
+pub const MENU_PROFILE: u32 = 20;
 
 const TRAY_ID: u32 = 1;
 
@@ -123,6 +127,18 @@ pub fn show_menu(owner: HWND, autostart: bool, match_items: bool, update: Option
             }
         }
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+        // Its items go with the menu it hangs from.
+        if let Ok(profiles) = CreatePopupMenu() {
+            for (i, p) in Profile::ALL.into_iter().enumerate() {
+                let _ = AppendMenuW(profiles, MF_STRING, MENU_PROFILE as usize + i, &HSTRING::from(p.name()));
+            }
+            let first = MENU_PROFILE;
+            let on = Profile::ALL.iter().position(|p| *p == s.profile).unwrap_or(0) as u32;
+            let _ = CheckMenuRadioItem(profiles, first, first + Profile::ALL.len() as u32 - 1, first + on, MF_BYCOMMAND.0);
+            if AppendMenuW(menu, MF_POPUP, profiles.0 as usize, w!("Profile")).is_err() {
+                let _ = DestroyMenu(profiles);
+            }
+        }
         let check = if autostart { MF_CHECKED } else { MF_UNCHECKED };
         let _ = AppendMenuW(menu, MF_STRING | check, MENU_AUTOSTART as usize, &HSTRING::from("Start with Windows"));
         let _ = AppendMenuW(menu, MF_STRING, MENU_SETTINGS as usize, &HSTRING::from("Settings…"));

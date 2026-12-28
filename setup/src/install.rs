@@ -4,18 +4,21 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use pebbly::settings::Settings;
 
 use crate::payload::unpack;
 use crate::plan::{legacy_files, place_steps, uninstall_values, EXE, SETUP_EXE, STAGED};
 use crate::system::{close_settings, delete_key, delete_patiently, quit_pebbly, shortcut, start_and_watch, write_values, Places};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Options {
     pub autostart: bool,
     pub claude: bool,
     pub desktop: bool,
     /// Other apps' notifications (the API); `None` leaves the setting as it is (`--quiet`).
     pub api: Option<bool>,
+    /// The features picked on a first install, only the ones changed there (empty: nobody was asked).
+    pub features: Vec<(Feature, bool)>,
     /// Start Pebbly at the end (not in the sandbox, not with `--no-launch`).
     pub launch: bool,
 }
@@ -99,6 +102,9 @@ pub fn run(places: &Places, opts: &Options, payload: &[u8], version: &str, progr
     if let Some(on) = opts.api {
         set_api(&places.roaming.join("settings.json"), on)?;
     }
+    if !opts.features.is_empty() {
+        set_features(&places.roaming.join("settings.json"), &opts.features)?;
+    }
 
     if let Some(path) = &places.claude {
         progress("Claude Code", 0.86);
@@ -168,17 +174,99 @@ pub fn set_autostart(places: &Places, exe: &Path, on: bool) -> Result<(), String
 
 /// The user's answer to "Turn on app notifications", in Pebbly's settings (the rest stays).
 pub fn set_api(file: &Path, on: bool) -> Result<(), String> {
+    edit_settings(file, |s| s.api_enabled = on)
+}
+
+/// What a first install asks about, each with the switches it stands for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feature {
+    Music,
+    Spotify,
+    Timers,
+    Weather,
+    Matches,
+    Games,
+    Files,
+    Claude,
+    Headphones,
+    ScreenTime,
+}
+
+impl Feature {
+    pub const ALL: [Feature; 10] = [
+        Feature::Music,
+        Feature::Spotify,
+        Feature::Timers,
+        Feature::Weather,
+        Feature::Matches,
+        Feature::Games,
+        Feature::Files,
+        Feature::Claude,
+        Feature::Headphones,
+        Feature::ScreenTime,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Feature::Music => "Music and lyrics",
+            Feature::Spotify => "Spotify controls",
+            Feature::Timers => "Timer and stopwatch",
+            Feature::Weather => "Weather and morning brief",
+            Feature::Matches => "Live matches",
+            Feature::Games => "Games",
+            Feature::Files => "Files and screenshots",
+            Feature::Claude => "Claude Code",
+            Feature::Headphones => "Headphones",
+            Feature::ScreenTime => "Screen time",
+        }
+    }
+
+    fn switches(self, s: &mut Settings) -> Vec<&mut bool> {
+        match self {
+            Feature::Music => vec![&mut s.media_enabled, &mut s.media_lyrics, &mut s.music_week],
+            Feature::Spotify => vec![&mut s.spotify_on],
+            Feature::Timers => vec![&mut s.timer_enabled, &mut s.stopwatch_enabled],
+            Feature::Weather => vec![&mut s.weather_on, &mut s.brief_morning],
+            Feature::Matches => vec![&mut s.match_enabled],
+            Feature::Games => vec![&mut s.games_downloads, &mut s.games_playtime, &mut s.island_on],
+            Feature::Files => vec![&mut s.shelf_on, &mut s.capture_moment, &mut s.transfer_on],
+            Feature::Claude => vec![&mut s.question_on, &mut s.live_enabled],
+            Feature::Headphones => vec![&mut s.buds_enabled, &mut s.headsets_on],
+            Feature::ScreenTime => vec![&mut s.wellbeing_on],
+        }
+    }
+
+    /// Whether any of it is on.
+    pub fn is_on(self, s: &Settings) -> bool {
+        self.switches(&mut s.clone()).into_iter().any(|on| *on)
+    }
+}
+
+/// Turns the picked features on or off, over the user's settings.
+fn set_features(file: &Path, picked: &[(Feature, bool)]) -> Result<(), String> {
+    edit_settings(file, |s| {
+        for (feature, on) in picked {
+            for switch in feature.switches(s) {
+                *switch = *on;
+            }
+        }
+    })
+}
+
+/// Writes one change over the settings, keeping the rest.
+fn edit_settings(file: &Path, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
     // A file there that can't be read now (half written, locked) stays as it is: the defaults
     // must never go over the user's settings.
     let mut s = match (file.exists(), pebbly::settings::try_load_from(file)) {
-        (false, _) => pebbly::settings::Settings::default(),
+        (false, _) => Settings::default(),
         (true, Some(s)) => s,
         (true, None) => return Ok(()),
     };
-    if s.api_enabled == on && file.exists() {
+    let before = s.clone();
+    change(&mut s);
+    if s == before && file.exists() {
         return Ok(());
     }
-    s.api_enabled = on;
     pebbly::settings::save_to(file, &s).map_err(|e| pebbly::text::fill("Couldn't write the settings: {}", &[&e]))
 }
 
@@ -233,6 +321,22 @@ fn today() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_picked_features_land_in_the_settings_and_keep_the_rest() {
+        let dir = std::env::temp_dir().join(format!("pebbly-setup-features-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("settings.json");
+        let picked = [(Feature::Spotify, false), (Feature::Games, false)];
+        set_features(&file, &picked).unwrap();
+        let s = pebbly::settings::load_from(&file);
+        assert!(Feature::ALL.iter().all(|f| f.is_on(&s) != picked.iter().any(|(p, _)| p == f)), "only the picked ones are off");
+        assert!(!s.spotify_on && !s.island_on && s.media_enabled);
+        std::fs::write(&file, "{half").unwrap();
+        set_features(&file, &picked).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{half", "an unreadable file stays as it is");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn the_api_choice_lands_in_the_settings_and_keeps_the_rest() {

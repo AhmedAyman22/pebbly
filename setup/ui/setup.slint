@@ -16,7 +16,8 @@ component Choice inherits Rectangle {
     in property <string> hint;
     in property <bool> enabled: true;
     in-out property <bool> checked;
-    height: root.hint != "" ? 56px : 40px;
+    in property <length> line: 40px;
+    height: root.hint != "" ? 56px : root.line;
     if root.hint == "": Text {
         x: 0;
         width: parent.width - 50px;
@@ -50,6 +51,14 @@ component Choice inherits Rectangle {
         enabled: root.enabled;
         checked <=> root.checked;
     }
+}
+
+/// A feature a first install asks about.
+export struct FeatureChoice {
+    name: string,
+    on: bool,
+    /// As it was before the user touched it.
+    was-on: bool,
 }
 
 /// The wide button at the bottom right.
@@ -225,6 +234,9 @@ export component SetupWindow inherits Window {
     in-out property <bool> desktop: true;
     in-out property <bool> open-settings: true;
     in-out property <bool> wipe: false;
+    /// What a first install asks to show, on its second page (`picking`); empty otherwise.
+    in-out property <[FeatureChoice]> features;
+    in-out property <bool> picking;
     in property <[image]> pills;
     in property <[length]> pill-widths;
     in property <[color]> pill-tops;
@@ -245,6 +257,9 @@ export component SetupWindow inherits Window {
     callback drag();
 
     property <bool> busy: phase == "working";
+    property <bool> choosing: picking && (phase == "ready" || phase == "working");
+    /// The first page of a first install leads to the features, not to the install yet.
+    property <bool> asks-next: phase == "ready" && !picking && features.length > 0;
     property <length> col-x: 368px;
     property <length> col-w: self.width - col-x - 28px;
 
@@ -304,7 +319,7 @@ export component SetupWindow inherits Window {
     }
 
     // The app: its pill on a tile.
-    Rectangle {
+    if !root.choosing: Rectangle {
         x: root.col-x;
         y: 36px;
         width: 52px;
@@ -320,7 +335,7 @@ export component SetupWindow inherits Window {
             background: #FFFFFF;
         }
     }
-    HorizontalLayout {
+    if !root.choosing: HorizontalLayout {
         x: root.col-x;
         y: 100px;
         height: 30px;
@@ -349,7 +364,7 @@ export component SetupWindow inherits Window {
             }
         }
     }
-    Text {
+    if !root.choosing: Text {
         x: root.col-x;
         y: 134px;
         width: root.col-w;
@@ -359,8 +374,68 @@ export component SetupWindow inherits Window {
         wrap: word-wrap;
     }
 
+    // A first install's second page: what Pebbly shows.
+    if root.choosing: Rectangle {
+        x: root.col-x - 8px;
+        y: 22px;
+        width: 72px;
+        height: 28px;
+        border-radius: 8px;
+        background: back.has-hover ? Theme.hov : transparent;
+        HorizontalLayout {
+            padding-left: 8px;
+            spacing: 8px;
+            alignment: start;
+            Icon {
+                width: 12px;
+                glyph: "\u{E72B}";
+                size: 11px;
+                color: Theme.text2;
+            }
+            Text {
+                text: "Back";
+                font-size: 13px;
+                color: Theme.text2;
+                vertical-alignment: center;
+            }
+        }
+        back := TouchArea {
+            enabled: !root.busy;
+            mouse-cursor: pointer;
+            clicked => { root.picking = false; }
+        }
+    }
+    if root.choosing: Text {
+        x: root.col-x;
+        y: 56px;
+        text: "Pick your features";
+        font-size: 20px;
+        font-weight: 600;
+        color: Theme.strong;
+    }
+    if root.choosing: Text {
+        x: root.col-x;
+        y: 84px;
+        width: root.col-w;
+        text: "You can change these later in Settings.";
+        font-size: 13px;
+        color: Theme.text2;
+    }
+    if root.choosing: VerticalLayout {
+        x: root.col-x;
+        y: 108px;
+        width: root.col-w;
+        opacity: root.busy ? 0.45 : 1;
+        for f in root.features: Choice {
+            label: f.name;
+            line: 32px;
+            enabled: !root.busy;
+            checked <=> f.on;
+        }
+    }
+
     // The choices (locked while it works), or what happened.
-    if root.phase == "ready" || root.phase == "working": VerticalLayout {
+    if (root.phase == "ready" || root.phase == "working") && !root.choosing: VerticalLayout {
         x: root.col-x;
         y: root.mode == "uninstall" ? 196px : 168px;
         width: root.col-w;
@@ -418,7 +493,7 @@ export component SetupWindow inherits Window {
     }
 
     // Where it goes.
-    if root.location-visible && root.mode == "install" && (root.phase == "ready" || root.phase == "working"): HorizontalLayout {
+    if root.location-visible && !root.choosing && root.mode == "install" && (root.phase == "ready" || root.phase == "working"): HorizontalLayout {
         x: root.col-x;
         // 91 px over the bottom, as before the window grew.
         y: root.height - 91px;
@@ -459,9 +534,15 @@ export component SetupWindow inherits Window {
         x: root.col-x;
         y: root.height - 12px - self.height;
         width: root.col-w;
-        label: root.primary;
+        label: root.asks-next ? "Next" : root.primary;
         danger: root.mode == "uninstall" && root.phase == "ready";
-        clicked => { root.primary-clicked(); }
+        clicked => {
+            if root.asks-next {
+                root.picking = true;
+            } else {
+                root.primary-clicked();
+            }
+        }
     }
     if root.busy: Rectangle {
         x: root.col-x;
