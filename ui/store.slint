@@ -153,6 +153,10 @@ export global Store {
     in-out property <bool> middle-click: true;
     /// 0 1 min, 1 5 min, 2 10 min, 3 30 min, 4 forever.
     in-out property <int> paused-keep: 2;
+    /// The user's own Spotify client ID as typed ("" for the one Pebbly ships with), and the
+    /// redirect address its app needs.
+    in-out property <string> spotify-id;
+    in property <string> spotify-redirect;
     in-out property <[Item]> apps;
     in-out property <[Item]> devices;
     // Timer and stopwatch
@@ -355,6 +359,8 @@ export global Store {
     pure callback search-count(string, int) -> int;
     /// `#RRGGBB` Pebbly can use.
     pure callback hex-ok(string) -> bool;
+    /// A whole Spotify client ID, or nothing.
+    pure callback spotify-id-ok(string) -> bool;
     /// Running apps matching what's typed in the exception box, at most five.
     pure callback suggestions(string) -> [Item];
     /// "log", "file", "reset" (after the in-window confirm).

@@ -803,6 +803,70 @@ export component MediaInspector inherits VerticalLayout {
         }
     }
     ISection {
+        title: "Spotify";
+        property <bool> id-ok: Store.spotify-id-ok(Store.spotify-id);
+        IRow {
+            label: "Your own Spotify ID";
+            note: !parent.id-ok ? "An ID has 32 letters and digits" : Store.spotify-id == "" ? "Empty: Pebbly's shared one" : "Used instead of the shared one";
+            IconButton {
+                glyph: "\u{E711}";
+                enabled: Store.spotify-id != "";
+                clicked => {
+                    Store.spotify-id = "";
+                    Ui.changed();
+                }
+            }
+        }
+        // The name box's look, wide enough for a whole ID.
+        Rectangle {
+            height: 30px;
+            border-radius: 8px;
+            background: Theme.field;
+            border-width: 1px;
+            border-color: !parent.id-ok && !id.has-focus ? Theme.danger : id.has-focus ? Theme.acc : id-hover.has-hover ? Theme.text3 : Theme.field-edge;
+            id-hover := TouchArea {
+                mouse-cursor: text;
+                clicked => { id.focus(); }
+            }
+            if id.text == "": Text {
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height;
+                text: "Client ID";
+                font-size: 13px;
+                color: Theme.text3;
+                vertical-alignment: center;
+            }
+            id := TextInput {
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height;
+                font-size: 13px;
+                color: Theme.strong;
+                vertical-alignment: center;
+                single-line: true;
+                text <=> Store.spotify-id;
+                edited => { Ui.changed(); }
+            }
+        }
+        IRow {
+            label: "Spotify dashboard";
+            note: "Create your app here; needs Premium";
+            IconButton {
+                glyph: "\u{E8A7}";
+                clicked => { Store.action("spotify-dashboard"); }
+            }
+        }
+        IRow {
+            label: "Redirect address";
+            note: Store.spotify-redirect;
+            IconButton {
+                glyph: "\u{E8C8}";
+                clicked => { Store.action("spotify-redirect"); }
+            }
+        }
+    }
+    ISection {
         title: "Sound outputs";
         for d in Store.devices: IRow {
             label: d.name;

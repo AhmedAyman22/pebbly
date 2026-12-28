@@ -320,6 +320,8 @@ pub struct Settings {
     pub settings_theme: Theme,
     // Etkinlikler
     pub media_enabled: bool,
+    /// The user's own Spotify app (its client ID); empty: the one Pebbly ships with.
+    pub spotify_client_id: String,
     pub timer_enabled: bool,
     pub stopwatch_enabled: bool,
     pub buds_enabled: bool,
@@ -533,6 +535,7 @@ impl Default for Settings {
             marquee_speed_dip_s: 30,
             settings_theme: Theme::System,
             media_enabled: true,
+            spotify_client_id: String::new(),
             timer_enabled: true,
             stopwatch_enabled: true,
             buds_enabled: true,
@@ -638,6 +641,7 @@ impl Settings {
     /// Values pulled into their allowed ranges (a hand-edited file can hold anything).
     pub fn sanitized(mut self) -> Self {
         self.brief_name = self.brief_name.trim().chars().take(24).collect::<String>().trim_end().to_string();
+        self.spotify_client_id = parse_spotify_id(&self.spotify_client_id).unwrap_or_default();
         self.card_leave_close_ms = self.card_leave_close_ms.clamp(200, 3000);
         self.claude_ask_wait_s = self.claude_ask_wait_s.clamp(10, 300);
         self.quiet_from_min %= 24 * 60;
@@ -756,6 +760,13 @@ pub fn parse_presets(text: &str) -> Vec<u32> {
 
 pub fn format_presets(mins: &[u32]) -> String {
     mins.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(", ")
+}
+
+/// A Spotify client ID as typed or pasted: 32 letters and digits, or nothing (the shared one).
+/// `None` for anything else.
+pub fn parse_spotify_id(text: &str) -> Option<String> {
+    let id = text.trim();
+    (id.is_empty() || (id.len() == 32 && id.bytes().all(|b| b.is_ascii_alphanumeric()))).then(|| id.to_string())
 }
 
 /// "#RRGGBB" or "RRGGBB".
@@ -909,6 +920,18 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("pebbly-settings-test-{}-{name}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         dir.join("settings.json")
+    }
+
+    #[test]
+    fn a_spotify_id_is_32_letters_and_digits_or_nothing() {
+        let id = "0123456789abcdef0123456789abcdef";
+        assert_eq!(parse_spotify_id(&format!(" {id}\r\n")).as_deref(), Some(id), "pasted with its spaces");
+        assert_eq!(parse_spotify_id("  ").as_deref(), Some(""), "back to the shared one");
+        for bad in [&id[1..], "https://developer.spotify.com/dashboard", "0123456789abcdef0123456789abcde&"] {
+            assert_eq!(parse_spotify_id(bad), None, "{bad}");
+        }
+        assert_eq!(parse(&format!(r#"{{"spotify_client_id": "{id}"}}"#)).spotify_client_id, id);
+        assert_eq!(parse(r#"{"spotify_client_id": "nope"}"#).spotify_client_id, "");
     }
 
     #[test]

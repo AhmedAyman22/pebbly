@@ -29,7 +29,8 @@ A small pill for Windows 11 and 10, inspired by Samsung One UI's Now Bar.
 > Changes in this fork (since November 2026):
 > - The pill floats at the top centre of the screen, like a Dynamic Island, and drops down when the cursor rests at the top edge
 > - Clicking a media or Claude Code card brings that app's window to the front
-> - Spotify's shuffle and repeat buttons work, through Spotify's Web API (repeat one included)
+> - Spotify's shuffle and repeat buttons work, through Spotify's Web API (repeat one included),
+>   as do a heart, the queue, song search and Spotify's volume; see [Spotify](#spotify)
 > - A wider, shorter media card
 >
 > Updates for this version come from [this fork's releases](https://github.com/AhmedAyman22/pebbly/releases).
@@ -76,6 +77,26 @@ The card has the cover, a wavy progress bar and a choice of audio output. **Lyri
 corner opens the lyrics: they come from `lrclib.net`, or when it doesn't have them from NetEase
 Cloud Music or Kugou, and they flow with the song. When none of them has a slowed or sped-up
 edit's lyrics, the original's are stretched to its length.
+
+### Spotify
+
+While Spotify's desktop app plays, the card also has a heart, the queue with song search, shuffle,
+repeat and Spotify's volume. The first press opens Spotify's login in the browser; Spotify asks for
+Premium.
+
+Spotify lets a personal app like Pebbly's shared one serve only its owner and up to five people the
+owner adds. If the login ends with **Spotify refused this account**, use a Spotify app of your own:
+
+1. Open the [Spotify dashboard](https://developer.spotify.com/dashboard) with your Premium account
+   and choose **Create app**. Any name and description will do.
+2. Add the redirect address `http://127.0.0.1:20035/callback` exactly like this, tick **Web API**
+   if it asks which API you'll use, and save.
+3. Copy the app's **Client ID** (not the client secret, which Pebbly never needs).
+4. Paste it in Pebbly's settings, under Media → Spotify → **Your own Spotify ID**.
+5. Press the heart on the card and log in.
+
+Changing the ID forgets the old login. Emptying the box goes back to the shared app. The environment
+variable `PEBBLY_SPOTIFY_CLIENT_ID`, when set, comes before both.
 
 ### Your day
 
@@ -259,6 +280,7 @@ Where Pebbly connects; none of them needs an API key:
 | The place's name | OpenStreetMap (`nominatim.openstreetmap.org`) | With **Use my location**, coordinates rounded to about 1 km (the location comes from Windows, which asks first) |
 | Sakinah | The two above, for its own city or **Use my location**; the prayer times need no network | The same |
 | Matches | ESPN (`site.api.espn.com`), EuroLeague/EuroCup (`feeds.incrowdsports.com`, `live.euroleague.net`) | Score requests for the teams you follow; crests come from these sources too |
+| Spotify's buttons | Spotify (`accounts.spotify.com`, `api.spotify.com`) | Only after you connect: your login, what you press, and requests for the player's state, the queue and whether the song is liked. The login is kept encrypted in `%LOCALAPPDATA%\Pebbly\spotify.bin` |
 | Updates | GitHub (`api.github.com`) | Only the latest release request |
 | Ask Claude | Claude Code on the PC (`claude -p`, with no tools) | Your question; Claude Code sends it to Anthropic with your own session |
 

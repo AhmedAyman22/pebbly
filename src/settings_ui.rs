@@ -60,6 +60,7 @@ pub const INDEX: &[Entry] = &[
     e(2, "middle-click", "Behavior", "Middle-click to play/pause", "The middle mouse button over the media pill", "middle click mouse pause"),
     e(2, "paused-keep", "Behavior", "How long it stays in the pill when paused", "Then the pill goes; it comes back when it plays", "pause stay time linger"),
     e(2, "apps", "Apps", "Apps", "Media apps to show in the pill", "spotify brave chrome hide app"),
+    e(2, "spotify-id", "Spotify", "Your own Spotify ID", "For the heart, queue, search, shuffle, repeat and volume when Pebbly's shared Spotify app has no room for you", "spotify client id developer app connect login premium account"),
     e(2, "devices", "Sound output picker", "Sound output picker", "Devices shown on the media card's output page", "speakers headphones output device sound"),
     e(2, "spotify-on", "Media", "Spotify controls", "The heart, the queue, the volume, shuffle and repeat, through your Spotify account; when off, Spotify is a player like any other", "spotify heart like liked queue volume shuffle repeat sign in login account"),
     e(2, "spotify-sign-out", "Media", "Sign out of Spotify", "Deletes the login kept on this PC", "spotify logout log out sign out disconnect account"),
