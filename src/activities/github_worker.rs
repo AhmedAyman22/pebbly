@@ -127,15 +127,16 @@ pub fn cancel_sign_in() {
     SIGN_IN.fetch_add(1, Ordering::AcqRel);
 }
 
-/// Signs in, waiting for the user (blocking: off the UI thread). `code` gets the code to type
-/// once GitHub's page is open. `Ok(false)`: cancelled.
+/// GitHub's page to type the code on.
+pub fn open_code_page() {
+    open_browser(&format!("{WEB}/login/device"));
+}
+
+/// Signs in, waiting for the user (blocking: off the UI thread). `code` gets the code to type on
+/// GitHub's page. `Ok(false)`: cancelled.
 pub fn sign_in(code: impl Fn(String)) -> Result<bool, String> {
     let mine = SIGN_IN.fetch_add(1, Ordering::AcqRel) + 1;
-    let show = |user_code: String, page: &str| {
-        code(user_code);
-        open_browser(page);
-    };
-    let got = device_flow(WEB, &client_id(), show, || SIGN_IN.load(Ordering::Acquire) == mine)?;
+    let got = device_flow(WEB, &client_id(), code, || SIGN_IN.load(Ordering::Acquire) == mine)?;
     let Some(login) = got else { return Ok(false) };
     // Another account's review requests say nothing about this one's.
     let _ = std::fs::remove_file(state_path());
@@ -144,17 +145,14 @@ pub fn sign_in(code: impl Fn(String)) -> Result<bool, String> {
     Ok(true)
 }
 
-fn device_flow(web: &str, id: &str, show: impl Fn(String, &str), go_on: impl Fn() -> bool) -> Result<Option<Login>, String> {
+fn device_flow(web: &str, id: &str, show: impl Fn(String), go_on: impl Fn() -> bool) -> Result<Option<Login>, String> {
     let v = post(&format!("{web}/login/device/code"), &[("client_id", id)])?;
-    let (Some(device), Some(user), Some(page)) = (v["device_code"].as_str(), v["user_code"].as_str(), v["verification_uri"].as_str()) else {
+    let (Some(device), Some(user)) = (v["device_code"].as_str(), v["user_code"].as_str()) else {
         return Err(format!("GitHub gave no code: {}", said(&v)));
     };
-    if !page.starts_with(&format!("{web}/")) {
-        return Err("GitHub gave an odd page to open".into());
-    }
     let mut every = v["interval"].as_u64().unwrap_or(5);
     let until = Instant::now() + Duration::from_secs(v["expires_in"].as_u64().unwrap_or(900));
-    show(user.to_string(), page);
+    show(user.to_string());
     loop {
         let next = Instant::now() + Duration::from_secs(every);
         while Instant::now() < next {
@@ -424,12 +422,10 @@ mod tests {
     fn the_sign_in_waits_for_the_user() {
         let polls = Arc::new(AtomicU64::new(0));
         let n = polls.clone();
-        let web = Arc::new(Mutex::new(String::new()));
-        let page = web.clone();
         let at = github(move |line, body| {
             assert!(body.contains("client_id=abc"), "{body}");
             let text = if line.contains("/login/device/code") {
-                format!(r#"{{"device_code":"dev","user_code":"WDJB-MJHT","verification_uri":"{}/login/device","expires_in":900,"interval":0}}"#, page.lock().unwrap())
+                r#"{"device_code":"dev","user_code":"WDJB-MJHT","expires_in":900,"interval":0}"#.into()
             } else {
                 assert!(body.contains("device_code=dev") && body.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"), "{body}");
                 match n.fetch_add(1, Ordering::AcqRel) {
@@ -439,9 +435,8 @@ mod tests {
             };
             (200, text)
         });
-        *web.lock().unwrap() = at.clone();
         let shown = Mutex::new(String::new());
-        let login = device_flow(&at, "abc", |code, _| *shown.lock().unwrap() = code, || true).unwrap().unwrap();
+        let login = device_flow(&at, "abc", |code| *shown.lock().unwrap() = code, || true).unwrap().unwrap();
         assert_eq!((login.access.as_str(), login.refresh.as_deref()), ("ghu_1", Some("ghr_1")));
         assert_eq!((shown.lock().unwrap().as_str(), polls.load(Ordering::Acquire)), ("WDJB-MJHT", 2));
     }

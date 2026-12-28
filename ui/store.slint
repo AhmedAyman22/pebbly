@@ -229,6 +229,8 @@ export global Store {
     in-out property <string> github-line;
     /// What to type on GitHub's page ("WDJB-MJHT").
     in-out property <string> github-code;
+    /// It was just put on the clipboard.
+    in-out property <bool> github-copied;
     /// Nothing else on: the pill shows the clock and the weather instead of hiding.
     in-out property <bool> idle-clock: true;
     in-out property <bool> weather-in-stack: true;
@@ -439,7 +441,8 @@ export global Store {
     /// Running apps matching what's typed in the exception box, at most five.
     pure callback suggestions(string) -> [Item];
     /// "log", "file", "reset" (after the in-window confirm); "github-in", "github-cancel",
-    /// "github-out", "github-repos"; "app-passwords" (Google's page), "mail-disconnect".
-    /// "location-settings" (Windows'), "adhkar-morning", "adhkar-evening", "sakinah-sound-file".
+    /// "github-out", "github-repos", "github-copy", "github-open" (copies too); "app-passwords"
+    /// (Google's page), "mail-disconnect"; "location-settings" (Windows'), "adhkar-morning",
+    /// "adhkar-evening", "sakinah-sound-file".
     callback action(string);
 }

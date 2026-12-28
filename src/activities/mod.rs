@@ -145,32 +145,27 @@ pub struct Presence {
 
 /// The settings window's page for an activity (a right-click on its pill opens it):
 /// 2 Media, 3 Timer, 4 Galaxy Buds, 5 Live match, 8 System, 9 Games, 10 Digital Wellbeing,
-/// 12 Sakinah, 13 Jira, 14 Gmail.
+/// 12 Sakinah, 13 Jira, 14 Gmail, 16 Calendar, 17 Weather, 18 Now Brief, 19 Claude Code (the
+/// live activities), 20 Files, 22 Headphones, 24 Reminders.
 pub fn settings_page_for(kind: ActivityKind) -> u8 {
     match kind {
         ActivityKind::Media(_) => 2,
-        ActivityKind::Timer | ActivityKind::Stopwatch | ActivityKind::Reminder => 3,
+        ActivityKind::Timer | ActivityKind::Stopwatch => 3,
         ActivityKind::Buds => 4,
         ActivityKind::Match(_) => 5,
-        ActivityKind::Volume
-        | ActivityKind::Power
-        | ActivityKind::Privacy
-        | ActivityKind::Headset(_)
-        | ActivityKind::Shelf
-        | ActivityKind::Clock
-        | ActivityKind::Weather
-        | ActivityKind::Rain
-        | ActivityKind::WeatherAlert
-        | ActivityKind::Capture
-        | ActivityKind::Away
-        | ActivityKind::Transfer
-        | ActivityKind::Meeting
-        | ActivityKind::Live(_) => 8,
+        ActivityKind::Volume | ActivityKind::Power | ActivityKind::Privacy => 8,
         ActivityKind::Game(_) => 9,
         ActivityKind::Usage => 10,
         ActivityKind::Prayer => 12,
         ActivityKind::Jira => 13,
         ActivityKind::Mail => 14,
+        ActivityKind::Meeting => 16,
+        ActivityKind::Clock | ActivityKind::Weather | ActivityKind::Rain | ActivityKind::WeatherAlert => 17,
+        ActivityKind::Away => 18,
+        ActivityKind::Live(_) => 19,
+        ActivityKind::Shelf | ActivityKind::Capture | ActivityKind::Transfer => 20,
+        ActivityKind::Headset(_) => 22,
+        ActivityKind::Reminder => 24,
     }
 }
 
@@ -451,7 +446,7 @@ mod tests {
         assert_eq!(stack_order(&done, 5_900, picked).first(), Some(&Live(7)));
         assert!(!stack_order(&done, 1_000 + LIVE_DONE_MS + 1, picked).contains(&Live(7)));
         assert!(has_card(Live(7)));
-        assert_eq!(settings_page_for(Live(7)), 8);
+        assert_eq!(settings_page_for(Live(7)), 19);
     }
 
     #[test]
@@ -463,7 +458,7 @@ mod tests {
         let after = stack_order(&live, 1_000 + CAPTURE_MOMENT_MS + 1, picked);
         assert!(!after.contains(&Capture), "gone after {CAPTURE_MOMENT_MS} ms: {after:?}");
         assert!(!has_card(Capture));
-        assert_eq!(settings_page_for(Capture), 8);
+        assert_eq!(settings_page_for(Capture), 20);
     }
 
     #[test]
@@ -474,7 +469,7 @@ mod tests {
         let after = stack_order(&live, 1_000 + RAIN_MOMENT_MS + 1, picked);
         assert!(!after.contains(&Rain), "gone after {RAIN_MOMENT_MS} ms: {after:?}");
         assert!(!has_card(Rain));
-        assert_eq!(settings_page_for(Rain), 8);
+        assert_eq!(settings_page_for(Rain), 17);
     }
 
     #[test]
@@ -485,7 +480,7 @@ mod tests {
         let after = stack_order(&live, 1_000 + ALERT_MOMENT_MS + 1, picked);
         assert!(!after.contains(&WeatherAlert), "gone after {ALERT_MOMENT_MS} ms: {after:?}");
         assert!(!has_card(WeatherAlert));
-        assert_eq!(settings_page_for(WeatherAlert), 8);
+        assert_eq!(settings_page_for(WeatherAlert), 17);
     }
 
     #[test]
@@ -518,7 +513,7 @@ mod tests {
         assert_eq!(stack_order(&live, 8_900, picked).first(), Some(&Away), "ahead of the pick while it lasts");
         assert!(!stack_order(&live, 1_000 + AWAY_MOMENT_MS + 1, picked).contains(&Away));
         assert!(!has_card(Away), "its pill opens the away card, not a stack card");
-        assert_eq!(settings_page_for(Away), 8);
+        assert_eq!(settings_page_for(Away), 18);
     }
 
     #[test]
@@ -531,7 +526,7 @@ mod tests {
         assert_eq!(stack_order(&done, 3_000, picked).first(), Some(&Transfer), "ahead of the pick while it lasts");
         assert!(!stack_order(&done, 1_000 + TRANSFER_DONE_MS + 1, picked).contains(&Transfer));
         assert!(!has_card(Transfer), "its pill brings Explorer's dialog up");
-        assert_eq!(settings_page_for(Transfer), 8);
+        assert_eq!(settings_page_for(Transfer), 20);
     }
 
     #[test]
@@ -572,7 +567,7 @@ mod tests {
         assert_eq!(stack_order(&idle, 100_000, None), vec![Media(1), Headset(7)], "behind paused media once settled");
         let low = [p(Match(3), MatchUpcoming, 0), p(Headset(7), Connected { battery_low: true }, 0)];
         assert_eq!(stack_order(&low, 100_000, None), vec![Headset(7), Match(3)], "ahead of an upcoming match while low");
-        assert_eq!(settings_page_for(Headset(7)), 8);
+        assert_eq!(settings_page_for(Headset(7)), 22);
     }
 
     #[test]
@@ -605,7 +600,7 @@ mod tests {
     fn the_weather_waits_at_the_back() {
         let live = [p(Weather, Running, 99_900), p(Buds, Connected { battery_low: false }, 0), p(Media(1), Paused, 99_000)];
         assert_eq!(stack_order(&live, 100_000, None), vec![Media(1), Buds, Weather]);
-        assert_eq!(settings_page_for(Weather), 8);
+        assert_eq!(settings_page_for(Weather), 17);
         assert!(has_card(Weather));
     }
 
@@ -656,7 +651,7 @@ mod tests {
         assert_eq!(stack_order(&with(Moment, 1_000), 2_500, picked).first(), Some(&Meeting), "the heads-up goes ahead of the pick");
         assert_eq!(stack_order(&with(Moment, 1_000), 1_000 + MEETING_MOMENT_MS, picked).first(), Some(&Media(1)));
         assert!(has_card(Meeting));
-        assert_eq!(settings_page_for(Meeting), 8);
+        assert_eq!(settings_page_for(Meeting), 16);
     }
 
     #[test]
@@ -692,7 +687,7 @@ mod tests {
     fn the_clock_stays_behind_everything() {
         let live = [p(Clock, Running, 5_000), p(Buds, Connected { battery_low: false }, 0), p(Media(1), Paused, 99_000)];
         assert_eq!(stack_order(&live, 100_000, None), vec![Media(1), Buds, Clock]);
-        assert_eq!(settings_page_for(Clock), 8);
+        assert_eq!(settings_page_for(Clock), 17);
         assert!(has_card(Clock), "the weather card");
     }
 
@@ -723,7 +718,7 @@ mod tests {
         assert_eq!(stack_order(&live, hours_later, Some((Media(1), 2_000))).first(), Some(&Reminder), "ahead of the pick");
         assert!(urgent(&live[1], hours_later));
         assert!(has_card(Reminder));
-        assert_eq!(settings_page_for(Reminder), 3);
+        assert_eq!(settings_page_for(Reminder), 24);
     }
 
     #[test]
@@ -802,7 +797,7 @@ mod tests {
     #[test]
     fn shelf_has_a_card_and_the_system_page() {
         assert!(has_card(Shelf));
-        assert_eq!(settings_page_for(Shelf), 8);
+        assert_eq!(settings_page_for(Shelf), 20);
     }
 
     #[test]

@@ -120,10 +120,10 @@ fn main() {
         pebbly::slint_shot::shot(&window, width, height, SCALE, settle, &path).expect("shot");
         println!("{path}");
     }
-    let last = pebbly::settings_ui::LAST_PAGE;
-    ui.global::<Store>().set_page(last as i32);
+    let gmail = 14;
+    ui.global::<Store>().set_page(gmail);
     ui.global::<Store>().set_mail_address("".into());
-    let path = format!("{out}/page-{last}-signed-out.png");
+    let path = format!("{out}/page-{gmail}-signed-out.png");
     pebbly::slint_shot::shot(&window, width, height, SCALE, settle, &path).expect("shot");
     println!("{path}");
     ui.global::<Store>().set_page(0);
