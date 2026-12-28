@@ -28,6 +28,7 @@ pub mod lyrics;
 pub mod lyrics_worker;
 pub mod power;
 pub mod sakinah;
+pub mod sakinah_adhkar;
 pub mod sakinah_text;
 pub mod sakinah_worker;
 pub mod shelf;

@@ -290,6 +290,14 @@ export global Store {
     /// 0 15, 1 30, 2 45, 3 60 min.
     in-out property <int> sakinah-follow-min: 1;
     in-out property <bool> sakinah-countdown: true;
+    in-out property <bool> sakinah-morning: true;
+    /// 0 at once, 1 15, 2 30, 3 60 min after.
+    in-out property <int> sakinah-morning-min: 1;
+    in-out property <bool> sakinah-evening: true;
+    in-out property <int> sakinah-evening-min: 1;
+    in-out property <bool> sakinah-dhikr: true;
+    /// 0 light, 1 moderate, 2 frequent.
+    in-out property <int> sakinah-dhikr-pace: 0;
     // Tam ekran
     in-out property <bool> fullscreen-hide: true;
     in-out property <[string]> exceptions;

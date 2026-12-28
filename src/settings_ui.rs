@@ -137,6 +137,8 @@ pub const INDEX: &[Entry] = &[
     e(12, "sakinah-reminders", "Reminder", "Remind at each prayer", "A card with a verse or a hadith on praying on time, for the prayers you choose", "reminder prayer verse quran hadith card sound"),
     e(12, "sakinah-before", "Before and after", "Heads-up before prayer", "A moment in the pill some minutes before", "before prayer minutes early heads-up"),
     e(12, "sakinah-follow", "Before and after", "Prayed button", "Without it, one more reminder later", "prayed follow-up again late delay reminder"),
+    e(12, "sakinah-adhkar", "Adhkar", "Morning and evening adhkar", "A card to go through, with how many times each is said", "adhkar azkar dhikr morning evening أذكار اذكار الصباح المساء ذكر"),
+    e(12, "sakinah-dhikr", "Adhkar", "Dhikr through the day", "A short dhikr in the pill: light, moderate or frequent", "adhkar azkar dhikr tasbih often frequency أذكار اذكار ذكر"),
     e(12, "sakinah-pause", "Media", "Pause media at the adhan", "Whatever plays pauses as the prayer's time comes in, for the prayers you choose", "pause music video spotify youtube adhan azan prayer"),
 ];
 
@@ -399,7 +401,7 @@ mod tests {
 
     #[test]
     fn search_finds_sakinah() {
-        for (q, row) in [("prayer", "sakinah-on"), ("adhan", "sakinah-pause"), ("صلاة", "sakinah-on"), ("arabic", "sakinah-language"), ("hanafi", "sakinah-method"), ("hadith", "sakinah-reminders")] {
+        for (q, row) in [("prayer", "sakinah-on"), ("adhan", "sakinah-pause"), ("اذكار", "sakinah-adhkar"), ("dhikr", "sakinah-dhikr"), ("صلاة", "sakinah-on"), ("arabic", "sakinah-language"), ("hanafi", "sakinah-method"), ("hadith", "sakinah-reminders")] {
             assert!(search(q).iter().any(|h| h.row == row && h.page == 12), "{q}");
         }
         assert_eq!(PAGES[12], "Sakinah");
