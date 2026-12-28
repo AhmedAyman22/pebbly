@@ -101,11 +101,12 @@ use crate::activities::buds_nearby_worker::NearbyWorker;
 
 mod buds_offer;
 mod buds_ui;
+mod jira_ui;
 mod sakinah_ui;
 use crate::platform::dragdrop::{self, DropZone};
 use crate::platform::log::log;
 use crate::platform::taskbar::{self, ItemsMailbox};
-use crate::platform::tray::{MENU_MUSIC, MENU_QUESTION, MENU_WELLBEING,
+use crate::platform::tray::{MENU_JIRA, MENU_MUSIC, MENU_QUESTION, MENU_WELLBEING,
     create_tray, remove_tray, show_menu, MENU_AUTOSTART, MENU_BRIEF, MENU_MATCH_HIDE, MENU_MATCH_OPEN, MENU_QUIT, MENU_SETTINGS, MENU_STOPWATCH, MENU_TIMER, MENU_UPDATE,
 };
 use crate::platform::windows::{post_buds, post_effects_changed, post_matches, post_media, watch_foreground, CardEvent, CardWindow, MainWindow, PillEvent, PillWindow, UiEvent};
@@ -988,6 +989,7 @@ pub struct App {
     weather_mailbox: WeatherMailbox,
     weather_worker: WeatherWorker,
     sakinah: sakinah_ui::Sakinah,
+    jira: jira_ui::Jira,
     /// Files dropped on the pill; `shelf_ms` is when the last ones came.
     shelf: Shelf,
     shelf_ms: u64,
@@ -1239,6 +1241,7 @@ impl App {
             weather_mailbox,
             weather_worker,
             sakinah: sakinah_ui::Sakinah::start(),
+            jira: jira_ui::Jira::start(),
             shelf: Shelf::default(),
             shelf_ms: 0,
             shelf_thumbs: HashMap::new(),
@@ -1336,6 +1339,7 @@ impl App {
         self.leave_question();
         self.leave_output_page();
         self.leave_buds_card();
+        self.leave_jira();
         self.ui.card_window.hide();
         self.ui.pill.set_opacity(1.0)?;
         self.card_state = CardState::Closed;
@@ -1508,6 +1512,7 @@ impl App {
             p.push(Presence { kind: ActivityKind::Away, state: PresenceState::Moment, changed_ms: at });
         }
         p.extend(self.prayer_moment(now));
+        p.extend(self.jira_presence());
         // A copy under way, else the last one's end for a moment.
         match (self.transfer.filter(|_| s.transfer_on), self.transfer_done.filter(|_| s.transfer_on)) {
             (Some(_), _) => p.push(Presence { kind: ActivityKind::Transfer, state: PresenceState::Running, changed_ms: self.transfer_since }),
@@ -1928,6 +1933,7 @@ impl App {
             ActivityKind::Game(key) => self.game_pill(key, now),
             ActivityKind::Usage => self.usage_moment.as_ref().map(|(exe, minutes, _)| PillContent::Usage { app: self.app_display(exe), text: limit_text(*minutes) }),
             ActivityKind::Prayer => self.prayer_pill(now),
+            ActivityKind::Jira => Some(self.jira_pill()),
             ActivityKind::Away => self.away.as_ref().map(|r| PillContent::Away { count: away::count_text(r.items.len()) }),
             ActivityKind::Transfer => match (self.transfer, self.transfer_done) {
                 (Some(t), _) => Some(PillContent::Transfer { kind: t.kind, pct: t.pct, detail: pill_detail(t.pct, t.left_s), done: false }),
@@ -2033,6 +2039,7 @@ impl App {
             OpenCard::Activity(ActivityKind::Buds) => self.buds.map(|(b, _)| CardContent::Buds(self.buds_card(b, self.buds_page, now))).or_else(|| self.offer_card(now)),
             OpenCard::Activity(ActivityKind::Match(key)) => self.match_of(key).map(|m| CardContent::Match(Box::new(self.match_card(m, now)))),
             OpenCard::Activity(ActivityKind::Prayer) => self.prayer_card().map(|c| CardContent::Prayer(Box::new(c))),
+            OpenCard::Activity(ActivityKind::Jira) => self.jira_card().map(|c| CardContent::Jira(Box::new(c))),
             // A moment has no card.
             OpenCard::Activity(
                 ActivityKind::Volume
@@ -2578,6 +2585,7 @@ impl App {
         }
         let open_done_card = self.check_done(now);
         self.tick_sakinah(now);
+        self.tick_jira(now);
         if let Some((kind, _)) = self.user_front {
             if !self.presences(now).iter().any(|p| p.kind == kind) {
                 self.user_front = None;
@@ -2824,6 +2832,9 @@ impl App {
         if let Some(ms) = self.sakinah_wake_in(now) {
             sooner(ms);
         }
+        if let Some(ms) = self.jira_wake_in(now) {
+            sooner(ms);
+        }
         // A new lyric line moving into place: repaint each frame until it lands.
         if let (Some(OpenCard::Activity(ActivityKind::Media(id))), true) = (self.open, self.show_lyrics) {
             if let Some(view) = self.media_of(id).cloned().and_then(|m| {
@@ -3060,6 +3071,7 @@ impl App {
                 }
             }
             CardAction::StopwatchClose => self.stopwatch = None,
+            CardAction::Jira(a) => return self.act_jira(a),
             CardAction::PrayerClose => return self.close_card(),
             CardAction::PrayerPrayed(day, prayer) => {
                 self.pray(day, prayer);
@@ -3542,6 +3554,7 @@ impl App {
         if new.sakinah_on != old.sakinah_on || new.sakinah_city != old.sakinah_city || new.sakinah_locate != old.sakinah_locate {
             self.sakinah.worker.set_place(crate::activities::sakinah_worker::place_of(&new));
         }
+        self.jira_changed(&old, &new);
         if new.hotkey_picker != old.hotkey_picker {
             if let Err(e) = register_hotkey(self.main.hwnd, new.hotkey_picker) {
                 log(&format!("picker shortcut is taken by another app: {e:?}"));
@@ -4239,6 +4252,7 @@ impl App {
         let Some(new) = self.card_content(which, now) else { return Ok(()) };
         self.leave_output_page();
         self.leave_buds_card();
+        self.leave_jira();
         let s = self.ui.card_scale;
         let old_size = self.open.and_then(|o| self.card_content(o, now)).map(|c| card_size_dip(&c));
         let (wd, hd) = card_size_dip(&new);
@@ -4330,6 +4344,9 @@ impl App {
         if matches!(self.card_state, CardState::Open | CardState::Opening) {
             return Ok(());
         }
+        if which == OpenCard::Activity(ActivityKind::Jira) {
+            self.jira_opening();
+        }
         let Some(content) = self.card_content(which, now_ms()) else { return Ok(()) };
         // Spotify's shuffle and repeat, as they are now (nothing happens until the user has
         // connected; the card follows when the answer comes).
@@ -4406,6 +4423,7 @@ impl App {
         self.leave_question();
         self.leave_output_page();
         self.leave_buds_card();
+        self.leave_jira();
         self.ui.card_window.hide_hit();
         // Into the pill as it is now (after a resize the shape's start is the previous card).
         self.stop_brief_idle();
@@ -4520,6 +4538,7 @@ impl App {
             MENU_WELLBEING => self.open_card(OpenCard::Wellbeing, false),
             MENU_MUSIC => self.open_card(OpenCard::Music, false),
             MENU_QUESTION => self.open_question(),
+            MENU_JIRA => self.open_jira(),
             MENU_TIMER => {
                 self.picker.stopwatch_tab = false;
                 self.open_card(OpenCard::Picker, false)
@@ -4854,12 +4873,14 @@ impl App {
                 self.sakinah.take_place();
                 self.refresh()
             }
+            UiEvent::Jira => self.take_jira(),
             UiEvent::QuestionHotkey => self.open_question(),
             UiEvent::Char(unit) if self.open == Some(OpenCard::Question) => self.question_key(unit),
+            UiEvent::Char(unit) if self.jira_typing() => self.jira_key(unit),
             UiEvent::Char(unit) if self.queue_search.is_some() => self.search_key(unit),
             UiEvent::Question => self.take_question(),
             UiEvent::Timer(TIMER_CARET) => {
-                if (self.open == Some(OpenCard::Question) || self.queue_search.is_some()) && self.card_state != CardState::Closing {
+                if (self.open == Some(OpenCard::Question) || self.queue_search.is_some() || self.jira_typing()) && self.card_state != CardState::Closing {
                     self.question_caret = !self.question_caret;
                     return self.refresh();
                 }
@@ -4897,7 +4918,7 @@ impl App {
                 }
                 if over {
                     self.disarm_leave();
-                } else if !self.open.is_some_and(OpenCard::takes_keys) && self.queue_search.is_none() {
+                } else if !self.open.is_some_and(OpenCard::takes_keys) && self.queue_search.is_none() && !self.jira_typing() {
                     self.arm_leave();
                 }
                 Ok(())
@@ -5008,6 +5029,12 @@ impl App {
                     self.picker.wheel(field, notches);
                     self.ui.card.set(&self.gfx, &CardContent::Picker(self.picker), &self.ui.card_scale)?;
                     return Ok(());
+                }
+                if self.open == Some(OpenCard::Activity(ActivityKind::Jira)) {
+                    let notches = if delta.abs() >= 120 { delta / 120 } else { delta.signum() };
+                    if self.jira_wheel(notches) {
+                        return self.refresh();
+                    }
                 }
                 // The queue page's wheel scrolls its list (never another activity).
                 if let Some(scroll) = self.queue_page {

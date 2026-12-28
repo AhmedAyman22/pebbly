@@ -376,6 +376,14 @@ pub struct Settings {
     pub sakinah_follow_min: u32,
     /// The next prayer and the time left, in the pill when nothing else is on.
     pub sakinah_countdown: bool,
+    // Jira
+    /// Jira at all; off, nothing is asked of it.
+    pub jira_on: bool,
+    /// The task being worked on (or "pick a task") waits in the pill.
+    pub jira_pill: bool,
+    /// When the settings window last signed in (UTC seconds), 0 signed out: the app looks again
+    /// when it changes. The sign-in itself is in jira_worker's encrypted file, never here.
+    pub jira_signed_in: i64,
     // About
     /// Ask GitHub once a day whether a newer release is out.
     pub update_check: bool,
@@ -509,6 +517,9 @@ impl Default for Settings {
             sakinah_follow: true,
             sakinah_follow_min: 30,
             sakinah_countdown: true,
+            jira_on: false,
+            jira_pill: true,
+            jira_signed_in: 0,
             update_check: true,
             fullscreen_hide: true,
             fullscreen_exceptions: Vec::new(),

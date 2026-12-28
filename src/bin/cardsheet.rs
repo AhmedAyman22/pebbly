@@ -11,7 +11,7 @@ use pebbly::activities::buds_nearby::Offer;
 use pebbly::activities::media::{Caps, MediaSnapshot, Timeline};
 use pebbly::platform::audio::{list_outputs, output_volume, picker_order, OutputBus, OutputKind};
 use pebbly::activities::live::{AppIcon, LiveState};
-use pebbly::render::card::{card_size_dip, card_tint, output_subline, paint_card, AppCard, BudsCard, BudsPage, AwayCard, AwayRow, BriefCard, MusicCard, MusicRow, QuestionCard, QuestionShow, BriefMatchRow, BriefMusic, BriefWeather, CardContent, CardTeam, ClaudeAsk, ClaudeCard, LiveCard, LyricsView, MediaCard, MediaPage, OutputPage, OutputRow, QueuePage, ShelfCard, ShelfTile, SubTone, WeatherCard, GameCard, WellbeingApp, WellbeingCard, GAME_COVER_DIP};
+use pebbly::render::card::{card_size_dip, card_tint, output_subline, paint_card, AppCard, BudsCard, BudsPage, AwayCard, AwayRow, BriefCard, MusicCard, MusicRow, QuestionCard, QuestionShow, BriefMatchRow, BriefMusic, BriefWeather, CardContent, CardTeam, JiraAction, JiraBody, JiraCard, JiraRow, ClaudeAsk, ClaudeCard, LiveCard, LyricsView, MediaCard, MediaPage, OutputPage, OutputRow, QueuePage, ShelfCard, ShelfTile, SubTone, WeatherCard, GameCard, WellbeingApp, WellbeingCard, GAME_COVER_DIP};
 use pebbly::activities::games::Store;
 use pebbly::activities::shelf::{file_kind, op_label, ops, ShelfItem, ShelfOp};
 use pebbly::activities::claude::StepKind;
@@ -152,6 +152,40 @@ fn game_card(store: Store, title: &str, cover: &str, status: &str, detail: &str,
     let cover = pebbly::render::crest::load_cover(std::path::Path::new(cover), w, h);
     let paused = status.starts_with("Paused");
     CardContent::Game(Box::new(GameCard { store, title: title.into(), cover, status: status.into(), detail: detail.into(), progress, paused }))
+}
+
+fn jira(title: &str, sub: &str, body: JiraBody) -> CardContent {
+    CardContent::Jira(Box::new(JiraCard { title: title.into(), sub: sub.into(), wrong: false, back: title != "My tasks", body }))
+}
+
+fn jira_rows() -> Vec<JiraRow> {
+    use pebbly::activities::jira::Category::*;
+    [
+        ("PB-12", "Fix login after the session runs out", "In Progress", Doing),
+        ("PB-31", "Add dark mode to the settings page and every dialog", "To Do", ToDo),
+        ("PB-8", "إصلاح صفحة الدفع", "Waiting for customer", Doing),
+        ("OPS-104", "Renew the certificate", "To Do", ToDo),
+        ("PB-40", "Write release notes", "In Review", Doing),
+        ("PB-41", "Sixth", "To Do", ToDo),
+        ("PB-42", "Seventh", "To Do", ToDo),
+    ]
+    .map(|(key, title, status, category)| JiraRow { key: key.into(), title: title.into(), status: status.into(), category, current: key == "PB-12" })
+    .to_vec()
+}
+
+fn jira_task() -> JiraBody {
+    let rows = vec![
+        ("Title", "Fix login after the session runs out", Some(JiraAction::Title)),
+        ("Status", "In Progress", Some(JiraAction::Status)),
+        ("Priority", "High", Some(JiraAction::Priority)),
+        ("Due date", "5 Dec · overdue", None),
+        ("Description", "The login page sends people back to the start", Some(JiraAction::Description)),
+    ];
+    JiraBody::Task { rows: rows.into_iter().map(|(l, v, a)| (l, v.to_string(), a)).collect() }
+}
+
+fn jira_text(text: &str, lines: Option<usize>, chips: Vec<(&'static str, JiraAction)>) -> JiraBody {
+    JiraBody::Text { text: text.into(), placeholder: "Say something to the team…", caret: true, lines, chips, busy: false }
 }
 
 /// The question card as the app fills it (made-up words).
@@ -449,6 +483,14 @@ fn main() -> Result<()> {
         prayer_card(SakinahLanguage::Arabic, true),
         prayer_card(SakinahLanguage::English, false),
         prayer_card(SakinahLanguage::Arabic, false),
+        jira("My tasks", "Pick the one you're working on", JiraBody::Tasks { rows: jira_rows(), scroll: 0, note: String::new(), settings: false }),
+        jira("My tasks", "Jira", JiraBody::Tasks { rows: Vec::new(), scroll: 0, note: "Sign in to Jira in Pebbly's settings to see your tasks.".into(), settings: true }),
+        jira("PB-12", "Working on this", jira_task()),
+        jira("Move to", "PB-12 · now In Progress", JiraBody::Choices { rows: ["To Do", "In Review", "Done"].map(|n| (n.to_string(), false)).to_vec(), scroll: 0, note: String::new() }),
+        jira("Priority", "PB-12", JiraBody::Choices { rows: ["Highest", "High", "Medium", "Low", "Lowest"].map(|n| (n.to_string(), n == "High")).to_vec(), scroll: 0, note: String::new() }),
+        jira("Due date", "PB-12 · Enter to save", jira_text("2026-12-31", None, vec![("Today", JiraAction::DueIn(Some(0))), ("Tomorrow", JiraAction::DueIn(Some(1))), ("None", JiraAction::DueIn(None))])),
+        jira("Comment", "PB-12 · Shift+Enter for a new line", jira_text("", Some(1), Vec::new())),
+        jira("Description", "PB-12 · Shift+Enter for a new line", jira_text(&"The login page sends people back to the start when their session ran out.\n\nSteps:\nسجّل الدخول ثم انتظر ساعة\n".repeat(3), Some(14), Vec::new())),
         question(QuestionShow::Idle, "", ""),
         question(QuestionShow::Thinking, "How do I reverse a Vec in Rust?", ""),
         question(

@@ -196,6 +196,8 @@ pub enum PillContent {
     Transfer { kind: TransferKind, pct: u8, detail: String, done: bool },
     /// Sakinah: "Asr Prayer" and "2:45 pm", or the next prayer and "in 2 h 14 min". `rtl`: Arabic.
     Prayer { rtl: bool, head: String, detail: String },
+    /// Jira: "PB-12" and its title, or "Jira" and "pick a task".
+    Jira { head: String, detail: String },
     /// A screenshot just saved: its wide preview and "1920×1080".
     Capture { thumb: Option<Crest>, size: String },
     /// Something another program sent: its title and "4:12" / "40%" / "Asking permission" / "Bitti".
@@ -324,6 +326,7 @@ impl PillContent {
             PillContent::Usage { .. } => 260.0,
             // "Maghrib Prayer · began 40 min ago" whole.
             PillContent::Prayer { .. } => 270.0,
+            PillContent::Jira { .. } => 250.0,
             // "While you were away · 12 things" whole.
             PillContent::Away { .. } => 240.0,
             PillContent::Transfer { .. } => 260.0,
@@ -351,6 +354,7 @@ impl PillContent {
             PillContent::Game { store, .. } => store_accent(*store),
             PillContent::Usage { .. } => WELLBEING_ACCENT,
             PillContent::Prayer { .. } => SAKINAH_ACCENT,
+            PillContent::Jira { .. } => JIRA_ACCENT,
             PillContent::Live { claude: true, .. } => CLAUDE_ACCENT,
             PillContent::Live { .. } => timer_accent(),
             PillContent::App { accent, .. } => *accent,
@@ -1077,6 +1081,7 @@ fn paint_layer(
         | PillContent::Game { .. }
         | PillContent::Usage { .. }
         | PillContent::Prayer { .. }
+        | PillContent::Jira { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1130,6 +1135,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
         | PillContent::Game { .. }
         | PillContent::Usage { .. }
         | PillContent::Prayer { .. }
+        | PillContent::Jira { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1177,6 +1183,7 @@ pub fn paint_pill_content(ink: &Ink, c: &PillContent, w: f32, h: f32, s: &Scale)
         PillContent::Game { store, title, line, progress, art, done, paused, .. } => paint_game(ink, *store, (title, line), *progress, art.as_ref(), (*done, *paused), w, h, s),
         PillContent::Usage { app, text } => paint_usage(ink, app, text, w, h, s),
         PillContent::Prayer { rtl, head, detail } => paint_prayer(ink, *rtl, head, detail, w, h, s),
+        PillContent::Jira { head, detail } => paint_jira(ink, head, detail, w, h, s),
         PillContent::Away { count } => paint_away(ink, c, count, w, h, s),
         PillContent::Transfer { kind, pct, detail, done } => paint_transfer(ink, *kind, *pct, detail, *done, w, h, s),
         PillContent::Capture { thumb, size } => paint_capture(ink, c, thumb.as_ref(), size, w, h, s),
@@ -1582,6 +1589,27 @@ fn paint_usage(ink: &Ink, app: &str, text: &str, w: f32, h: f32, s: &Scale) -> R
     let app_w = ink.measure(app, &head)?.min(room - tail_w);
     ink.text(app, rect(x, 0.0, app_w + d(2.0), h), &head)?;
     ink.text(&tail, rect(x + app_w, 0.0, (room - app_w).max(0.0), h), &rest)
+}
+
+/// Jira's blue.
+pub const JIRA_ACCENT: (u8, u8, u8) = (0x18, 0x68, 0xDB);
+/// A ticked task (Jira's own logo is Atlassian's).
+pub const JIRA_ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M16.6 11.6v3.6a1.6 1.6 0 0 1-1.6 1.6H8.8a1.6 1.6 0 0 1-1.6-1.6V9a1.6 1.6 0 0 1 1.6-1.6h4.4M9.8 11.4l2.2 2.2 5-5.6"/></svg>"#;
+
+/// The task in the blue circle, then "PB-12 · Fix login" in the media pill's type.
+fn paint_jira(ink: &Ink, head: &str, detail: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
+    let d = |v: f32| v * s.0;
+    let (r, g, b) = JIRA_ACCENT;
+    let circle = d(24.0);
+    let dot = rect(d(4.0), ((h - circle) / 2.0).round(), circle, circle);
+    ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
+    ink.svg(JIRA_ICON, dot, white(1.0))?;
+    let title = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0)).tabular();
+    let head_w = ink.measure(head, &title)?;
+    ink.text(head, rect(d(36.0), 0.0, head_w + d(2.0), h), &title)?;
+    let x = d(36.0) + head_w;
+    let rest = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).ellipsis();
+    ink.text(&format!(" · {detail}"), rect(x, 0.0, (w - x - d(14.0)).max(0.0), h), &rest)
 }
 
 /// Sakinah's calm teal.
@@ -2187,4 +2215,4 @@ mod tests {
         let odd = compact_layout(&media, &Scale(1.25 * 0.875));
         assert_eq!(odd.pill_w, odd.pill_h);
     }
-}
+}

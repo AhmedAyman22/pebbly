@@ -321,6 +321,47 @@ fn show_prayer_times(ui: &SettingsWindow, base: &Settings) {
     }
 }
 
+/// Whether Jira is signed in, and as whom.
+fn show_jira(st: &Store, s: &Settings) {
+    let login = pebbly::activities::jira_worker::load_login().filter(|_| s.jira_signed_in != 0);
+    st.set_jira_state(if login.is_some() { 2 } else { 0 });
+    st.set_jira_account(login.map(|l| format!("{} · {}", l.name, l.site.trim_start_matches("https://"))).unwrap_or_default().into());
+    st.set_jira_problem(SharedString::new());
+}
+
+/// Signs in to Jira off the UI thread; a working sign-in is saved and turns Jira on.
+fn jira_sign_in(ui_weak: slint::Weak<SettingsWindow>, site: String, email: String, token: String) {
+    use pebbly::activities::jira_worker::{save_login, sign_in};
+    std::thread::spawn(move || {
+        let went = sign_in(&site, &email, &token).and_then(|l| save_login(&l));
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let st = ui.global::<Store>();
+            match went {
+                Ok(()) => {
+                    jira_signed(&ui, unix_ms() / 1000);
+                    st.set_jira_on(true);
+                    ui.global::<Ui>().invoke_changed();
+                }
+                Err(e) => {
+                    st.set_jira_state(0);
+                    st.set_jira_problem(e.into());
+                }
+            }
+        });
+    });
+}
+
+/// Notes when Jira was signed in to (0: out) in the working copy, and shows it.
+fn jira_signed(ui: &SettingsWindow, at: i64) {
+    BRIDGE.with(|b| {
+        if let Some(bridge) = b.borrow().as_ref() {
+            bridge.borrow_mut().settings.jira_signed_in = at;
+            show_jira(&ui.global::<Store>(), &bridge.borrow().settings);
+        }
+    });
+}
+
 /// The city in the window, as saved (`None` when it's blank or its coordinates don't parse).
 fn picked_city(c: &City) -> Option<WeatherCity> {
     if c.name.is_empty() {
@@ -585,6 +626,9 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_sakinah_follow_min(index_of(&FOLLOW_MIN, &s.sakinah_follow_min, 1));
     st.set_sakinah_countdown(s.sakinah_countdown);
     show_prayer_times(ui, s);
+    st.set_jira_on(s.jira_on);
+    st.set_jira_pill(s.jira_pill);
+    show_jira(&st, s);
     st.set_fullscreen_hide(s.fullscreen_hide);
     st.set_exceptions(model(exception_rows(s)));
     st.set_running_apps(model(running_rows(s)));
@@ -719,6 +763,8 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         sakinah_follow: st.get_sakinah_follow(),
         sakinah_follow_min: pick(&FOLLOW_MIN, st.get_sakinah_follow_min(), 30),
         sakinah_countdown: st.get_sakinah_countdown(),
+        jira_on: st.get_jira_on(),
+        jira_pill: st.get_jira_pill(),
         fullscreen_hide: st.get_fullscreen_hide(),
         settings_page: st.get_page().clamp(0, pebbly::settings_ui::LAST_PAGE as i32) as u8,
         settings_preview_collapsed: st.get_preview_collapsed(),
@@ -1210,6 +1256,25 @@ fn main() -> Result<(), slint::PlatformError> {
         st.on_city_search(move |query| find_cities(&ui_weak, &bridge2, &query, false));
         let (ui_weak, bridge) = (ui.as_weak(), bridge.clone());
         st.on_sakinah_city_search(move |query| find_cities(&ui_weak, &bridge, &query, true));
+    }
+    {
+        let ui_weak = ui.as_weak();
+        st.on_jira_sign_in(move |site, email, token| {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.global::<Store>().set_jira_state(1);
+                ui.global::<Store>().set_jira_problem(SharedString::new());
+                jira_sign_in(ui_weak.clone(), site.into(), email.into(), token.into());
+            }
+        });
+        let ui_weak = ui.as_weak();
+        st.on_jira_sign_out(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                pebbly::activities::jira_worker::forget_login();
+                jira_signed(&ui, 0);
+                ui.global::<Ui>().invoke_changed();
+            }
+        });
+        st.on_jira_token_page(|| open_path(std::path::Path::new(pebbly::activities::jira_worker::TOKEN_PAGE)));
     }
     {
         let (ui_weak, bridge, schedule_save) = (ui.as_weak(), bridge.clone(), schedule_save.clone());

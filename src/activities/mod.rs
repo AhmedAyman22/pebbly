@@ -23,6 +23,8 @@ pub mod football_worker;
 pub mod games;
 pub mod games_worker;
 pub mod island;
+pub mod jira;
+pub mod jira_worker;
 pub mod live;
 pub mod lyrics;
 pub mod lyrics_worker;
@@ -89,6 +91,8 @@ pub enum ActivityKind {
     Transfer,
     /// Sakinah: a prayer's reminder for a moment, and the next one's countdown at the back.
     Prayer,
+    /// Jira: the task being worked on, or the wait for one to be picked.
+    Jira,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +112,8 @@ pub enum PresenceState {
     Moment,
     /// A live activity waits for the user (Claude asks for a permission).
     Waiting,
+    /// There until put away, with nothing going on (the Jira task being worked on).
+    Resting,
 }
 
 /// One live activity. `changed_ms` is the `GetTickCount64` time of its last state change.
@@ -120,7 +126,7 @@ pub struct Presence {
 
 /// The settings window's page for an activity (a right-click on its pill opens it):
 /// 2 Media, 3 Timer, 4 Galaxy Buds, 5 Live match, 8 System, 9 Games, 10 Digital Wellbeing,
-/// 12 Sakinah.
+/// 12 Sakinah, 13 Jira.
 pub fn settings_page_for(kind: ActivityKind) -> u8 {
     match kind {
         ActivityKind::Media(_) => 2,
@@ -143,6 +149,7 @@ pub fn settings_page_for(kind: ActivityKind) -> u8 {
         ActivityKind::Game(_) => 9,
         ActivityKind::Usage => 10,
         ActivityKind::Prayer => 12,
+        ActivityKind::Jira => 13,
     }
 }
 
@@ -223,6 +230,7 @@ fn rank(p: &Presence, now_ms: u64, keep_ms: u64, buds_front: u64) -> Option<u8> 
         (ActivityKind::Prayer, PresenceState::Moment) => None,
         // The countdown waits with the clock and the weather.
         (ActivityKind::Prayer, _) => Some(10),
+        (ActivityKind::Jira, _) => Some(9),
         // Always on with a city: the last thing behind everything else.
         (ActivityKind::Weather, _) => Some(10),
         (ActivityKind::Rain, _) if age < RAIN_MOMENT_MS => Some(1),

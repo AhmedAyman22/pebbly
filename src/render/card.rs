@@ -11,9 +11,11 @@ use super::layout::Scale;
 
 mod buds;
 pub use buds::{bud_art, buds_pages, BudsCard, BudsPage};
+mod jira;
+pub use jira::{JiraAction, JiraBody, JiraCard, JiraRow};
 use super::color::media_gradient;
 use super::pill::{
-    alert_style, lighten, paint_app_icon, paint_live_mark, store_accent, timer_accent, BUDS_ACCENT, CLAUDE_ACCENT, CLAUDE_ICON, LOW_ACCENT, RAIN_ACCENT, RAIN_ICON, SNOW_ACCENT, SNOW_ICON,
+    alert_style, lighten, paint_app_icon, paint_live_mark, store_accent, timer_accent, BUDS_ACCENT, CLAUDE_ACCENT, CLAUDE_ICON, JIRA_ACCENT, LOW_ACCENT, RAIN_ACCENT, RAIN_ICON, SNOW_ACCENT, SNOW_ICON,
     SAKINAH_ACCENT, SAKINAH_ICON, WELLBEING_ACCENT, WELLBEING_GLYPH,
 };
 use crate::activities::away::AwayKind;
@@ -313,6 +315,7 @@ pub enum CardContent {
     Wellbeing(Box<WellbeingCard>),
     Away(Box<AwayCard>),
     Prayer(Box<PrayerCard>),
+    Jira(Box<JiraCard>),
     Music(Box<MusicCard>),
     Question(Box<QuestionCard>),
 }
@@ -886,6 +889,8 @@ pub enum CardAction {
     /// Sakinah: this day's prayer is prayed; its reminder's close chip.
     PrayerPrayed(i64, Prayer),
     PrayerClose,
+    /// The Jira card's.
+    Jira(JiraAction),
 }
 
 /// Card size in DIP.
@@ -923,6 +928,7 @@ pub fn card_size_dip(c: &CardContent) -> (f32, f32) {
         CardContent::Away(c) => (370.0, BRIEF_HEADER + BRIEF_GAP + away_panel_dip(c) + 12.0),
         CardContent::Music(c) => (370.0, music_height_dip(c)),
         CardContent::Prayer(c) => (370.0, prayer_height_dip(c)),
+        CardContent::Jira(c) => (370.0, jira::jira_height_dip(c)),
         CardContent::Question(c) => (370.0, question_height_dip(c)),
     }
 }
@@ -982,6 +988,7 @@ pub fn card_radius_dip(c: &CardContent) -> f32 {
         | CardContent::Wellbeing(_)
         | CardContent::Away(_)
         | CardContent::Prayer(_)
+        | CardContent::Jira(_)
         | CardContent::Music(_) => 36.0,
         CardContent::Media(_) | CardContent::Match(_) => 32.0,
     }
@@ -1029,6 +1036,7 @@ pub fn card_accent(c: &CardContent) -> (u8, u8, u8) {
         CardContent::Game(g) => store_accent(g.store),
         CardContent::Wellbeing(_) => WELLBEING_ACCENT,
         CardContent::Prayer(_) => SAKINAH_ACCENT,
+        CardContent::Jira(_) => JIRA_ACCENT,
         CardContent::Music(c) => c.accent,
     }
 }
@@ -1149,6 +1157,7 @@ pub fn paint_card(ink: &Ink, c: &CardContent, s: &Scale, w: f32, h: f32) -> Resu
         CardContent::Away(c) => p.away(c),
         CardContent::Music(c) => p.music(c),
         CardContent::Prayer(c) => p.prayer(c),
+        CardContent::Jira(c) => p.jira(c),
         CardContent::Question(c) => p.question(c, &mut out.answer),
     }?;
     Ok(out)
