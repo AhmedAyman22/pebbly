@@ -133,7 +133,7 @@ A prayer companion, off until you turn it on (Settings → Sakinah). Each part h
 
 - As a prayer comes in, a card such as **Fajr Prayer** opens with a short verse or hadith about
   praying on time, always in Arabic, and closes by itself. It can also play one of
-  Windows' notification sounds.
+  Windows' notification sounds, or an adhan file of your own.
 - What plays pauses at the adhan, unless you turn that off.
 - A **heads-up** 10 minutes before (5 minutes to an hour), and from then on the time left in the
   pill when nothing else is on; a click shows the day's prayers. The countdown can stay all day.

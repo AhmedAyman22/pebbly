@@ -33,11 +33,13 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT};
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::System::Threading::{CreateMutexW, WaitForInputIdle};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
+use windows::Win32::UI::Shell::{Common::COMDLG_FILTERSPEC, FileOpenDialog, IFileOpenDialog, ShellExecuteW, SIGDN_FILESYSPATH};
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, FindWindowW, GetCursorPos, GetForegroundWindow, GetWindowRect, IsIconic, SetForegroundWindow, ShowWindow, ASFW_ANY,
     SM_CXFRAME, SM_CXPADDEDBORDER, SM_CYFRAME, SW_RESTORE, SW_SHOWNORMAL,
@@ -160,15 +162,35 @@ fn goal_sounds() -> Vec<SharedString> {
     names
 }
 
-/// For a prayer: Windows' notification sounds, plus "Muted".
+/// The prayer sound list's name for an audio file of the user's own.
+const OWN_ADHAN: &str = "My own adhan";
+
+/// For a prayer: the user's own file, Windows' notification sounds, and "Muted".
 fn prayer_sounds() -> Vec<SharedString> {
-    let mut names: Vec<SharedString> = ["Windows Notify", "Windows Notify System Generic", "Windows Notify Calendar", "Windows Notify Email", "Windows Notify Messaging", "Windows Proximity Notification"]
+    let windows = ["Windows Notify", "Windows Notify System Generic", "Windows Notify Calendar", "Windows Notify Email", "Windows Notify Messaging", "Windows Proximity Notification"]
         .into_iter()
-        .filter(|n| std::path::Path::new(&format!(r"{}\{n}.wav", media_dir())).exists())
-        .map(SharedString::from)
-        .collect();
-    names.push(silent().into());
-    names
+        .filter(|n| std::path::Path::new(&format!(r"{}\{n}.wav", media_dir())).exists());
+    [OWN_ADHAN].into_iter().chain(windows).chain([silent()]).map(SharedString::from).collect()
+}
+
+/// The user's own sound file, and its name on its button.
+fn show_sound_file(st: &Store, path: &str) {
+    st.set_sakinah_sound_file(path.into());
+    st.set_sakinah_sound_name(std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default().into());
+}
+
+/// Asks for an audio file.
+fn pick_audio() -> Option<String> {
+    unsafe {
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let audio = COMDLG_FILTERSPEC { pszName: w!("Audio"), pszSpec: w!("*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.ogg") };
+        dialog.SetFileTypes(&[audio]).ok()?;
+        dialog.Show(Some(GetForegroundWindow())).ok()?;
+        let name = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = name.to_string().ok();
+        CoTaskMemFree(Some(name.0 as *const _));
+        path
+    }
 }
 
 /// The alarm sounds Windows ships (Alarm01…, Ring01…), plus "Muted".
@@ -734,8 +756,10 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_sakinah_sounds(model(prayer_sounds()));
     st.set_sakinah_sound(match s.sakinah_sound.as_str() {
         "none" => silent().into(),
+        sound::OWN_FILE => OWN_ADHAN.into(),
         name => name.into(),
     });
+    show_sound_file(&st, &s.sakinah_sound_file);
     st.set_sakinah_fullscreen(s.sakinah_fullscreen);
     st.set_sakinah_pause(s.sakinah_pause_media);
     st.set_sakinah_before(s.sakinah_before);
@@ -908,9 +932,11 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         sakinah_card_s: pick(&PRAYER_CARD_S, st.get_sakinah_card(), 20),
         sakinah_sound: match st.get_sakinah_sound().to_string() {
             s if is_silent(&s) => "none".into(),
+            s if s == OWN_ADHAN => sound::OWN_FILE.into(),
             s => s,
         },
         sakinah_fullscreen: st.get_sakinah_fullscreen(),
+        sakinah_sound_file: st.get_sakinah_sound_file().into(),
         sakinah_pause_media: st.get_sakinah_pause(),
         sakinah_before: st.get_sakinah_before(),
         sakinah_before_min: pick(&BEFORE_MIN, st.get_sakinah_before_min(), 10),
@@ -1623,16 +1649,23 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
-        let bridge = bridge.clone();
+        let (ui_weak, bridge) = (ui.as_weak(), bridge.clone());
         st.on_preview_sound(move |name| {
             let mut b = bridge.borrow_mut();
             let again = b.playing.as_deref() == Some(name.as_str());
-            if again || is_silent(&name) {
-                sound::stop();
-                b.playing = None;
-            } else {
-                sound::play(&name);
-                b.playing = Some(name.to_string());
+            unsafe {
+                if again || is_silent(&name) {
+                    sound::stop();
+                    b.playing = None;
+                } else if name == OWN_ADHAN {
+                    let file = ui_weak.upgrade().map(|ui| ui.global::<Store>().get_sakinah_sound_file()).unwrap_or_default();
+                    sound::play(sound::OWN_FILE, &file);
+                    b.playing = Some(name.to_string());
+                } else {
+                    let path = HSTRING::from(format!(r"{}\{name}.wav", media_dir()));
+                    let _ = PlaySoundW(&path, None, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+                    b.playing = Some(name.to_string());
+                }
             }
         });
     }
@@ -1807,6 +1840,13 @@ fn main() -> Result<(), slint::PlatformError> {
             "adhkar-morning" | "adhkar-evening" => {
                 if let Ok(exe) = std::env::current_exe() {
                     let _ = std::process::Command::new(exe).args(["--adhkar", what.trim_start_matches("adhkar-")]).spawn();
+                }
+            }
+            "sakinah-sound-file" => {
+                if let (Some(path), Some(ui)) = (pick_audio(), ui_weak.upgrade()) {
+                    let st = ui.global::<Store>();
+                    show_sound_file(&st, &path);
+                    st.invoke_changed();
                 }
             }
             "app-passwords" => open_path(std::path::Path::new("https://myaccount.google.com/apppasswords")),

@@ -146,7 +146,7 @@ impl App {
                     // Sakinah's card, already open, goes over to it by itself.
                     self.sakinah.pending = self.open != Some(OpenCard::Activity(ActivityKind::Prayer));
                     if s.sakinah_fullscreen || !self.fullscreen {
-                        sound::play(&s.sakinah_sound);
+                        sound::play(&s.sakinah_sound, &s.sakinah_sound_file);
                     }
                 }
             }

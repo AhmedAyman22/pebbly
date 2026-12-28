@@ -526,8 +526,10 @@ pub struct Settings {
     pub sakinah_text: PrayerText,
     /// The reminder's card goes back into the pill after this long.
     pub sakinah_card_s: u32,
-    /// A sound in C:\Windows\Media without ".wav", or "none".
+    /// A sound in C:\Windows\Media without ".wav", "file" (the user's own), or "none".
     pub sakinah_sound: String,
+    /// The user's own sound: an adhan they have.
+    pub sakinah_sound_file: String,
     /// Over a fullscreen app the reminder comes down on the island.
     pub sakinah_fullscreen: bool,
     /// Whatever plays pauses as a prayer's time comes in.
@@ -732,6 +734,7 @@ impl Default for Settings {
             sakinah_text: PrayerText::Both,
             sakinah_card_s: 20,
             sakinah_sound: "none".into(),
+            sakinah_sound_file: String::new(),
             sakinah_fullscreen: true,
             sakinah_pause_media: true,
             sakinah_before: true,
