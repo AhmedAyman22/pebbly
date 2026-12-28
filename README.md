@@ -137,8 +137,9 @@ Cloud (`yourteam.atlassian.net`), not with a Jira your company hosts itself.
   time to its work log when they end. A session pauses by itself while the PC sleeps or is locked.
   Time Jira couldn't take is kept and sent later.
 
-Signing in takes your Atlassian email and an **API token** you make on Atlassian's page (**Get a
-token…** opens it). Atlassian's browser sign-in needs a secret inside the app, which a program
+Signing in takes your Atlassian email and an **API token** you make on
+[Atlassian's page](https://id.atlassian.com/manage-profile/security/api-tokens); Settings → Jira shows
+the steps, with links. Atlassian's browser sign-in needs a secret inside the app, which a program
 anyone can download can't keep. A token lasts up to a year; then make a new one.
 
 ## Settings

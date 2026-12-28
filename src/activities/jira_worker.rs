@@ -21,6 +21,8 @@ use crate::platform::log::log;
 
 /// Where a user makes their token.
 pub const TOKEN_PAGE: &str = "https://id.atlassian.com/manage-profile/security/api-tokens";
+/// Atlassian's own guide to it.
+pub const TOKEN_HELP: &str = "https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/";
 
 /// A working sign-in.
 #[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

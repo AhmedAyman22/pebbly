@@ -1380,6 +1380,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
         st.on_jira_token_page(|| open_path(std::path::Path::new(pebbly::activities::jira_worker::TOKEN_PAGE)));
+        st.on_jira_token_help(|| open_path(std::path::Path::new(pebbly::activities::jira_worker::TOKEN_HELP)));
     }
     {
         let (ui_weak, bridge, schedule_save) = (ui.as_weak(), bridge.clone(), schedule_save.clone());
