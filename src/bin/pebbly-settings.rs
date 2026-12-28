@@ -11,6 +11,9 @@ use pebbly::activities::football::{competition_name, known_team, TeamHit};
 use pebbly::activities::football_worker::{crest_path, fetch_crest, try_search_teams};
 use pebbly::activities::github_worker;
 use pebbly::activities::media::app_name;
+use pebbly::activities::imap::Fail;
+use pebbly::activities::mail::{address_ok, app_password};
+use pebbly::activities::mail_worker::{self, Link};
 use pebbly::activities::sakinah::{day_times, solar_day, Calc, PRAYERS};
 use pebbly::activities::sakinah_text;
 use pebbly::activities::weather_worker::geocode;
@@ -18,7 +21,7 @@ use pebbly::platform::audio::{list_outputs, picker_order};
 use pebbly::platform::fullscreen::visible_apps;
 use pebbly::render::card::output_subline;
 use pebbly::settings::{
-    self, AnimationSpeed, CardSize, DhikrPace, FollowedTeam, Hotkey, Marquee, PillButtons, PillGroup, PillSize, Profile, PrayerMethod, PrayerText, QuestionHotkey, ReminderHotkey, SakinahLanguage, Settings, Theme as Look, TrayClick, WeatherCity,
+    self, AnimationSpeed, CalendarLink, CardSize, DhikrPace, FollowedTeam, Hotkey, Marquee, PillButtons, PillGroup, PillSize, Profile, PrayerMethod, PrayerText, QuestionHotkey, ReminderHotkey, SakinahLanguage, Settings, Theme as Look, TrayClick, WeatherCity,
 };
 use pebbly::activities::buds::Paired;
 use pebbly::settings_ui::{app_badge, at_arg, badge_letter, buds_choices, exception_name, page_arg, search, stand_in_colour, team_code, tidy_presets};
@@ -71,7 +74,11 @@ const PRAYER_TEXTS: [PrayerText; 4] = [PrayerText::Both, PrayerText::Quran, Pray
 const PRAYER_CARD_S: [u32; 4] = [10, 20, 30, 60];
 const RESUME_MIN: [u32; 5] = [0, 5, 10, 15, 30];
 const BEFORE_MIN: [u32; 4] = [5, 10, 15, 30];
+const FOCUS_MIN: [u32; 6] = [15, 25, 30, 45, 50, 60];
 const FOLLOW_MIN: [u32; 4] = [15, 30, 45, 60];
+// The next meeting's choices.
+const CALENDAR_SHOW_MIN: [u32; 4] = [15, 30, 60, 120];
+const CALENDAR_BEFORE_MIN: [u32; 5] = [0, 2, 5, 10, 15];
 const ADHKAR_MIN: [u32; 4] = [0, 15, 30, 60];
 const DHIKR_PACES: [DhikrPace; 3] = [DhikrPace::Light, DhikrPace::Moderate, DhikrPace::Frequent];
 const SAVE_AFTER: Duration = Duration::from_millis(300);
@@ -325,6 +332,98 @@ fn show_prayer_times(ui: &SettingsWindow, base: &Settings) {
     }
 }
 
+/// Whether Jira is signed in, and as whom.
+fn show_jira(st: &Store, s: &Settings) {
+    let login = pebbly::activities::jira_worker::load_login().filter(|_| s.jira_signed_in != 0);
+    st.set_jira_state(if login.is_some() { 2 } else { 0 });
+    st.set_jira_account(login.map(|l| format!("{} · {}", l.name, l.site.trim_start_matches("https://"))).unwrap_or_default().into());
+    st.set_jira_problem(SharedString::new());
+}
+
+/// Signs in to Jira off the UI thread; a working sign-in is saved and turns Jira on.
+fn jira_sign_in(ui_weak: slint::Weak<SettingsWindow>, site: String, email: String, token: String) {
+    use pebbly::activities::jira_worker::{save_login, sign_in};
+    std::thread::spawn(move || {
+        let went = sign_in(&site, &email, &token).and_then(|l| save_login(&l));
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let st = ui.global::<Store>();
+            match went {
+                Ok(()) => {
+                    jira_signed(&ui, unix_ms() / 1000);
+                    st.set_jira_on(true);
+                    ui.global::<Ui>().invoke_changed();
+                }
+                Err(e) => {
+                    st.set_jira_state(0);
+                    st.set_jira_problem(e.into());
+                }
+            }
+        });
+    });
+}
+
+/// How Pebbly's connection to Gmail stands, beside the account.
+fn show_mail(st: &Store) {
+    let line = match mail_worker::read_link() {
+        _ if !st.get_mail_on() => "off",
+        Link::Connected => "connected",
+        Link::Offline => "can't reach Gmail, trying again",
+        Link::Denied => "Gmail refused the app password: sign out, then in with a new one",
+        Link::Off => "connecting…",
+    };
+    if st.get_mail_status() != line {
+        st.set_mail_status(line.into());
+    }
+}
+
+/// Tries the login off the UI thread; one that works is kept, and Gmail turned on.
+fn mail_connect(ui: &SettingsWindow, address: &str, password: &str) {
+    let st = ui.global::<Store>();
+    let address = address.trim().to_string();
+    let Some(password) = app_password(password).filter(|_| address_ok(&address)) else {
+        st.set_mail_error(if address_ok(&address) { "That isn't an app password: it has 16 letters. Your normal password doesn't work here." } else { "Type your whole address, like you@gmail.com." }.into());
+        return;
+    };
+    st.set_mail_error(SharedString::new());
+    st.set_mail_busy(true);
+    let ui = ui.as_weak();
+    std::thread::spawn(move || {
+        let tried = mail_worker::check(&address, &password).map_err(|e| match e {
+            Fail::Denied(_) => "Gmail refused this address and app password. Check both, and that 2-Step Verification is on.".to_string(),
+            Fail::Net(e) => {
+                pebbly::platform::log::log(&format!("mail: sign-in: {e}"));
+                "Couldn't reach Gmail. Check the connection and try again.".to_string()
+            }
+        });
+        let kept = tried.and_then(|()| mail_worker::save_login(&address, &password).map_err(|e| format!("Couldn't keep the password: {e}.")));
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = ui.upgrade() else { return };
+            let st = ui.global::<Store>();
+            st.set_mail_busy(false);
+            match kept {
+                Ok(()) => {
+                    st.set_mail_address(address.into());
+                    st.set_mail_on(true);
+                    show_mail(&st);
+                    st.invoke_changed();
+                }
+                Err(e) => st.set_mail_error(e.into()),
+            }
+        });
+    });
+}
+
+/// Notes when Jira was signed in to (0: out) in the working copy, and shows it.
+fn jira_signed(ui: &SettingsWindow, at: i64) {
+    BRIDGE.with(|b| {
+        if let Some(bridge) = b.borrow().as_ref() {
+            bridge.borrow_mut().settings.jira_signed_in = at;
+            show_jira(&ui.global::<Store>(), &bridge.borrow().settings);
+        }
+    });
+}
+
 /// The city in the window, as saved (`None` when it's blank or its coordinates don't parse).
 fn picked_city(c: &City) -> Option<WeatherCity> {
     if c.name.is_empty() {
@@ -461,6 +560,7 @@ fn order_rows(s: &Settings) -> Vec<OrderRow> {
     let row = |g: &PillGroup| match g {
         PillGroup::Timer => ("Timer", "and the stopwatch", "\u{E823}"),
         PillGroup::Match => ("Live match", "the teams you follow", "\u{E7C1}"),
+        PillGroup::Meeting => ("Next meeting", "from your calendar", "\u{E787}"),
         PillGroup::Music => ("Music", "while it plays", "\u{E8D6}"),
         PillGroup::Live => ("Live activities", "Claude Code and other apps", "\u{E945}"),
         PillGroup::Games => ("Games", "downloads and play time", "\u{E7FC}"),
@@ -626,6 +726,21 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_sakinah_follow(s.sakinah_follow);
     st.set_sakinah_follow_min(index_of(&FOLLOW_MIN, &s.sakinah_follow_min, 1));
     st.set_sakinah_countdown(s.sakinah_countdown);
+    st.set_sakinah_in_brief(s.sakinah_in_brief);
+    st.set_calendar_on(s.calendar_on);
+    st.set_calendar_show(index_of(&CALENDAR_SHOW_MIN, &s.calendar_show_min, 1));
+    st.set_calendar_before(index_of(&CALENDAR_BEFORE_MIN, &s.calendar_before_min, 2));
+    st.set_calendar_open_card(s.calendar_open_card);
+    st.set_calendar_links_only(s.calendar_links_only);
+    st.set_calendar_in_brief(s.calendar_in_brief);
+    show_calendars(&st, s);
+    st.set_jira_on(s.jira_on);
+    st.set_jira_pill(s.jira_pill);
+    st.set_jira_focus(s.jira_focus);
+    st.set_jira_focus_min(index_of(&FOCUS_MIN, &s.jira_focus_min, 1));
+    st.set_jira_focus_log(s.jira_focus_log);
+    st.set_jira_in_brief(s.jira_in_brief);
+    show_jira(&st, s);
     st.set_sakinah_morning(s.sakinah_morning);
     st.set_sakinah_morning_min(index_of(&ADHKAR_MIN, &s.sakinah_morning_min, 1));
     st.set_sakinah_evening(s.sakinah_evening);
@@ -633,6 +748,13 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_sakinah_dhikr(s.sakinah_dhikr);
     st.set_sakinah_dhikr_pace(index_of(&DHIKR_PACES, &s.sakinah_dhikr_pace, 0));
     show_prayer_times(ui, s);
+    st.set_mail_on(s.mail_on);
+    st.set_mail_address(s.mail_address.clone().into());
+    st.set_mail_primary(s.mail_primary);
+    st.set_mail_details(s.mail_details);
+    st.set_mail_in_brief(s.mail_in_brief);
+    st.set_mail_sound(if s.mail_sound == "none" { silent().into() } else { s.mail_sound.clone().into() });
+    show_mail(&st);
     st.set_fullscreen_hide(s.fullscreen_hide);
     st.set_exceptions(model(exception_rows(s)));
     st.set_running_apps(model(running_rows(s)));
@@ -781,6 +903,28 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         sakinah_follow: st.get_sakinah_follow(),
         sakinah_follow_min: pick(&FOLLOW_MIN, st.get_sakinah_follow_min(), 30),
         sakinah_countdown: st.get_sakinah_countdown(),
+        sakinah_in_brief: st.get_sakinah_in_brief(),
+        calendar_on: st.get_calendar_on(),
+        calendar_show_min: pick(&CALENDAR_SHOW_MIN, st.get_calendar_show(), 30),
+        calendar_before_min: pick(&CALENDAR_BEFORE_MIN, st.get_calendar_before(), 5),
+        calendar_open_card: st.get_calendar_open_card(),
+        calendar_links_only: st.get_calendar_links_only(),
+        calendar_in_brief: st.get_calendar_in_brief(),
+        jira_on: st.get_jira_on(),
+        jira_pill: st.get_jira_pill(),
+        jira_focus: st.get_jira_focus(),
+        jira_focus_min: pick(&FOCUS_MIN, st.get_jira_focus_min(), 25),
+        jira_focus_log: st.get_jira_focus_log(),
+        jira_in_brief: st.get_jira_in_brief(),
+        mail_on: st.get_mail_on(),
+        mail_address: st.get_mail_address().into(),
+        mail_primary: st.get_mail_primary(),
+        mail_details: st.get_mail_details(),
+        mail_in_brief: st.get_mail_in_brief(),
+        mail_sound: match st.get_mail_sound().to_string() {
+            s if is_silent(&s) => "none".into(),
+            s => s,
+        },
         sakinah_morning: st.get_sakinah_morning(),
         sakinah_morning_min: pick(&ADHKAR_MIN, st.get_sakinah_morning_min(), 15),
         sakinah_evening: st.get_sakinah_evening(),
@@ -1041,6 +1185,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 show_prayer_times(&ui, &bridge.borrow().settings);
                 // ...and who signed in to GitHub, a moment after they do.
                 show_github(&ui.global::<Store>());
+                show_calendars(&ui.global::<Store>(), &bridge.borrow().settings);
+                show_mail(&ui.global::<Store>());
                 // The first press of a Spotify button signs in, over in Pebbly.
                 ui.global::<Store>().set_spotify_signed_in(pebbly::activities::spotify::signed_in());
             }
@@ -1323,11 +1469,81 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
+        let (ui_weak, bridge) = (ui.as_weak(), bridge.clone());
+        st.on_calendar_add(move |pasted| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let st = ui.global::<Store>();
+            st.set_calendar_busy(true);
+            st.set_calendar_said("Checking…".into());
+            let (ui_weak, pasted, have) = (ui_weak.clone(), pasted.to_string(), bridge.borrow().settings.calendars.clone());
+            std::thread::spawn(move || {
+                let tried = try_calendar(&pasted, &have);
+                let _ = slint::invoke_from_event_loop(move || {
+                    let (Some(ui), Some(bridge)) = (ui_weak.upgrade(), BRIDGE.with(|b| b.borrow().clone())) else { return };
+                    let st = ui.global::<Store>();
+                    st.set_calendar_busy(false);
+                    match tried {
+                        Ok(link) => {
+                            bridge.borrow_mut().settings.calendars.push(link);
+                            show_calendars(&st, &bridge.borrow().settings);
+                            st.set_calendar_said("Added".into());
+                            // Whoever adds a calendar wants its meetings.
+                            st.set_calendar_on(true);
+                            ui.global::<Ui>().invoke_changed();
+                        }
+                        Err(say) => st.set_calendar_said(say.into()),
+                    }
+                });
+            });
+        });
+    }
+    {
+        let (ui_weak, bridge) = (ui.as_weak(), bridge.clone());
+        st.on_calendar_removed(move |i| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            {
+                let mut b = bridge.borrow_mut();
+                if (i as usize) < b.settings.calendars.len() {
+                    b.settings.calendars.remove(i as usize);
+                }
+            }
+            show_calendars(&ui.global::<Store>(), &bridge.borrow().settings);
+            ui.global::<Ui>().invoke_changed();
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        st.on_mail_connect(move |address, password| {
+            if let Some(ui) = ui_weak.upgrade() {
+                mail_connect(&ui, &address, &password);
+            }
+        });
+    }
+    {
         // Enter in a city box: Open-Meteo off the UI thread; "" (and a pick) clears the results.
         let (ui_weak, bridge2) = (ui.as_weak(), bridge.clone());
         st.on_city_search(move |query| find_cities(&ui_weak, &bridge2, &query, false));
         let (ui_weak, bridge) = (ui.as_weak(), bridge.clone());
         st.on_sakinah_city_search(move |query| find_cities(&ui_weak, &bridge, &query, true));
+    }
+    {
+        let ui_weak = ui.as_weak();
+        st.on_jira_sign_in(move |site, email, token| {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.global::<Store>().set_jira_state(1);
+                ui.global::<Store>().set_jira_problem(SharedString::new());
+                jira_sign_in(ui_weak.clone(), site.into(), email.into(), token.into());
+            }
+        });
+        let ui_weak = ui.as_weak();
+        st.on_jira_sign_out(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                pebbly::activities::jira_worker::forget_login();
+                jira_signed(&ui, 0);
+                ui.global::<Ui>().invoke_changed();
+            }
+        });
+        st.on_jira_token_page(|| open_path(std::path::Path::new(pebbly::activities::jira_worker::TOKEN_PAGE)));
     }
     {
         let (ui_weak, bridge, schedule_save) = (ui.as_weak(), bridge.clone(), schedule_save.clone());
@@ -1503,6 +1719,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let (ui_weak, bridge, live_apps) = (ui.as_weak(), bridge.clone(), live_apps.clone());
         st.on_action(move |what| match what.as_str() {
             "log" => open_path(&pebbly::platform::log::log_path()),
+            "calendar" => open_path(std::path::Path::new("https://calendar.google.com/calendar/r/settings")),
             "update" => {
                 if let Some(ui) = ui_weak.upgrade() {
                     update_clicked(&ui);
@@ -1549,6 +1766,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             // The window asked first (its own dialog).
             "reset" => {
+                mail_worker::forget_login();
                 let defaults = Settings::default();
                 let _ = settings::save(&defaults);
                 {
@@ -1559,6 +1777,16 @@ fn main() -> Result<(), slint::PlatformError> {
                 if let Some(ui) = ui_weak.upgrade() {
                     fill(&ui, &defaults, &live_apps);
                     style_title_bar(&ui, dark_for(defaults.settings_theme));
+                }
+            }
+            "app-passwords" => open_path(std::path::Path::new("https://myaccount.google.com/apppasswords")),
+            "mail-disconnect" => {
+                mail_worker::forget_login();
+                if let Some(ui) = ui_weak.upgrade() {
+                    let st = ui.global::<Store>();
+                    st.set_mail_address(SharedString::new());
+                    st.set_mail_on(false);
+                    st.invoke_changed();
                 }
             }
             _ => {}
@@ -1863,6 +2091,37 @@ fn show_hits(ui: &slint::Weak<SettingsWindow>, generation: u64, found: Option<Ve
     let hits = found.unwrap_or_default();
     st.set_team_results(model(hit_rows(&hits, &b.settings)));
     b.hits = hits;
+}
+
+/// The calendars in the settings, and whether each one's link still opens.
+fn show_calendars(st: &Store, s: &Settings) {
+    let refused = pebbly::activities::calendar_worker::read_refused();
+    let rows: Vec<Item> = s.calendars.iter().map(|c| Item { name: c.name.as_str().into(), shown: !refused.contains(&c.link), ..Default::default() }).collect();
+    // The same rows stay as they are: a new model would take the mouse off them.
+    if !st.get_calendars().iter().eq(rows.iter().cloned()) {
+        st.set_calendars(model(rows));
+    }
+}
+
+/// Tries a pasted calendar link off the UI thread: what to keep, or what to say.
+fn try_calendar(pasted: &str, have: &[CalendarLink]) -> Result<CalendarLink, &'static str> {
+    use pebbly::activities::calendar::{is_public_google, link_url, owner_of};
+    use pebbly::activities::calendar_worker::{fetch, seal, unseal, FeedError};
+    let url = link_url(pasted).ok_or("That isn't a calendar link")?;
+    if is_public_google(&url) {
+        return Err("That's the public one: copy the secret one");
+    }
+    if have.iter().any(|c| unseal(c).as_deref() == Some(url.as_str())) {
+        return Err("Already added");
+    }
+    let (calendar, _) = fetch(&url).map_err(|e| match e {
+        FeedError::Offline => "Couldn't connect",
+        FeedError::Refused => "The link doesn't open: copy it again",
+        FeedError::NotCalendar => "That isn't a calendar link",
+    })?;
+    let name = Some(calendar.name).filter(|n| !n.is_empty()).or_else(|| owner_of(&url)).unwrap_or_else(|| "Calendar".into());
+    let link = seal(&url).ok_or("Windows couldn't encrypt it")?;
+    Ok(CalendarLink { name, link })
 }
 
 /// Puts a city search's state and places in the weather's box, or Sakinah's.

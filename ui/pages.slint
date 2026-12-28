@@ -1899,6 +1899,144 @@ component WideButton inherits Rectangle {
     }
 }
 
+/// The next meeting: the calendars added, a box for another one's private link, the options.
+component MeetingSection inherits ISection {
+    title: "Next meeting";
+    IRow {
+        label: "Next meeting";
+        note: Store.calendars.length == 0 ? "Add a calendar below" : "A countdown with Join";
+        Toggle {
+            checked <=> Store.calendar-on;
+            toggled => { Ui.changed(); }
+        }
+    }
+    for c[i] in Store.calendars: IRow {
+        label: c.name;
+        note: c.shown ? "Calendar" : "Its link no longer opens: add it again";
+        IconButton {
+            glyph: "\u{E711}";
+            tip: "Remove";
+            clicked => { Store.calendar-removed(i); }
+        }
+    }
+    IRow {
+        label: Store.calendars.length == 0 ? "Calendar link" : "Another calendar";
+        note: "Paste, then Enter";
+        Rectangle {
+            width: 140px;
+            height: 30px;
+            border-radius: 8px;
+            background: Theme.field;
+            border-width: 1px;
+            border-color: link.has-focus ? Theme.acc : link-hover.has-hover ? Theme.text3 : Theme.field-edge;
+            clip: true;
+            link-hover := TouchArea {
+                mouse-cursor: text;
+                clicked => { link.focus(); }
+            }
+            if link.text == "": Text {
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height;
+                text: "https://…/basic.ics";
+                font-size: 13.5px;
+                color: Theme.text3;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            link := TextInput {
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height;
+                font-size: 13.5px;
+                color: Theme.strong;
+                vertical-alignment: center;
+                single-line: true;
+                // The link is as good as a password.
+                input-type: password;
+                enabled: !Store.calendar-busy;
+                accepted => {
+                    if self.text != "" {
+                        Store.calendar-add(self.text);
+                        self.text = "";
+                    }
+                }
+                edited => { Store.calendar-said = ""; }
+            }
+        }
+    }
+    if Store.calendar-said != "": Text {
+        height: 26px;
+        text: Store.calendar-said;
+        font-size: 13px;
+        font-weight: 500;
+        color: Theme.strong;
+        vertical-alignment: top;
+        overflow: elide;
+    }
+    Text {
+        text: "In Google Calendar on the web: Settings, your calendar, Integrate calendar, then copy “Secret address in iCal format”. It lets Pebbly read that calendar and nothing else, and is kept encrypted on this PC. Some work accounts don't offer it. Other calendars' iCal links can be added too.";
+        font-size: 13px;
+        color: Theme.text2;
+        wrap: word-wrap;
+    }
+    Rectangle { height: 10px; }
+    WideButton {
+        text: "Open Google Calendar's settings";
+        clicked => { Store.action("calendar"); }
+    }
+    Rectangle { height: 8px; }
+    IRow {
+        opacity: Store.calendar-on ? 1 : 0.4;
+        label: "Show it";
+        note: "This long before it starts";
+        Select {
+            options: ["15 min", "30 min", "1 hour", "2 hours"];
+            selected <=> Store.calendar-show;
+            box-width: 112px;
+            picked(i) => { Ui.changed(); }
+        }
+    }
+    IRow {
+        opacity: Store.calendar-on ? 1 : 0.4;
+        label: "Heads-up";
+        note: "In the pill, before it";
+        Select {
+            options: ["Off", "2 min", "5 min", "10 min", "15 min"];
+            selected <=> Store.calendar-before;
+            box-width: 112px;
+            picked(i) => { Ui.changed(); }
+        }
+    }
+    IRow {
+        opacity: Store.calendar-on ? 1 : 0.4;
+        label: "Open the card";
+        note: "A minute before, with Join";
+        Toggle {
+            checked <=> Store.calendar-open-card;
+            toggled => { Ui.changed(); }
+        }
+    }
+    IRow {
+        opacity: Store.calendar-on ? 1 : 0.4;
+        label: "Only online meetings";
+        note: "Those with a link to join";
+        Toggle {
+            checked <=> Store.calendar-links-only;
+            toggled => { Ui.changed(); }
+        }
+    }
+    IRow {
+        opacity: Store.calendar-on ? 1 : 0.4;
+        label: "Show in Now Brief";
+        note: "The day's meetings";
+        Toggle {
+            checked <=> Store.calendar-in-brief;
+            toggled => { Ui.changed(); }
+        }
+    }
+}
+
 export component SystemInspector inherits VerticalLayout {
     alignment: start;
     ISection {
@@ -2168,6 +2306,7 @@ export component SystemInspector inherits VerticalLayout {
             }
         }
     }
+    MeetingSection { }
     ISection {
         title: "Clock and weather";
         IRow {
@@ -2603,6 +2742,15 @@ export component SakinahInspector inherits VerticalLayout {
                 toggled => { Ui.changed(); }
             }
         }
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Show in Now Brief";
+            note: "The day's prayer times";
+            Toggle {
+                checked <=> Store.sakinah-in-brief;
+                toggled => { Ui.changed(); }
+            }
+        }
     }
     ISection {
         title: "Place and times";
@@ -2886,7 +3034,7 @@ export component FeaturesBody inherits VerticalLayout {
     }
     H4 {
         title: "Time and day";
-        count: "7 features";
+        count: "9 features";
     }
     FeatureRow {
         title: "Timer";
@@ -2935,6 +3083,12 @@ export component FeaturesBody inherits VerticalLayout {
         sub: "prayer times, reminders and adhkar";
         glyph: "\u{E708}";
         on <=> Store.sakinah-on;
+    }
+    FeatureRow {
+        title: "Next meeting";
+        sub: Store.calendars.length == 0 ? "from Google Calendar; add yours under System" : "a countdown, with Join";
+        glyph: "\u{E787}";
+        on <=> Store.calendar-on;
     }
     H4 {
         title: "Sports and games";
@@ -2988,7 +3142,19 @@ export component FeaturesBody inherits VerticalLayout {
     }
     H4 {
         title: "Claude and other apps";
-        count: "4 features";
+        count: "6 features";
+    }
+    FeatureRow {
+        title: "Jira";
+        sub: "the task you're working on; asks you to sign in";
+        glyph: "\u{E73A}";
+        on <=> Store.jira-on;
+    }
+    FeatureRow {
+        title: "Gmail";
+        sub: Store.mail-address != "" ? "new messages, with their text" : "new messages; sign in on its page";
+        glyph: "\u{E715}";
+        on <=> Store.mail-on;
     }
     FeatureRow {
         title: "Ask Claude";
@@ -3088,11 +3254,15 @@ export component FeaturesInspector inherits VerticalLayout {
         Store.headsets-on = on;
         Store.wellbeing-on = on;
         // Other apps get in only when the user turns that on by itself.
-        // Sakinah is for who asks for it.
+        // Sakinah is for who asks for it; Jira and Gmail need a sign-in.
         if !on {
             Store.api-on = false;
             Store.sakinah-on = false;
+            Store.jira-on = false;
+            Store.mail-on = false;
         }
+        // Nothing to show without a calendar.
+        Store.calendar-on = on && Store.calendars.length > 0;
         Ui.changed();
     }
     ISection {
@@ -3186,10 +3356,410 @@ export component FeaturesInspector inherits VerticalLayout {
         }
         Rectangle { height: 8px; }
         Text {
-            text: "App notifications and Sakinah stay off until you turn them on yourself.";
+            text: "App notifications, Sakinah, Jira and Gmail stay off until you turn them on yourself.";
             font-size: 12.5px;
             color: Theme.text2;
             wrap: word-wrap;
+        }
+    }
+}
+
+// ================================================================== 13 Jira
+/// A labelled text box of the sign-in form; Enter goes on.
+component FormRow inherits LRow {
+    in property <string> placeholder;
+    in property <bool> secret;
+    in-out property <string> value;
+    callback accepted;
+    lead: 1;
+    public function focus-box() {
+        box.focus();
+    }
+    Rectangle {
+        width: 250px;
+        height: 32px;
+        border-radius: 8px;
+        background: Theme.field;
+        border-width: 1px;
+        border-color: box.has-focus ? Theme.acc : over.has-hover ? Theme.text3 : Theme.field-edge;
+        over := TouchArea {
+            mouse-cursor: text;
+            clicked => { box.focus(); }
+        }
+        if box.text == "": Text {
+            x: 10px;
+            width: parent.width - 20px;
+            height: parent.height;
+            text: root.placeholder;
+            font-size: 13.5px;
+            color: Theme.text3;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        box := TextInput {
+            x: 10px;
+            width: parent.width - 20px;
+            height: parent.height;
+            font-size: 13.5px;
+            color: Theme.strong;
+            vertical-alignment: center;
+            single-line: true;
+            input-type: root.secret ? InputType.password : InputType.text;
+            text <=> root.value;
+            accepted => { root.accepted(); }
+        }
+    }
+}
+
+export component JiraBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "Sign in";
+        count: Store.jira-state == 2 ? "" : "to Jira Cloud, with an API token";
+    }
+    if Store.jira-state == 2: LRow {
+        title: "Signed in";
+        sub: Store.jira-account;
+    }
+    if Store.jira-state == 2: HorizontalLayout {
+        padding: 10px;
+        WideButton {
+            text: "Sign out";
+            clicked => { Store.jira-sign-out(); }
+        }
+    }
+    if Store.jira-state != 2: VerticalLayout {
+        function go() {
+            if Store.jira-state == 0 {
+                Store.jira-sign-in(site.value, email.value, token.value);
+            }
+        }
+        site := FormRow {
+            title: "Your Jira";
+            glyph: "\u{E774}";
+            placeholder: "yourteam.atlassian.net";
+            accepted => { email.focus-box(); }
+        }
+        email := FormRow {
+            title: "Email";
+            glyph: "\u{E715}";
+            placeholder: "the one you use for Atlassian";
+            accepted => { token.focus-box(); }
+        }
+        token := FormRow {
+            title: "API token";
+            glyph: "\u{E8D7}";
+            placeholder: "paste it here";
+            secret: true;
+            accepted => { go(); }
+        }
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 10px;
+            WideButton {
+                horizontal-stretch: 1;
+                text: "Get a token…";
+                clicked => { Store.jira-token-page(); }
+            }
+            WideButton {
+                horizontal-stretch: 1;
+                text: Store.jira-state == 1 ? "Signing in…" : "Sign in";
+                clicked => { go(); }
+            }
+        }
+        if Store.jira-problem != "": HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            Text {
+                text: Store.jira-problem;
+                font-size: 13.5px;
+                font-weight: 500;
+                color: Theme.strong;
+                wrap: word-wrap;
+            }
+        }
+    }
+    H4 {
+        title: "Good to know";
+    }
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        for line in [
+            "Get a token opens Atlassian's page. Choose Create API token, give it a name such as Pebbly, then copy it. It lasts up to a year.",
+            "If you choose a token with scopes, give it read:jira-work, write:jira-work and read:jira-user.",
+            "The token is encrypted for your Windows account and is sent only to Atlassian. Signing out deletes it from this PC; to end it for good, revoke it on the same page.",
+            "It works with Jira Cloud (addresses ending in atlassian.net), not with a Jira your company hosts itself.",
+            "A focus session pauses by itself while the PC sleeps or is locked, so only time you worked is logged.",
+        ]: Text {
+            text: line;
+            font-size: 13px;
+            color: Theme.text2;
+            wrap: word-wrap;
+        }
+    }
+    Tail { }
+}
+
+export component JiraInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "Jira";
+        first: true;
+        IRow {
+            label: "Jira tasks";
+            note: "From the pill or the tray menu";
+            Toggle {
+                checked <=> Store.jira-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.jira-on ? 1 : 0.4;
+            label: "My task in the pill";
+            note: "The one you're working on";
+            Toggle {
+                checked <=> Store.jira-pill;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.jira-on ? 1 : 0.4;
+            label: "Show in Now Brief";
+            note: "Your open tasks";
+            Toggle {
+                checked <=> Store.jira-in-brief;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
+        title: "Focus sessions";
+        IRow {
+            opacity: Store.jira-on ? 1 : 0.4;
+            label: "Focus sessions";
+            note: "A countdown on your task";
+            Toggle {
+                checked <=> Store.jira-focus;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.jira-on && Store.jira-focus ? 1 : 0.4;
+            label: "Length";
+            note: "";
+            Select {
+                options: ["15 min", "25 min", "30 min", "45 min", "50 min", "60 min"];
+                selected <=> Store.jira-focus-min;
+                box-width: 112px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.jira-on && Store.jira-focus ? 1 : 0.4;
+            label: "Log the time to the task";
+            note: "In its work log in Jira";
+            Toggle {
+                checked <=> Store.jira-focus-log;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+}
+
+// ================================================================== 14 Gmail
+/// A labelled box to type in; `secret` shows dots.
+component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> secret;
+    in-out property <string> value <=> input.text;
+    callback accepted;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-bottom: 10px;
+    spacing: 5px;
+    Text {
+        text: root.label;
+        font-size: 13px;
+        color: Theme.text2;
+    }
+    Rectangle {
+        height: 36px;
+        border-radius: 8px;
+        background: Theme.field;
+        border-width: 1px;
+        border-color: input.has-focus ? Theme.acc : hover.has-hover ? Theme.text3 : Theme.field-edge;
+        hover := TouchArea {
+            mouse-cursor: text;
+            clicked => { input.focus(); }
+        }
+        if input.text == "": Text {
+            x: 12px;
+            width: parent.width - 24px;
+            height: parent.height;
+            text: root.hint;
+            font-size: 14px;
+            color: Theme.text3;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        input := TextInput {
+            x: 12px;
+            width: parent.width - 24px;
+            height: parent.height;
+            font-size: 14px;
+            color: Theme.strong;
+            vertical-alignment: center;
+            single-line: true;
+            input-type: root.secret ? InputType.password : InputType.text;
+            accepted => { root.accepted(); }
+        }
+    }
+}
+
+component Say inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> color: Theme.text2;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-bottom: 12px;
+    Text {
+        text: root.text;
+        font-size: 13px;
+        color: root.color;
+        wrap: word-wrap;
+    }
+}
+
+/// The account: signing in with an app password, or the one signed in.
+export component MailBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "Account";
+        count: Store.mail-address != "" ? Store.mail-status : "not signed in";
+    }
+    if Store.mail-address != "": LRow {
+        title: Store.mail-address;
+        sub: "";
+        lead: 1;
+        glyph: "\u{E715}";
+        IconButton {
+            glyph: "\u{E711}";
+            tip: "Sign out";
+            clicked => { Store.action("mail-disconnect"); }
+        }
+    }
+    if Store.mail-address != "": Say {
+        text: "Pebbly only reads your inbox: it never sends, deletes or marks anything as read. After signing out here, delete the app password in your Google account too: it opens the whole mailbox to whoever has it.";
+    }
+    if Store.mail-address == "": VerticalLayout {
+        alignment: start;
+        function connect() {
+            if !Store.mail-busy {
+                Store.mail-connect(address.value, password.value);
+            }
+        }
+        Say { text: "Google gives apps like Pebbly a password of their own: 16 letters, made in your Google account. It needs 2-Step Verification to be on. Most work and school accounts don't allow it."; }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-bottom: 14px;
+            WideButton {
+                text: "1. Create an app password at Google";
+                clicked => { Store.action("app-passwords"); }
+            }
+        }
+        address := Field {
+            label: "2. Your Gmail address";
+            hint: "you@gmail.com";
+            accepted => { connect(); }
+        }
+        password := Field {
+            label: "3. The app password";
+            hint: "abcd efgh ijkl mnop";
+            secret: true;
+            accepted => { connect(); }
+        }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-top: 4px;
+            padding-bottom: 12px;
+            WideButton {
+                text: Store.mail-busy ? "Signing in…" : "Sign in";
+                clicked => { connect(); }
+            }
+        }
+        if Store.mail-error != "": Say {
+            text: Store.mail-error;
+            color: Theme.strong;
+        }
+        Say { text: "The password is kept encrypted on this PC and goes only to Gmail."; }
+    }
+    Tail { }
+}
+
+export component MailInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "Gmail";
+        first: true;
+        IRow {
+            label: "New messages";
+            note: Store.mail-address != "" ? "In the pill as they come" : "Sign in first";
+            Toggle {
+                checked <=> Store.mail-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.mail-on ? 1 : 0.4;
+            label: "Primary tab only";
+            note: "No promotions or social";
+            Toggle {
+                checked <=> Store.mail-primary;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.mail-on ? 1 : 0.4;
+            label: "Sender and subject";
+            note: Store.mail-details ? "Shown in the pill" : "Only that there is new mail";
+            Toggle {
+                checked <=> Store.mail-details;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.mail-on ? 1 : 0.4;
+            label: "Show in Now Brief";
+            note: "The unread mail";
+            Toggle {
+                checked <=> Store.mail-in-brief;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.mail-on ? 1 : 0.4;
+            label: "Sound";
+            HorizontalLayout {
+                spacing: 4px;
+                IconButton {
+                    glyph: "\u{E768}";
+                    clicked => { Store.preview-sound(Store.mail-sound); }
+                }
+                Select {
+                    options: Store.goal-sounds;
+                    current-text: Store.mail-sound;
+                    box-width: 112px;
+                    picked(i) => {
+                        Store.mail-sound = Store.goal-sounds[i];
+                        Ui.changed();
+                    }
+                }
+            }
         }
     }
 }

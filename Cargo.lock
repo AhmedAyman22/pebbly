@@ -3260,6 +3260,7 @@ dependencies = [
  "flate2",
  "pebbly-ui",
  "raw-window-handle",
+ "schannel",
  "serde",
  "serde_json",
  "slint",
@@ -3816,6 +3817,12 @@ checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
 ]
+
+[[package]]
+name = "schannel"
+version = "0.1.31"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
 
 [[package]]
 name = "scoped-tls"

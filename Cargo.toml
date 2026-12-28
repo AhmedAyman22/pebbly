@@ -27,6 +27,8 @@ windows-collections = "0.3"
 windows-numerics = "0.3"
 # Already in the tree under windows; named here for AsyncStatus (a read with a deadline).
 windows-future = "0.3"
+# Windows' own TLS over a socket, for Gmail's IMAP (WinHTTP speaks only HTTP).
+schannel = "0.1"
 
 [dependencies.windows]
 version = "0.62.2"
@@ -64,6 +66,7 @@ features = [
   "Win32_Devices_DeviceAndDriverInstallation",
   "Win32_Devices_FunctionDiscovery",
   "Win32_Foundation",
+  "Win32_Globalization",
   "Win32_Graphics_Direct2D",
   "Win32_Graphics_Direct2D_Common",
   "Win32_Graphics_Direct3D",
@@ -147,6 +150,10 @@ test = false
 
 [[bin]]
 name = "islandsheet"
+test = false
+
+[[bin]]
+name = "mailprobe"
 test = false
 
 [[bin]]

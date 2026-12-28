@@ -75,10 +75,10 @@ impl Profile {
         match self {
             Profile::Mine => &[],
             Profile::Work => &["match", "games_downloads", "games_playtime", "island", "lyrics"],
-            Profile::Gaming => &["brief", "away", "weather", "shelf", "transfer", "question", "github"],
+            Profile::Gaming => &["brief", "away", "weather", "shelf", "transfer", "question", "github", "jira"],
             Profile::Minimal => &[
                 "spotify", "lyrics", "weather", "brief", "away", "match", "games_downloads", "games_playtime", "island", "shelf", "capture", "transfer", "question", "live", "github",
-                "power", "buds", "headsets",
+                "power", "buds", "headsets", "jira", "mail",
             ],
         }
     }
@@ -90,6 +90,7 @@ impl Profile {
 pub enum PillGroup {
     Timer,
     Match,
+    Meeting,
     Music,
     Live,
     Games,
@@ -100,14 +101,14 @@ pub enum PillGroup {
 
 impl PillGroup {
     /// Close to the automatic order.
-    pub const ALL: [PillGroup; 8] =
-        [PillGroup::Timer, PillGroup::Match, PillGroup::Music, PillGroup::Live, PillGroup::Games, PillGroup::Files, PillGroup::Headphones, PillGroup::Privacy];
+    pub const ALL: [PillGroup; 9] =
+        [PillGroup::Timer, PillGroup::Match, PillGroup::Meeting, PillGroup::Music, PillGroup::Live, PillGroup::Games, PillGroup::Files, PillGroup::Headphones, PillGroup::Privacy];
 }
 
 /// The features' main switches by name, as a profile keeps them. App notifications aren't here:
 /// only the user turns those on. A profile saved before a feature came leaves it as it is.
 type Switch = (&'static str, fn(&mut Settings) -> &mut bool);
-const SWITCHES: [Switch; 28] = [
+const SWITCHES: [Switch; 31] = [
     ("media", |s| &mut s.media_enabled),
     ("spotify", |s| &mut s.spotify_on),
     ("lyrics", |s| &mut s.media_lyrics),
@@ -136,6 +137,9 @@ const SWITCHES: [Switch; 28] = [
     ("headsets", |s| &mut s.headsets_on),
     ("wellbeing", |s| &mut s.wellbeing_on),
     ("sakinah", |s| &mut s.sakinah_on),
+    ("calendar", |s| &mut s.calendar_on),
+    ("jira", |s| &mut s.jira_on),
+    ("mail", |s| &mut s.mail_on),
 ];
 
 /// What a long press on the Buds does when their touch and hold is the PC's.
@@ -268,6 +272,15 @@ pub struct WeatherCity {
     pub country: String,
     pub lat: f64,
     pub lon: f64,
+}
+
+/// A calendar added in the settings. `link` is its private address, encrypted for this Windows
+/// account (calendar_worker::seal): whoever has it can read the calendar.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CalendarLink {
+    pub name: String,
+    pub link: String,
 }
 
 /// The Buds chosen in the settings: their Bluetooth address ("A1:B2:C3:D4:E5:F6"; a name can
@@ -530,6 +543,50 @@ pub struct Settings {
     pub sakinah_follow_min: u32,
     /// The next prayer and the time left, in the pill when nothing else is on.
     pub sakinah_countdown: bool,
+    /// Now Brief has the day's prayer times.
+    pub sakinah_in_brief: bool,
+    // The next meeting
+    /// Its countdown and card, from these calendars; off, none of them is asked.
+    pub calendar_on: bool,
+    pub calendars: Vec<CalendarLink>,
+    /// The countdown shows this many minutes before a meeting.
+    pub calendar_show_min: u32,
+    /// The heads-up comes this many minutes before (0: none).
+    pub calendar_before_min: u32,
+    /// The card opens a minute before the start.
+    pub calendar_open_card: bool,
+    /// Meetings without a join link are passed over.
+    pub calendar_links_only: bool,
+    /// Now Brief has a row for the day's meetings.
+    pub calendar_in_brief: bool,
+    // Jira
+    /// Jira at all; off, nothing is asked of it.
+    pub jira_on: bool,
+    /// The task being worked on (or "pick a task") waits in the pill.
+    pub jira_pill: bool,
+    /// Focus sessions: a countdown on the task being worked on.
+    pub jira_focus: bool,
+    pub jira_focus_min: u32,
+    /// A session's time goes into the task's work log.
+    pub jira_focus_log: bool,
+    /// Now Brief has a row for the open tasks.
+    pub jira_in_brief: bool,
+    /// When the settings window last signed in (UTC seconds), 0 signed out: the app looks again
+    /// when it changes. The sign-in itself is in jira_worker's encrypted file, never here.
+    pub jira_signed_in: i64,
+    // Gmail
+    /// New mail in the pill; nobody gets it without signing in.
+    pub mail_on: bool,
+    /// The account signed in, "" for none (its app password is in mail.bin, encrypted).
+    pub mail_address: String,
+    /// Only the inbox's Primary tab: no promotions, social or updates.
+    pub mail_primary: bool,
+    /// The pill says who wrote and the subject; off, only that there is new mail.
+    pub mail_details: bool,
+    /// Now Brief has a row for the unread mail.
+    pub mail_in_brief: bool,
+    /// A sound in C:\Windows\Media without ".wav", or "none".
+    pub mail_sound: String,
     /// The morning's adhkar, this many minutes after Fajr comes in, and the evening's after Asr.
     pub sakinah_morning: bool,
     pub sakinah_morning_min: u32,
@@ -687,6 +744,27 @@ impl Default for Settings {
             sakinah_follow: true,
             sakinah_follow_min: 30,
             sakinah_countdown: true,
+            sakinah_in_brief: true,
+            calendar_on: false,
+            calendars: Vec::new(),
+            calendar_show_min: 30,
+            calendar_before_min: 5,
+            calendar_open_card: true,
+            calendar_links_only: false,
+            calendar_in_brief: true,
+            jira_on: false,
+            jira_pill: true,
+            jira_focus: true,
+            jira_focus_min: 25,
+            jira_focus_log: true,
+            jira_in_brief: true,
+            jira_signed_in: 0,
+            mail_on: false,
+            mail_address: String::new(),
+            mail_primary: false,
+            mail_details: true,
+            mail_in_brief: true,
+            mail_sound: "none".into(),
             sakinah_morning: true,
             sakinah_morning_min: 15,
             sakinah_evening: true,
@@ -743,7 +821,12 @@ impl Settings {
         self.sakinah_card_s = self.sakinah_card_s.clamp(5, 300);
         self.sakinah_resume_min = self.sakinah_resume_min.min(120);
         self.sakinah_before_min = self.sakinah_before_min.clamp(1, 60);
+        self.jira_focus_min = self.jira_focus_min.clamp(5, 180);
         self.sakinah_follow_min = self.sakinah_follow_min.clamp(5, 120);
+        self.calendar_show_min = self.calendar_show_min.clamp(5, 12 * 60);
+        self.calendar_before_min = self.calendar_before_min.min(60);
+        self.calendars.retain(|c| !c.link.is_empty());
+        self.calendars.truncate(8);
         self.sakinah_morning_min = self.sakinah_morning_min.min(120);
         self.sakinah_evening_min = self.sakinah_evening_min.min(120);
         self.wellbeing_limits.retain(|l| l.minutes > 0 && !l.exe.trim().is_empty());
@@ -1193,12 +1276,27 @@ mod tests {
     }
 
     #[test]
+    fn the_calendar_waits_for_a_link() {
+        let old = parse(r#"{"enabled": true}"#);
+        assert!(!old.calendar_on && old.calendars.is_empty(), "an update asks for nothing");
+        let s = parse(r#"{"calendar_on": true, "calendars": [{"name": "Work", "link": "0a"}, {"name": "empty"}], "calendar_show_min": 1}"#);
+        assert_eq!((s.calendars.len(), s.calendar_show_min), (1, 5));
+    }
+
+    #[test]
     fn sakinah_waits_to_be_turned_on() {
         let old = parse(r#"{"enabled": true}"#);
         assert!(!old.sakinah_on && !old.sakinah_pause, "an update brings it to nobody");
         let s = parse(r#"{"sakinah_on": true, "sakinah_language": "arabic", "sakinah_method": "umm_al_qura", "sakinah_adjust_min": [0, 90, 0, -2, 0], "sakinah_before_min": 0}"#);
         assert_eq!((s.sakinah_language, s.sakinah_method), (SakinahLanguage::Arabic, PrayerMethod::UmmAlQura));
         assert_eq!((s.sakinah_adjust_min, s.sakinah_before_min), ([0, 30, 0, -2, 0], 1));
+    }
+
+    #[test]
+    fn gmail_waits_for_a_sign_in() {
+        let old = parse(r#"{"enabled": true}"#);
+        assert!(!old.mail_on && old.mail_address.is_empty(), "an update brings it to nobody");
+        assert!(old.mail_details && !old.mail_primary);
     }
 
     #[test]

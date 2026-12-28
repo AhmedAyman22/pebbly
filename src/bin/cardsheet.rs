@@ -5,13 +5,14 @@ use pebbly::activities::buds::{BudsSnapshot, Charging, Fit, FitTest, NoiseContro
 use pebbly::activities::buds_controls::{AmbientCustom, Buds2Settings, Equalizer, Health};
 use pebbly::activities::sakinah::{AdhkarSet, Prayer, PRAYERS};
 use pebbly::activities::sakinah_text;
-use pebbly::render::card::{PrayerCard, PrayerTime};
+use pebbly::activities::brief::{DayKind, DayRow};
+use pebbly::render::card::{fit_brief, BriefPrayers, MailCard, PrayerCard, PrayerTime};
 use pebbly::settings::{BudsPcAction, PrayerText, SakinahLanguage};
 use pebbly::activities::buds_nearby::Offer;
 use pebbly::activities::media::{Caps, MediaSnapshot, Timeline};
 use pebbly::platform::audio::{list_outputs, output_volume, picker_order, OutputBus, OutputKind};
 use pebbly::activities::live::{AppIcon, LiveState};
-use pebbly::render::card::{card_size_dip, card_tint, output_subline, paint_card, AppCard, BudsCard, BudsPage, AwayCard, AwayRow, BriefCard, MusicCard, MusicRow, QuestionCard, QuestionShow, RemindCard, RemindRow, ReminderCard, BriefMatchRow, BriefMusic, BriefWeather, CardContent, CardTeam, ClaudeAsk, ClaudeCard, LiveCard, LyricsView, MediaCard, MediaPage, OutputPage, OutputRow, QueuePage, ShelfCard, ShelfTile, SubTone, WeatherCard, GameCard, WellbeingApp, WellbeingCard, GAME_COVER_DIP};
+use pebbly::render::card::{card_size_dip, card_tint, output_subline, paint_card, AppCard, BudsCard, BudsPage, AwayCard, AwayRow, BriefCard, MusicCard, MusicRow, QuestionCard, QuestionShow, RemindCard, RemindRow, ReminderCard, BriefMatchRow, BriefMusic, BriefWeather, CardContent, CardTeam, JiraAction, JiraBody, JiraCard, JiraRow, ClaudeAsk, ClaudeCard, LiveCard, LyricsView, MediaCard, MediaPage, OutputPage, OutputRow, QueuePage, ShelfCard, ShelfTile, SubTone, WeatherCard, GameCard, WellbeingApp, WellbeingCard, GAME_COVER_DIP};
 use pebbly::activities::games::Store;
 use pebbly::activities::shelf::{file_kind, op_label, ops, ShelfItem, ShelfOp};
 use pebbly::activities::claude::StepKind;
@@ -45,6 +46,23 @@ fn prayer_card(l: SakinahLanguage, reminder: bool) -> CardContent {
         close: reminder.then(|| sakinah_text::close(l).into()),
         prayed: Some((if reminder { sakinah_text::prayed(l).into() } else { sakinah_text::prayed_one(Prayer::Asr, l) }, 0, Prayer::Asr)),
         adhkar: (!reminder).then(|| sakinah_text::adhkar(AdhkarSet::Evening, l).into()),
+    }))
+}
+
+/// A Gmail message, alone or among others.
+fn mail_card(from: &str, subject: &str, body: &str, place: (usize, usize)) -> CardContent {
+    use pebbly::activities::question::lines_estimate;
+    CardContent::Mail(Box::new(MailCard {
+        from: from.into(),
+        address: "omar.adel@example.com".into(),
+        when: "2:45 pm".into(),
+        subject: subject.into(),
+        subject_lines: lines_estimate(subject, 38).min(2),
+        body: body.into(),
+        lines: lines_estimate(body, 50).min(14),
+        rtl: pebbly::activities::mail::is_rtl(body),
+        scroll: 0.0,
+        place,
     }))
 }
 
@@ -160,6 +178,42 @@ fn remind(typed: &str, hint: &str, rows: usize, more: usize) -> CardContent {
     let waiting = [("buy bread", "Today 18:30"), ("send the signed contract to the landlord", "Tomorrow 09:00"), ("dentist", "Wed 30 Dec 11:15"), ("renew passport", "Tue 5 Jan 10:00"), ("pay rent", "Fri 1 Jan 09:00")];
     let rows = waiting.iter().take(rows).zip(1..).map(|((text, when), id)| RemindRow { id, text: (*text).into(), when: (*when).into() }).collect();
     CardContent::Remind(Box::new(RemindCard { typed: typed.into(), caret: true, hint: hint.into(), ready: hint.contains('·'), rows, more }))
+}
+
+fn jira(title: &str, sub: &str, body: JiraBody) -> CardContent {
+    CardContent::Jira(Box::new(JiraCard { title: title.into(), sub: sub.into(), wrong: false, back: title != "My tasks", body }))
+}
+
+fn jira_rows() -> Vec<JiraRow> {
+    use pebbly::activities::jira::Category::*;
+    [
+        ("PB-12", "Fix login after the session runs out", "In Progress", Doing),
+        ("PB-31", "Add dark mode to the settings page and every dialog", "To Do", ToDo),
+        ("PB-8", "إصلاح صفحة الدفع", "Waiting for customer", Doing),
+        ("OPS-104", "Renew the certificate", "To Do", ToDo),
+        ("PB-40", "Write release notes", "In Review", Doing),
+        ("PB-41", "Sixth", "To Do", ToDo),
+        ("PB-42", "Seventh", "To Do", ToDo),
+    ]
+    .map(|(key, title, status, category)| JiraRow { key: key.into(), title: title.into(), status: status.into(), category, current: key == "PB-12" })
+    .to_vec()
+}
+
+fn jira_task() -> JiraBody {
+    let rows = vec![
+        ("Time", "25 min on PB-31 · not logged yet", Some(JiraAction::Unlogged)),
+        ("Focus", "Start 25 min", Some(JiraAction::Focus)),
+        ("Title", "Fix login after the session runs out", Some(JiraAction::Title)),
+        ("Status", "In Progress", Some(JiraAction::Status)),
+        ("Priority", "High", Some(JiraAction::Priority)),
+        ("Due date", "5 Dec · overdue", None),
+        ("Description", "The login page sends people back to the start", Some(JiraAction::Description)),
+    ];
+    JiraBody::Task { rows: rows.into_iter().map(|(l, v, a)| (l, v.to_string(), a)).collect() }
+}
+
+fn jira_text(text: &str, lines: Option<usize>, chips: Vec<(&'static str, JiraAction)>) -> JiraBody {
+    JiraBody::Text { text: text.into(), placeholder: "Say something to the team…", caret: true, lines, chips, busy: false }
 }
 
 /// The question card as the app fills it (made-up words).
@@ -376,6 +430,8 @@ fn main() -> Result<()> {
             rain: Some("Rain around 14:00".into()),
             fx: pebbly::activities::weather::WeatherFx::Clouds,
         }),
+        day: vec![],
+        prayers: None,
         matches: vec![
             BriefMatchRow { home: efes.clone(), away: fb.clone(), status: "Q3 04:12 · Live".into(), live: true },
             BriefMatchRow { home: fb.clone(), away: gs.clone(), status: "20:00 · Süper Lig".into(), live: false },
@@ -389,12 +445,32 @@ fn main() -> Result<()> {
         greeting: "Good evening".into(),
         date: "Pazar, 4 Ocak".into(),
         weather: None,
+        day: vec![],
+        prayers: None,
         matches: vec![],
         music: Some(BriefMusic { title: "Sabah olunca".into(), artist: "Night Riders".into(), art: None, art_size: (0, 0), playing: true }),
         screen: Some(("Screen time · 3 h 40 min".into(), "Today · VS Code 1 h 50 min".into())),
         away: None,
     };
+    // A full day: the rows and the prayer times stay, the rest makes room for them.
+    let day_row = |kind, head: &str, sub: &str| DayRow { kind, head: head.into(), sub: sub.into(), url: None };
+    let prayers = |l| match prayer_card(l, false) {
+        CardContent::Prayer(p) => Some(BriefPrayers { rtl: p.rtl, times: p.times }),
+        _ => None,
+    };
+    let day = BriefCard {
+        day: vec![
+            day_row(DayKind::Meetings, "3 meetings today", "10:00 · Standup"),
+            day_row(DayKind::Tasks, "5 open tasks", "PB-12 The sign-in window closes before the answer comes back"),
+            day_row(DayKind::Mail, "4 unread emails", "Omar, GitHub, Jira"),
+        ],
+        prayers: prayers(SakinahLanguage::English),
+        ..full.clone()
+    };
+    let free = BriefCard { day: vec![day_row(DayKind::Meetings, "No meetings today", "")], prayers: prayers(SakinahLanguage::Arabic), weather: None, ..full.clone() };
     let cards = [
+        CardContent::Brief(Box::new(fit_brief(day, 570.0))),
+        CardContent::Brief(Box::new(fit_brief(free, 570.0))),
         CardContent::Brief(Box::new(full)),
         CardContent::Brief(Box::new(short)),
         CardContent::Media(Box::new(player)),
@@ -462,6 +538,19 @@ fn main() -> Result<()> {
         remind("", "Say what and when: at 5, in 20 min, tomorrow at 9", 0, 0),
         remind("call Omar at 5", "Today 17:00 · call Omar", 2, 0),
         remind("call Omar", "Add when: at 5, in 20 min, tomorrow at 9", 5, 3),
+        jira("My tasks", "Pick the one you're working on", JiraBody::Tasks { rows: jira_rows(), scroll: 0, note: String::new(), settings: false }),
+        jira("My tasks", "Jira", JiraBody::Tasks { rows: Vec::new(), scroll: 0, note: "Sign in to Jira in Pebbly's settings to see your tasks.".into(), settings: true }),
+        jira("PB-12", "Working on this", jira_task()),
+        jira("PB-12", "Fix login after the session runs out", JiraBody::Focus { time: "15:47".into(), label: "9 min so far".into(), part: 0.37, paused: false }),
+        jira("PB-12", "Fix login after the session runs out", JiraBody::Focus { time: "15:47".into(), label: "Paused · 9 min so far".into(), part: 0.37, paused: true }),
+        jira("Move to", "PB-12 · now In Progress", JiraBody::Choices { rows: ["To Do", "In Review", "Done"].map(|n| (n.to_string(), false)).to_vec(), scroll: 0, note: String::new() }),
+        jira("Priority", "PB-12", JiraBody::Choices { rows: ["Highest", "High", "Medium", "Low", "Lowest"].map(|n| (n.to_string(), n == "High")).to_vec(), scroll: 0, note: String::new() }),
+        jira("Due date", "PB-12 · Enter to save", jira_text("2026-12-31", None, vec![("Today", JiraAction::DueIn(Some(0))), ("Tomorrow", JiraAction::DueIn(Some(1))), ("None", JiraAction::DueIn(None))])),
+        jira("Comment", "PB-12 · Shift+Enter for a new line", jira_text("", Some(1), Vec::new())),
+        jira("Description", "PB-12 · Shift+Enter for a new line", jira_text(&"The login page sends people back to the start when their session ran out.\n\nSteps:\nسجّل الدخول ثم انتظر ساعة\n".repeat(3), Some(14), Vec::new())),
+        mail_card("Omar Adel", "Lunch tomorrow?", "Hi Ahmed,\n\nAre you free for lunch tomorrow at one? There is a new place near the office.\n\nOmar", (0, 3)),
+        mail_card("عمر عادل", "موعد الاجتماع", "مرحبًا أحمد،\n\nتم نقل الاجتماع إلى الساعة العاشرة صباح الغد. هل يناسبك هذا الموعد؟\n\nعمر", (1, 3)),
+        mail_card("GitHub", "[AhmedAyman22/pebbly] A long subject line that has to go on in a second line and then ends in an ellipsis", &"A long message goes on past the end of its card, and the wheel scrolls the rest of it into view. ".repeat(14), (0, 1)),
         question(QuestionShow::Idle, "", ""),
         question(QuestionShow::Thinking, "How do I reverse a Vec in Rust?", ""),
         question(

@@ -16,7 +16,7 @@ import {
     AppearanceBody, AppearanceInspector, GeneralBody, GeneralInspector, MediaBody, MediaInspector, TimerBody, TimerInspector,
     BudsBody, BudsInspector, MatchBody, MatchInspector, FullscreenBody, FullscreenInspector, AboutBody, AboutInspector,
     SystemBody, SystemInspector, GamesBody, GamesInspector, WellbeingBody, WellbeingInspector,
-    SakinahBody, SakinahInspector, FeaturesBody, FeaturesInspector
+    SakinahBody, SakinahInspector, JiraBody, JiraInspector, MailBody, MailInspector, FeaturesBody, FeaturesInspector
 } from "pages.slint";
 
 /// Pebbly's mark: a pill with the accent dot.
@@ -327,7 +327,7 @@ export component SettingsWindow inherits Window {
                         }
                         SideLabel {
                             title: "Activities";
-                            count: "9";
+                            count: "11";
                         }
                         SideItem {
                             title: "Media";
@@ -385,6 +385,20 @@ export component SettingsWindow inherits Window {
                             current: Store.page == 12;
                             off: !Store.sakinah-on;
                             clicked => { root.go(12); }
+                        }
+                        SideItem {
+                            title: "Jira";
+                            glyph: "\u{E73A}";
+                            current: Store.page == 13;
+                            off: !Store.jira-on;
+                            clicked => { root.go(13); }
+                        }
+                        SideItem {
+                            title: "Gmail";
+                            glyph: "\u{E715}";
+                            current: Store.page == 14;
+                            off: !Store.mail-on;
+                            clicked => { root.go(14); }
                         }
                         SideItem {
                             title: "Games";
@@ -534,6 +548,8 @@ export component SettingsWindow inherits Window {
                                 if !root.searching && Store.page == 10: WellbeingBody { }
                                 if !root.searching && Store.page == 11: FeaturesBody { }
                                 if !root.searching && Store.page == 12: SakinahBody { }
+                                if !root.searching && Store.page == 13: JiraBody { }
+                                if !root.searching && Store.page == 14: MailBody { }
                             }
                         }
                     }
@@ -702,7 +718,7 @@ export component SettingsWindow inherits Window {
                             cross-axis-alignment: center;
                             Text {
                                 text: Store.page == 0 ? "Appearance" : Store.page == 1 ? "General" : Store.page == 2 ? "Media" : Store.page == 3 ? "Timer"
-                                    : Store.page == 4 ? "Galaxy Buds" : Store.page == 5 ? "Live match" : Store.page == 6 ? "Full screen" : Store.page == 7 ? "About" : Store.page == 9 ? "Games" : Store.page == 10 ? "Digital Wellbeing" : Store.page == 11 ? "Features" : Store.page == 12 ? "Sakinah" : "System";
+                                    : Store.page == 4 ? "Galaxy Buds" : Store.page == 5 ? "Live match" : Store.page == 6 ? "Full screen" : Store.page == 7 ? "About" : Store.page == 9 ? "Games" : Store.page == 10 ? "Digital Wellbeing" : Store.page == 11 ? "Features" : Store.page == 12 ? "Sakinah" : Store.page == 13 ? "Jira" : Store.page == 14 ? "Gmail" : "System";
                                 font-size: 14.5px;
                                 font-weight: 600;
                                 color: Theme.strong;
@@ -777,6 +793,8 @@ export component SettingsWindow inherits Window {
                             if Store.page == 10: WellbeingInspector { }
                             if Store.page == 11: FeaturesInspector { }
                             if Store.page == 12: SakinahInspector { }
+                            if Store.page == 13: JiraInspector { }
+                            if Store.page == 14: MailInspector { }
                         }
                     }
                 }
