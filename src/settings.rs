@@ -29,6 +29,15 @@ pub enum QuestionHotkey {
     Off,
 }
 
+/// The reminder card's shortcut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReminderHotkey {
+    WinAltQ,
+    CtrlAltQ,
+    Off,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrayClick {
@@ -151,6 +160,10 @@ pub struct Settings {
     pub hotkey_question: QuestionHotkey,
     /// Ask Claude: off, neither the shortcut nor Ctrl and a click on the pill opens it.
     pub question_on: bool,
+    /// Typed reminders ("call Omar at 5"); off, the ones waiting are kept but don't ring.
+    pub reminders_on: bool,
+    /// Opens the card a reminder is typed into.
+    pub hotkey_reminder: ReminderHotkey,
     pub tray_left_click: TrayClick,
     pub card_close_on_leave: bool,
     pub card_leave_close_ms: u32,
@@ -323,6 +336,8 @@ impl Default for Settings {
             hotkey_picker: Hotkey::WinAltN,
             hotkey_question: QuestionHotkey::WinAltC,
             question_on: true,
+            reminders_on: true,
+            hotkey_reminder: ReminderHotkey::WinAltQ,
             tray_left_click: TrayClick::Picker,
             card_close_on_leave: true,
             card_leave_close_ms: 600,
@@ -472,6 +487,11 @@ impl Settings {
     /// The question card's shortcut, none while Ask Claude is off.
     pub fn question_key(&self) -> QuestionHotkey {
         if self.question_on { self.hotkey_question } else { QuestionHotkey::Off }
+    }
+
+    /// The reminder card's shortcut, none while reminders are off.
+    pub fn reminder_key(&self) -> ReminderHotkey {
+        if self.reminders_on { self.hotkey_reminder } else { ReminderHotkey::Off }
     }
 
     /// The timer/stopwatch/picker accent as RGB.
@@ -839,6 +859,13 @@ mod tests {
         let s = parse(r#"{"question_on": false, "hotkey_question": "win_shift_c"}"#);
         assert_eq!((s.question_key(), s.hotkey_question), (QuestionHotkey::Off, QuestionHotkey::WinShiftC), "kept for when it's on again");
         assert_eq!(Settings { question_on: true, ..s }.question_key(), QuestionHotkey::WinShiftC);
+    }
+
+    #[test]
+    fn reminders_off_free_their_shortcut() {
+        assert_eq!(parse(r#"{"enabled": true}"#).reminder_key(), ReminderHotkey::WinAltQ);
+        let s = parse(r#"{"reminders_on": false, "hotkey_reminder": "ctrl_alt_q"}"#);
+        assert_eq!((s.reminder_key(), s.hotkey_reminder), (ReminderHotkey::Off, ReminderHotkey::CtrlAltQ));
     }
 
     #[test]

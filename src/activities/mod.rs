@@ -27,6 +27,7 @@ pub mod live;
 pub mod lyrics;
 pub mod lyrics_worker;
 pub mod power;
+pub mod reminder;
 pub mod shelf;
 pub mod shelf_tools;
 pub mod shelf_tools_worker;
@@ -52,6 +53,8 @@ pub enum ActivityKind {
     Match(u32),
     Timer,
     Stopwatch,
+    /// A typed reminder's time came: until it's done or snoozed.
+    Reminder,
     Buds,
     /// The volume changed: the level, for a moment.
     Volume,
@@ -118,7 +121,7 @@ pub struct Presence {
 pub fn settings_page_for(kind: ActivityKind) -> u8 {
     match kind {
         ActivityKind::Media(_) => 2,
-        ActivityKind::Timer | ActivityKind::Stopwatch => 3,
+        ActivityKind::Timer | ActivityKind::Stopwatch | ActivityKind::Reminder => 3,
         ActivityKind::Buds => 4,
         ActivityKind::Match(_) => 5,
         ActivityKind::Volume
@@ -192,7 +195,8 @@ pub fn buds_front_ms() -> u64 {
 fn rank(p: &Presence, now_ms: u64, keep_ms: u64, buds_front: u64) -> Option<u8> {
     let age = now_ms.saturating_sub(p.changed_ms);
     match (p.kind, p.state) {
-        (ActivityKind::Timer, PresenceState::Done) => Some(0),
+        // Only present once it's due.
+        (ActivityKind::Timer, PresenceState::Done) | (ActivityKind::Reminder, _) => Some(0),
         (ActivityKind::Volume, _) if age < VOLUME_MOMENT_MS => Some(1),
         (ActivityKind::Volume, _) => None,
         (ActivityKind::Power, _) if age < power::POWER_MOMENT_MS => Some(1),
@@ -537,6 +541,16 @@ mod tests {
             p(Timer, Done, 0),
         ];
         assert_eq!(stack_order(&live, 1_000, None), vec![Timer, Stopwatch, Media(1), Buds]);
+    }
+
+    #[test]
+    fn a_due_reminder_waits_in_front_until_done() {
+        let live = [p(Media(1), Playing, 100), p(Reminder, Done, 1_000)];
+        let hours_later = 10_000_000;
+        assert_eq!(stack_order(&live, hours_later, Some((Media(1), 2_000))).first(), Some(&Reminder), "ahead of the pick");
+        assert!(urgent(&live[1], hours_later));
+        assert!(has_card(Reminder));
+        assert_eq!(settings_page_for(Reminder), 3);
     }
 
     #[test]

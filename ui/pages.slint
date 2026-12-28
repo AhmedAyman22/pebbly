@@ -791,6 +791,19 @@ export component TimerBody inherits VerticalLayout {
         sub: Store.stopwatch-on ? "sample" : "off";
         Pill { kind: 2; }
     }
+    LRow {
+        title: "Quick reminders";
+        sub: Store.reminders-on ? "type \"call Omar at 5\"" : "off";
+        lead: 1;
+        glyph: "\u{EA8F}";
+        if Store.reminders-on && Store.reminder-hotkey < 2: HorizontalLayout {
+            spacing: 4px;
+            Keycap { key: Store.reminder-hotkey == 1 ? "Ctrl" : "Win"; size: 26px; }
+            Keycap { key: "Alt"; size: 26px; }
+            Keycap { key: "Q"; size: 26px; }
+        }
+        if !Store.reminders-on || Store.reminder-hotkey == 2: Tag { text: "Off"; }
+    }
     H4 {
         title: "Presets";
         count: Store.presets.length + " durations · six at most";
@@ -878,6 +891,25 @@ export component TimerInspector inherits VerticalLayout {
             Toggle {
                 checked <=> Store.stopwatch-on;
                 toggled => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
+        title: "Reminders";
+        IRow {
+            label: "Quick reminders";
+            Toggle {
+                checked <=> Store.reminders-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.reminders-on ? 1 : 0.4;
+            label: "Shortcut";
+            Select {
+                options: ["Win + Alt + Q", "Ctrl + Alt + Q", "Off"];
+                selected <=> Store.reminder-hotkey;
+                picked(i) => { Ui.changed(); }
             }
         }
     }
@@ -2291,7 +2323,7 @@ export component FeaturesBody inherits VerticalLayout {
     }
     H4 {
         title: "Time and day";
-        count: "6 features";
+        count: "7 features";
     }
     FeatureRow {
         title: "Timer";
@@ -2304,6 +2336,12 @@ export component FeaturesBody inherits VerticalLayout {
         sub: "counts up, with laps";
         glyph: "\u{E916}";
         on <=> Store.stopwatch-on;
+    }
+    FeatureRow {
+        title: "Quick reminders";
+        sub: "type \"call Omar at 5\"";
+        glyph: "\u{EA8F}";
+        on <=> Store.reminders-on;
     }
     FeatureRow {
         title: "Clock when idle";
@@ -2475,6 +2513,7 @@ export component FeaturesInspector inherits VerticalLayout {
         Store.music-week = on;
         Store.timer-on = on;
         Store.stopwatch-on = on;
+        Store.reminders-on = on;
         Store.idle-clock = on;
         Store.weather-on = on;
         Store.brief-morning = on;

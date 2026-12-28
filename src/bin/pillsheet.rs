@@ -126,6 +126,8 @@ fn main() -> Result<()> {
         ("Played", game(Store::Epic, "Fortnite", "You played 2 h 14 min", None, art(&epic(EPIC_COVER), &s), false)),
         ("Limit", PillContent::Usage { app: "Discord".into(), text: "You passed 2 hours".into() }),
         ("Limit (long)", PillContent::Usage { app: "Visual Studio Code".into(), text: "You passed 1 hour 30 minutes".into() }),
+        ("Reminder", PillContent::Reminder { text: "call Omar".into(), when: "17:00".into() }),
+        ("Reminder (long)", PillContent::Reminder { text: "send the signed contract to the landlord".into(), when: "17:00 · +2 more".into() }),
         ("Kopyalama", transfer(TransferKind::Copy, 45, Some(130), false)),
         ("Copy (start)", transfer(TransferKind::Copy, 3, None, false)),
         ("Silme", transfer(TransferKind::Delete, 80, Some(20), false)),

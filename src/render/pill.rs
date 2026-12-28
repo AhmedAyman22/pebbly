@@ -189,6 +189,8 @@ pub enum PillContent {
     Game { key: u32, store: Store, title: String, line: String, progress: Option<f32>, art: Option<Crest>, done: bool, paused: bool },
     /// An app past its daily limit (Dijital Denge): "Discord · You passed 2 hours", for a moment.
     Usage { app: String, text: String },
+    /// A reminder's time came: its text, and when it was for.
+    Reminder { text: String, when: String },
     /// Back from a lock: "While you were away · 4 things", for a moment.
     Away { count: String },
     /// Explorer copying (moving, deleting): a ring round the circle, "Copying · 45% · 2 min";
@@ -319,7 +321,7 @@ impl PillContent {
             // "Strong wind · 65 km/h · 21:00" whole.
             PillContent::WeatherAlert { .. } => 260.0,
             PillContent::Game { .. } | PillContent::BudsOffer { .. } => 260.0,
-            PillContent::Usage { .. } => 260.0,
+            PillContent::Usage { .. } | PillContent::Reminder { .. } => 260.0,
             // "While you were away · 12 things" whole.
             PillContent::Away { .. } => 240.0,
             PillContent::Transfer { .. } => 260.0,
@@ -334,7 +336,7 @@ impl PillContent {
 
     pub fn accent(&self) -> (u8, u8, u8) {
         match self {
-            PillContent::Timer { .. } | PillContent::Stopwatch { .. } | PillContent::Volume { .. } | PillContent::Shelf { .. } => timer_accent(),
+            PillContent::Timer { .. } | PillContent::Stopwatch { .. } | PillContent::Reminder { .. } | PillContent::Volume { .. } | PillContent::Shelf { .. } => timer_accent(),
             PillContent::Media(m) => (m.accent[0], m.accent[1], m.accent[2]),
             PillContent::Buds(_) | PillContent::BudsMode(_) | PillContent::BudsOffer { .. } => BUDS_ACCENT,
             PillContent::Power { low: false, .. } => CHARGING_ACCENT,
@@ -1071,6 +1073,7 @@ fn paint_layer(
         | PillContent::WeatherAlert { .. }
         | PillContent::Game { .. }
         | PillContent::Usage { .. }
+        | PillContent::Reminder { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1123,6 +1126,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
         | PillContent::WeatherAlert { .. }
         | PillContent::Game { .. }
         | PillContent::Usage { .. }
+        | PillContent::Reminder { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1168,7 +1172,8 @@ pub fn paint_pill_content(ink: &Ink, c: &PillContent, w: f32, h: f32, s: &Scale)
         PillContent::Rain { snow, when } => paint_rain(ink, c, *snow, when, h, s),
         PillContent::WeatherAlert { kind, head, detail } => paint_alert(ink, *kind, head, detail, w, h, s),
         PillContent::Game { store, title, line, progress, art, done, paused, .. } => paint_game(ink, *store, (title, line), *progress, art.as_ref(), (*done, *paused), w, h, s),
-        PillContent::Usage { app, text } => paint_usage(ink, app, text, w, h, s),
+        PillContent::Usage { app, text } => paint_usage(ink, WELLBEING_GLYPH, c.accent(), (app, text), w, h, s),
+        PillContent::Reminder { text, when } => paint_usage(ink, &glyph(Icon::Bell).to_string(), c.accent(), (text, when), w, h, s),
         PillContent::Away { count } => paint_away(ink, c, count, w, h, s),
         PillContent::Transfer { kind, pct, detail, done } => paint_transfer(ink, *kind, *pct, detail, *done, w, h, s),
         PillContent::Capture { thumb, size } => paint_capture(ink, c, thumb.as_ref(), size, w, h, s),
@@ -1559,13 +1564,12 @@ pub const WELLBEING_ACCENT: (u8, u8, u8) = (0x2F, 0xB3, 0x7E);
 pub const WELLBEING_GLYPH: &str = "\u{E95E}";
 
 /// The heart in the green circle, then "Discord · You passed 2 hours" in the media pill's type.
-fn paint_usage(ink: &Ink, app: &str, text: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
+fn paint_usage(ink: &Ink, mark: &str, (r, g, b): (u8, u8, u8), (app, text): (&str, &str), w: f32, h: f32, s: &Scale) -> Result<()> {
     let d = |v: f32| v * s.0;
-    let (r, g, b) = WELLBEING_ACCENT;
     let circle = d(24.0);
     let dot = rect(d(4.0), ((h - circle) / 2.0).round(), circle, circle);
     ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
-    ink.text(WELLBEING_GLYPH, dot, &TextStyle::new(Face::Icons, Weight::Regular, d(13.0), white(1.0)).centered())?;
+    ink.text(mark, dot, &TextStyle::new(Face::Icons, Weight::Regular, d(13.0), white(1.0)).centered())?;
     let head = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0)).ellipsis();
     let rest = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).ellipsis();
     let (x, room) = (d(36.0), w - d(36.0) - d(14.0));
@@ -2152,4 +2156,4 @@ mod tests {
         let odd = compact_layout(&media, &Scale(1.25 * 0.875));
         assert_eq!(odd.pill_w, odd.pill_h);
     }
-}
+}

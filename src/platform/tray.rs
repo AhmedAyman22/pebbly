@@ -20,6 +20,7 @@ pub const MENU_BRIEF: u32 = 9;
 pub const MENU_WELLBEING: u32 = 10;
 pub const MENU_MUSIC: u32 = 11;
 pub const MENU_QUESTION: u32 = 12;
+pub const MENU_REMINDER: u32 = 30;
 
 const TRAY_ID: u32 = 1;
 
@@ -115,6 +116,7 @@ pub fn show_menu(owner: HWND, autostart: bool, match_items: bool, update: Option
             (s.wellbeing_on, MENU_WELLBEING, "Digital Wellbeing"),
             (s.music_week, MENU_MUSIC, "The week's music"),
             (s.question_on, MENU_QUESTION, "Ask Claude"),
+            (s.reminders_on, MENU_REMINDER, "New reminder"),
             (s.timer_enabled, MENU_TIMER, "Start a timer"),
             (s.stopwatch_enabled, MENU_STOPWATCH, "Start the stopwatch"),
         ] {

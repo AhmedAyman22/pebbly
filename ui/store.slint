@@ -135,6 +135,9 @@ export global Store {
     // Timer and stopwatch
     in-out property <bool> timer-on: true;
     in-out property <bool> stopwatch-on: true;
+    /// Typed reminders, and their card's shortcut: Win+Alt+Q, Ctrl+Alt+Q, off.
+    in-out property <bool> reminders-on: true;
+    in-out property <int> reminder-hotkey: 0;
     in-out property <[string]> sounds;
     /// Short sounds for a goal of a followed team, and the one picked.
     in-out property <[string]> goal-sounds;

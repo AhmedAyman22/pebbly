@@ -61,6 +61,8 @@ pub enum UiEvent {
     Char(u16),
     /// The question card's shortcut.
     QuestionHotkey,
+    /// The reminder card's shortcut.
+    ReminderHotkey,
     /// Claude's answer moved on (its mailbox has it).
     Question,
     /// The tray icon was clicked.
@@ -461,7 +463,11 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
             LRESULT(0)
         }
         WM_HOTKEY => {
-            push_event(if wp.0 as i32 == super::hotkey::QUESTION_ID { UiEvent::QuestionHotkey } else { UiEvent::Hotkey });
+            push_event(match wp.0 as i32 {
+                super::hotkey::QUESTION_ID => UiEvent::QuestionHotkey,
+                super::hotkey::REMINDER_ID => UiEvent::ReminderHotkey,
+                _ => UiEvent::Hotkey,
+            });
             LRESULT(0)
         }
         WM_WTSSESSION_CHANGE => {

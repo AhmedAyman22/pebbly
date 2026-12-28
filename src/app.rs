@@ -91,7 +91,7 @@ use crate::platform::audio::{
 };
 use crate::platform::autostart::{autostart_enabled, follow_exe, set_autostart};
 use crate::platform::fullscreen::{foreground_exe, fullscreen_now, monitor_of, never_fullscreen, ForegroundMoveHook};
-use crate::platform::hotkey::{register_hotkey, register_question_hotkey};
+use crate::platform::hotkey::{register_hotkey, register_question_hotkey, register_reminder_hotkey};
 use crate::activities::question::{lines_estimate, plain, Edit as FieldEdit, Field};
 use crate::activities::question_worker::{AskBox, AskMailbox, AskState, AskWorker};
 use crate::render::card::{QuestionCard, QuestionShow};
@@ -101,10 +101,11 @@ use crate::activities::buds_nearby_worker::NearbyWorker;
 
 mod buds_offer;
 mod buds_ui;
+mod reminders_ui;
 use crate::platform::dragdrop::{self, DropZone};
 use crate::platform::log::log;
 use crate::platform::taskbar::{self, ItemsMailbox};
-use crate::platform::tray::{MENU_MUSIC, MENU_QUESTION, MENU_WELLBEING,
+use crate::platform::tray::{MENU_MUSIC, MENU_QUESTION, MENU_REMINDER, MENU_WELLBEING,
     create_tray, remove_tray, show_menu, MENU_AUTOSTART, MENU_BRIEF, MENU_MATCH_HIDE, MENU_MATCH_OPEN, MENU_QUIT, MENU_SETTINGS, MENU_STOPWATCH, MENU_TIMER, MENU_UPDATE,
 };
 use crate::platform::windows::{post_buds, post_effects_changed, post_matches, post_media, watch_foreground, CardEvent, CardWindow, MainWindow, PillEvent, PillWindow, UiEvent};
@@ -223,18 +224,20 @@ enum OpenCard {
     Music,
     /// A quick question to Claude.
     Question,
+    /// A new reminder, typed.
+    Remind,
 }
 
 impl OpenCard {
-    /// Grows out of the pill and shrinks back into it (the picker and the question card, opened
-    /// by a shortcut, slide up on their own).
+    /// Grows out of the pill and shrinks back into it (the cards that take the keyboard,
+    /// opened by a shortcut, slide up on their own).
     fn grows_from_pill(self) -> bool {
         !self.takes_keys()
     }
 
     /// Takes the keyboard: focused while open, and not closed by the mouse leaving.
     fn takes_keys(self) -> bool {
-        matches!(self, OpenCard::Picker | OpenCard::Question)
+        matches!(self, OpenCard::Picker | OpenCard::Question | OpenCard::Remind)
     }
 }
 
@@ -807,6 +810,7 @@ pub struct App {
     timer: Option<TimerSlot>,
     stopwatch: Option<StopwatchSlot>,
     picker: PickerState,
+    reminders: reminders_ui::ReminderSlot,
     fullscreen: bool,
     done_pending: bool,
     move_hook: ForegroundMoveHook,
@@ -1036,6 +1040,9 @@ impl App {
         if let Err(e) = register_question_hotkey(main.hwnd, settings::current().question_key()) {
             log(&format!("question shortcut is taken by another app: {e:?}"));
         }
+        if let Err(e) = register_reminder_hotkey(main.hwnd, settings::current().reminder_key()) {
+            log(&format!("reminder shortcut is taken by another app: {e:?}"));
+        }
         // Transparency effects on/off (also flips with Energy Saver); raised on a worker thread.
         let ui_settings = UISettings::new().ok();
         if let Some(settings) = &ui_settings {
@@ -1124,6 +1131,7 @@ impl App {
             timer: None,
             stopwatch: None,
             picker: PickerState::default(),
+            reminders: reminders_ui::ReminderSlot::load(),
             fullscreen: false,
             done_pending: false,
             move_hook: ForegroundMoveHook::default(),
@@ -1331,6 +1339,7 @@ impl App {
             self.ui.card_window.set_focusable(false);
         }
         self.leave_question();
+        self.leave_remind();
         self.leave_output_page();
         self.leave_buds_card();
         self.ui.card_window.hide();
@@ -1365,6 +1374,9 @@ impl App {
         self.refresh()?;
         if pending && self.open.is_none() && self.timer.is_some() {
             self.open_card(OpenCard::Activity(ActivityKind::Timer), false)?;
+        }
+        if std::mem::take(&mut self.reminders.pending) && self.open.is_none() {
+            self.open_card(OpenCard::Activity(ActivityKind::Reminder), false)?;
         }
         Ok(())
     }
@@ -1481,6 +1493,7 @@ impl App {
             let state = if slot.w.state() == RunState::Running { PresenceState::Running } else { PresenceState::Paused };
             p.push(Presence { kind: ActivityKind::Stopwatch, state, changed_ms: slot.changed_ms });
         }
+        p.extend(self.reminder_presence());
         let hidden = |m: &MediaSnapshot| s.media_hidden_apps.iter().any(|a| m.app_id.eq_ignore_ascii_case(a));
         for m in self.media.iter().filter(|m| s.media_enabled && !hidden(m)) {
             let state = if m.playing { PresenceState::Playing } else { PresenceState::Paused };
@@ -1901,6 +1914,7 @@ impl App {
                 text: format_elapsed(slot.w.elapsed_ms(now)),
                 paused: slot.w.state() == RunState::Paused,
             }),
+            ActivityKind::Reminder => self.reminder_pill(),
             // With synced lines, the one on takes the title's place (between lines, the title).
             ActivityKind::Media(id) => self.media_of(id).map(|m| {
                 let mut shown = styled(m.clone());
@@ -1975,6 +1989,8 @@ impl App {
             OpenCard::Away => self.away.as_ref().map(|r| CardContent::Away(Box::new(self.away_card_shown(r)))),
             OpenCard::Music => Some(CardContent::Music(Box::new(self.music_card()))),
             OpenCard::Question => Some(CardContent::Question(Box::new(self.question_card()))),
+            OpenCard::Remind => Some(CardContent::Remind(Box::new(self.remind_card()))),
+            OpenCard::Activity(ActivityKind::Reminder) => self.reminder_card(),
             OpenCard::Activity(ActivityKind::Timer) => self.timer.as_ref().map(|slot| {
                 let state = slot.t.state(now);
                 let done = state == RunState::Done;
@@ -2571,6 +2587,7 @@ impl App {
             self.shelf_status = None;
         }
         let open_done_card = self.check_done(now);
+        let open_reminder = self.check_reminders(now);
         if let Some((kind, _)) = self.user_front {
             if !self.presences(now).iter().any(|p| p.kind == kind) {
                 self.user_front = None;
@@ -2651,6 +2668,9 @@ impl App {
         if open_done_card && self.open.is_none() {
             self.open_card(OpenCard::Activity(ActivityKind::Timer), false)?;
         }
+        if open_reminder && self.open.is_none() {
+            self.open_card(OpenCard::Activity(ActivityKind::Reminder), false)?;
+        }
         self.follow_island(now)?;
         self.schedule_tick(now);
         self.follow_waveform()?;
@@ -2695,6 +2715,7 @@ impl App {
     fn island_since(&self, kind: ActivityKind) -> Option<u64> {
         match kind {
             ActivityKind::Timer => self.timer.as_ref().map(|t| t.changed_ms),
+            ActivityKind::Reminder => Some(self.reminders.changed_ms),
             ActivityKind::Match(key) => self.match_of(key).and_then(|m| self.match_moments.get(&m.id)).map(|(_, at)| *at),
             ActivityKind::Live(key) => self.live.get(key).map(|i| i.changed_ms),
             ActivityKind::WeatherAlert => self.alert_moment.map(|(_, at)| at),
@@ -2797,6 +2818,10 @@ impl App {
                     sooner(1000 - slot.w.elapsed_ms(now) % 1000 + 5);
                 }
             }
+        }
+        // Looked at once a minute at least (the tick's limit), so a changed clock is noticed.
+        if let Some(ms) = self.reminders.next_in_ms() {
+            sooner(ms + 5);
         }
         if let Some((_, at)) = self.buds_mode_moment {
             let age = now.saturating_sub(at);
@@ -3016,6 +3041,8 @@ impl App {
             CardAction::TimerPause | CardAction::TimerResume => self.toggle_pause(ActivityKind::Timer),
             CardAction::StopwatchPause | CardAction::StopwatchResume => self.toggle_pause(ActivityKind::Stopwatch),
             CardAction::TimerClose => self.timer = None,
+            CardAction::ReminderDone(id) => self.drop_reminder(id),
+            CardAction::ReminderSnooze(id) => self.snooze_reminder(id),
             CardAction::BriefMatch(i) => {
                 let picked = pick_matches(&self.matches, unix_now(), now, tz_offset_s(), &self.hidden_matches);
                 if let Some(url) = picked.get(i).and_then(|b| self.matches.iter().find(|m| m.id == b.id)).and_then(|m| m.url.clone()) {
@@ -3527,6 +3554,11 @@ impl App {
                 log(&format!("question shortcut is taken by another app: {e:?}"));
             }
         }
+        if new.reminder_key() != old.reminder_key() {
+            if let Err(e) = register_reminder_hotkey(self.main.hwnd, new.reminder_key()) {
+                log(&format!("reminder shortcut is taken by another app: {e:?}"));
+            }
+        }
         if new.accent_from_wallpaper && !old.accent_from_wallpaper {
             self.check_wallpaper();
         }
@@ -3825,17 +3857,21 @@ impl App {
         }
     }
 
-    /// The question card opens (from the shortcut, the tray or Ctrl and a click on the pill), in
-    /// place of a card that's out; open, it closes.
+    /// The question card, from the shortcut, the tray or Ctrl and a click on the pill.
     fn open_question(&mut self) -> Result<()> {
+        self.open_typing(OpenCard::Question)
+    }
+
+    /// A card to type into opens in place of a card that's out; open, it closes.
+    fn open_typing(&mut self, which: OpenCard) -> Result<()> {
         match (self.open, self.card_state) {
-            (Some(OpenCard::Question), CardState::Open | CardState::Opening) => self.close_card(),
-            // One still closing goes at once: its morph's end would find the question card.
+            (Some(open), CardState::Open | CardState::Opening) if open == which => self.close_card(),
+            // One still closing goes at once: its morph's end would find the new card.
             (Some(_), CardState::Open | CardState::Opening | CardState::Closing) => {
                 self.hide_card_now()?;
-                self.open_card(OpenCard::Question, false)
+                self.open_card(which, false)
             }
-            _ => self.open_card(OpenCard::Question, false),
+            _ => self.open_card(which, false),
         }
     }
 
@@ -3887,6 +3923,15 @@ impl App {
         if matches!(self.question_seen.state, AskState::Thinking | AskState::Writing) {
             self.question_worker.stop();
             self.question_seen = AskBox::default();
+        }
+    }
+
+    /// The reminder card closing: the caret stops (what's typed stays for the next time).
+    fn leave_remind(&mut self) {
+        if self.open == Some(OpenCard::Remind) {
+            unsafe {
+                let _ = KillTimer(Some(self.main.hwnd), TIMER_CARET);
+            }
         }
     }
 
@@ -4355,7 +4400,7 @@ impl App {
         } else if by_pointer {
             self.arm_leave();
         }
-        if which == OpenCard::Question {
+        if matches!(which, OpenCard::Question | OpenCard::Remind) {
             self.question_caret = true;
             unsafe { SetTimer(Some(self.main.hwnd), TIMER_CARET, CARET_BLINK_MS, None) };
         }
@@ -4378,6 +4423,7 @@ impl App {
         }
         self.card_hover = false;
         self.leave_question();
+        self.leave_remind();
         self.leave_output_page();
         self.leave_buds_card();
         self.ui.card_window.hide_hit();
@@ -4494,6 +4540,7 @@ impl App {
             MENU_WELLBEING => self.open_card(OpenCard::Wellbeing, false),
             MENU_MUSIC => self.open_card(OpenCard::Music, false),
             MENU_QUESTION => self.open_question(),
+            MENU_REMINDER => self.open_typing(OpenCard::Remind),
             MENU_TIMER => {
                 self.picker.stopwatch_tab = false;
                 self.open_card(OpenCard::Picker, false)
@@ -4824,11 +4871,13 @@ impl App {
             UiEvent::ShelfTool => self.take_tools(),
             UiEvent::Transfer => self.take_transfer(),
             UiEvent::QuestionHotkey => self.open_question(),
+            UiEvent::ReminderHotkey => self.open_typing(OpenCard::Remind),
             UiEvent::Char(unit) if self.open == Some(OpenCard::Question) => self.question_key(unit),
+            UiEvent::Char(unit) if self.open == Some(OpenCard::Remind) => self.remind_key(unit),
             UiEvent::Char(unit) if self.queue_search.is_some() => self.search_key(unit),
             UiEvent::Question => self.take_question(),
             UiEvent::Timer(TIMER_CARET) => {
-                if (self.open == Some(OpenCard::Question) || self.queue_search.is_some()) && self.card_state != CardState::Closing {
+                if (matches!(self.open, Some(OpenCard::Question | OpenCard::Remind)) || self.queue_search.is_some()) && self.card_state != CardState::Closing {
                     self.question_caret = !self.question_caret;
                     return self.refresh();
                 }
