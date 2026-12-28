@@ -83,7 +83,7 @@ use crate::platform::updater::{state as updater_state, Progress, UpdateMailbox, 
 use crate::update::{newer, UpdateState};
 use crate::activities::weather_worker::{WeatherMailbox, WeatherWorker};
 use crate::activities::media::app_accent;
-use crate::settings::{self, CardSize, PillSize, Settings, TrayClick};
+use crate::settings::{self, CardSize, PillSize, Profile, Settings, TrayClick};
 use crate::platform::audio::{
     PeakMeter,
     default_output_level, default_output_name, list_outputs, output_muted, output_volume, picker_order, set_default_output, set_output_mute, set_output_volume,
@@ -106,7 +106,7 @@ mod sakinah_ui;
 use crate::platform::dragdrop::{self, DropZone};
 use crate::platform::log::log;
 use crate::platform::taskbar::{self, ItemsMailbox};
-use crate::platform::tray::{MENU_JIRA, MENU_MUSIC, MENU_QUESTION, MENU_WELLBEING,
+use crate::platform::tray::{MENU_JIRA, MENU_MUSIC, MENU_PROFILE, MENU_QUESTION, MENU_WELLBEING,
     create_tray, remove_tray, show_menu, MENU_AUTOSTART, MENU_BRIEF, MENU_MATCH_HIDE, MENU_MATCH_OPEN, MENU_QUIT, MENU_SETTINGS, MENU_STOPWATCH, MENU_TIMER, MENU_UPDATE,
 };
 use crate::platform::windows::{post_buds, post_effects_changed, post_matches, post_media, watch_foreground, CardEvent, CardWindow, MainWindow, PillEvent, PillWindow, UiEvent};
@@ -431,6 +431,12 @@ fn match_key(m: &MatchSnapshot) -> u32 {
 
 fn match_id_key(id: &str) -> u32 {
     id.parse::<u64>().map(|v| v as u32).unwrap_or_else(|_| live_key(id))
+}
+
+/// Whether the quiet hours are on now.
+fn quiet_now() -> bool {
+    let s = settings::current();
+    s.quiet_on && s.quiet_at(((unix_now() + tz_offset_s()).rem_euclid(86_400) / 60) as u32)
 }
 
 fn unix_now() -> i64 {
@@ -1476,10 +1482,12 @@ impl App {
         if !s.enabled {
             return p;
         }
+        let quiet = quiet_now();
         if let Some(slot) = self.timer.as_ref().filter(|_| s.timer_enabled) {
             let state = match slot.t.state(now) {
                 RunState::Running => PresenceState::Running,
                 RunState::Paused => PresenceState::Paused,
+                RunState::Done if quiet && !s.quiet_timer => PresenceState::Paused,
                 RunState::Done => PresenceState::Done,
             };
             p.push(Presence { kind: ActivityKind::Timer, state, changed_ms: slot.changed_ms });
@@ -1567,7 +1575,7 @@ impl App {
             p.push(Presence { kind: ActivityKind::Privacy, state: PresenceState::Running, changed_ms: self.privacy_ms });
         }
         if let Some((b, connected_ms)) = self.buds.as_ref().filter(|_| s.buds_enabled) {
-            let presence = match self.buds_mode_moment.filter(|(_, at)| now.saturating_sub(*at) < BUDS_MODE_MOMENT_MS) {
+            let presence = match self.buds_mode_moment.filter(|(_, at)| !quiet && now.saturating_sub(*at) < BUDS_MODE_MOMENT_MS) {
                 Some((_, at)) => Presence { kind: ActivityKind::Buds, state: PresenceState::Moment, changed_ms: at },
                 None => Presence { kind: ActivityKind::Buds, state: PresenceState::Connected { battery_low: is_low(b) }, changed_ms: *connected_ms },
             };
@@ -1587,6 +1595,9 @@ impl App {
                 PresenceState::MatchUpcoming
             };
             p.push(Presence { kind: ActivityKind::Match(match_key(m)), state, changed_ms: 0 });
+        }
+        if quiet {
+            crate::activities::quieten(&mut p);
         }
         // Nothing else: the clock (and the weather) instead of an empty taskbar spot. With other
         // things on, the weather waits at the back of the stack.
@@ -1614,7 +1625,7 @@ impl App {
     }
 
     fn active_moment(&self, m: &MatchSnapshot, now: u64) -> Option<Moment> {
-        let (moment, at) = self.match_moments.get(&m.id)?;
+        let (moment, at) = self.match_moments.get(&m.id).filter(|_| !quiet_now())?;
         let lasts = if matches!(moment, Moment::Goal(_)) { GOAL_MOMENT_MS } else { CARD_MOMENT_MS };
         (now.saturating_sub(*at) < lasts).then_some(*moment)
     }
@@ -1839,7 +1850,8 @@ impl App {
             let _ = KillTimer(Some(self.main.hwnd), TIMER_BRIEF_WAIT);
         }
         self.brief_wait = None;
-        if !should_auto_open(s.brief_morning, due_now, self.fullscreen, self.card_state != CardState::Closed) {
+        // In the quiet hours the day's brief waits for the next unlock after them.
+        if quiet_now() || !should_auto_open(s.brief_morning, due_now, self.fullscreen, self.card_state != CardState::Closed) {
             return Ok(());
         }
         self.open_card(OpenCard::Brief, false)?;
@@ -2548,10 +2560,11 @@ impl App {
         slot.changed_ms = now;
         self.note_away("timer".into(), AwayKind::Timer, away::timer_done().into());
         let s = settings::current();
-        if s.timer_sound != "none" {
+        let quiet = quiet_now() && !s.quiet_timer;
+        if s.timer_sound != "none" && !quiet {
             play_windows_sound(&s.timer_sound);
         }
-        if !s.timer_done_open_card {
+        if !s.timer_done_open_card || quiet {
             false
         } else if should_show_done_card(self.fullscreen) {
             true
@@ -3308,7 +3321,7 @@ impl App {
                         continue;
                     }
                     log(&format!("match {}: moment {moment:?}", new.id));
-                    if let Some(sound) = goal_sound(moment, new.followed, &s.match_goal_sound) {
+                    if let Some(sound) = goal_sound(moment, new.followed, &s.match_goal_sound).filter(|_| !quiet_now()) {
                         play_windows_sound(sound);
                     }
                     self.match_moments.insert(new.id.clone(), (moment, now));
@@ -3470,6 +3483,10 @@ impl App {
                 crate::platform::ipc::Command::Live(m) if settings::current().live_enabled && push_id_ok(&m.id) => self.live.apply(*m, now),
                 crate::platform::ipc::Command::Live(_) => {}
                 crate::platform::ipc::Command::Update => self.updater.apply(),
+                crate::platform::ipc::Command::SpotifySignOut => {
+                    spotify::sign_out();
+                    self.leave_spotify();
+                }
                 crate::platform::ipc::Command::AskGone { id } => self.live.drop_ask(&id),
                 // Ours to send, never to take.
                 crate::platform::ipc::Command::Answer { .. } => {}
@@ -3518,6 +3535,17 @@ impl App {
     }
 
     // ---- settings -----------------------------------------------------------------------------
+
+    /// Spotify turned off or signed out: an open card goes back to the plain player.
+    fn leave_spotify(&mut self) {
+        self.leave_search();
+        self.queue_page = None;
+        if self.page_pending == Some(SubPage::Queue) {
+            self.page_pending = Some(SubPage::Player);
+        }
+        self.spotify_volume = None;
+        self.spotify_volume_open = false;
+    }
 
     /// The settings window saved: read the file again and apply what changed, live.
     fn reload_settings(&mut self) -> Result<()> {
@@ -3569,14 +3597,7 @@ impl App {
             self.check_wallpaper();
         }
         if old.spotify_on && !new.spotify_on {
-            // An open card goes back to the plain player.
-            self.leave_search();
-            self.queue_page = None;
-            if self.page_pending == Some(SubPage::Queue) {
-                self.page_pending = Some(SubPage::Player);
-            }
-            self.spotify_volume = None;
-            self.spotify_volume_open = false;
+            self.leave_spotify();
         }
         self.follow_api();
         if needs_rebuild(&old, &new) {
@@ -4555,6 +4576,15 @@ impl App {
                 }
                 settings::install(s.clone());
                 set_autostart(s.autostart)
+            }
+            id if (MENU_PROFILE..MENU_PROFILE + Profile::ALL.len() as u32).contains(&id) => {
+                // Over the file: the settings window may have just saved.
+                let mut s = settings::try_load().unwrap_or_else(|| (*settings::current()).clone());
+                s.switch_profile(Profile::ALL[(id - MENU_PROFILE) as usize]);
+                if let Err(e) = settings::save(&s) {
+                    log(&format!("settings save: {e:?}"));
+                }
+                self.reload_settings()
             }
             MENU_SETTINGS => {
                 open_settings();

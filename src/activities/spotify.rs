@@ -839,6 +839,36 @@ fn load_refresh() -> Option<String> {
     String::from_utf8(unprotect(&sealed)?).ok()
 }
 
+/// Whether a login is kept.
+pub fn signed_in() -> bool {
+    token_path().exists()
+}
+
+/// Signs out: deletes the login and what was learned of the user's Spotify, here and on disk.
+pub fn sign_out() {
+    for path in [token_path(), state_path()] {
+        if let Err(e) = std::fs::remove_file(&path) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                log(&format!("spotify: could not delete {}: {e}", path.display()));
+            }
+        }
+    }
+    if let Ok(mut t) = TOKEN.lock() {
+        *t = None;
+    }
+    if let Ok(mut p) = PLAYER.lock() {
+        *p = None;
+    }
+    if let Ok(mut r) = REMEMBERED.lock() {
+        *r = None;
+    }
+    if let Ok(mut q) = QUEUE.lock() {
+        *q = Queue::default();
+    }
+    clear_search();
+    log("spotify: signed out");
+}
+
 /// Encrypts for this Windows account (DPAPI): the file is useless on another account or machine.
 pub(crate) fn protect(data: &[u8]) -> Option<Vec<u8>> {
     use windows::Win32::Security::Cryptography::{CryptProtectData, CRYPT_INTEGER_BLOB};

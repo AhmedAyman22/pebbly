@@ -80,6 +80,9 @@ impl App {
             let _ = KillTimer(Some(self.main.hwnd), TIMER_BUDS_OFFER);
         }
         let now = now_ms();
+        if super::quiet_now() {
+            return Ok(());
+        }
         if !should_offer(self.buds_linked || self.buds.is_some(), self.buds_offer.and_then(|o| o.at(now)), self.buds_offer_last, now) {
             return Ok(());
         }

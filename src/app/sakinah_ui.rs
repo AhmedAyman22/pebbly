@@ -88,7 +88,8 @@ impl App {
             (self.sakinah.moment, self.sakinah.reminder, self.sakinah.pending) = (None, None, false);
             return;
         }
-        let present = !self.away_log.locked();
+        // Held back by the quiet hours, a reminder waits as it does for a locked PC.
+        let present = !self.away_log.locked() && (s.quiet_prayer || !quiet_now());
         let slots = self.sakinah.times.take();
         let said = slots.as_ref().map(|t| self.sakinah.ledger.poll(&t.4, utc, &Wants::of(&s), present)).unwrap_or_default();
         self.sakinah.times = slots;

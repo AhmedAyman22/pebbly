@@ -1,6 +1,7 @@
 //! Everything the user can configure, stored as JSON in %APPDATA%\Pebbly\settings.json and
 //! shared with the settings window (`pebbly-settings.exe`), which tells the app to reload.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
@@ -35,6 +36,97 @@ pub enum TrayClick {
     Picker,
     Settings,
 }
+
+/// A set of the features' switches, picked from the tray. Each keeps its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Profile {
+    /// The switches as the user set them, before any other profile.
+    Mine,
+    Work,
+    Gaming,
+    Minimal,
+}
+
+impl Profile {
+    pub const ALL: [Profile; 4] = [Profile::Mine, Profile::Work, Profile::Gaming, Profile::Minimal];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Profile::Mine => "My setup",
+            Profile::Work => "Work",
+            Profile::Gaming => "Gaming",
+            Profile::Minimal => "Minimal",
+        }
+    }
+
+    /// What it turns off of the user's own setup the first time it's picked. The screen time and
+    /// the week's music only count in the background: a gap would spoil them, so they stay.
+    fn turns_off(self) -> &'static [&'static str] {
+        match self {
+            Profile::Mine => &[],
+            Profile::Work => &["match", "games_downloads", "games_playtime", "island", "lyrics"],
+            Profile::Gaming => &["brief", "away", "weather", "shelf", "transfer", "question", "jira"],
+            Profile::Minimal => &[
+                "spotify", "lyrics", "weather", "brief", "away", "match", "games_downloads", "games_playtime", "island", "shelf", "capture", "transfer", "question", "live",
+                "power", "buds", "headsets", "jira",
+            ],
+        }
+    }
+}
+
+/// What can lead the pill, for the user's own order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PillGroup {
+    Timer,
+    Match,
+    Music,
+    Live,
+    Games,
+    Files,
+    Headphones,
+    Privacy,
+}
+
+impl PillGroup {
+    /// Close to the automatic order.
+    pub const ALL: [PillGroup; 8] =
+        [PillGroup::Timer, PillGroup::Match, PillGroup::Music, PillGroup::Live, PillGroup::Games, PillGroup::Files, PillGroup::Headphones, PillGroup::Privacy];
+}
+
+/// The features' main switches by name, as a profile keeps them. App notifications aren't here:
+/// only the user turns those on. A profile saved before a feature came leaves it as it is.
+type Switch = (&'static str, fn(&mut Settings) -> &mut bool);
+const SWITCHES: [Switch; 27] = [
+    ("media", |s| &mut s.media_enabled),
+    ("spotify", |s| &mut s.spotify_on),
+    ("lyrics", |s| &mut s.media_lyrics),
+    ("music_week", |s| &mut s.music_week),
+    ("timer", |s| &mut s.timer_enabled),
+    ("stopwatch", |s| &mut s.stopwatch_enabled),
+    ("clock", |s| &mut s.idle_clock),
+    ("weather", |s| &mut s.weather_on),
+    ("brief", |s| &mut s.brief_morning),
+    ("away", |s| &mut s.away_summary),
+    ("match", |s| &mut s.match_enabled),
+    ("games_downloads", |s| &mut s.games_downloads),
+    ("games_playtime", |s| &mut s.games_playtime),
+    ("island", |s| &mut s.island_on),
+    ("shelf", |s| &mut s.shelf_on),
+    ("capture", |s| &mut s.capture_moment),
+    ("transfer", |s| &mut s.transfer_on),
+    ("question", |s| &mut s.question_on),
+    ("live", |s| &mut s.live_enabled),
+    ("volume", |s| &mut s.volume_moment),
+    ("power", |s| &mut s.power_moment),
+    ("privacy", |s| &mut s.privacy_on),
+    ("buds", |s| &mut s.buds_enabled),
+    ("headsets", |s| &mut s.headsets_on),
+    ("wellbeing", |s| &mut s.wellbeing_on),
+    ("sakinah", |s| &mut s.sakinah_on),
+    ("jira", |s| &mut s.jira_on),
+];
 
 /// What a long press on the Buds does when their touch and hold is the PC's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,12 +286,27 @@ pub struct Settings {
     pub tray_left_click: TrayClick,
     pub card_close_on_leave: bool,
     pub card_leave_close_ms: u32,
+    /// The profile in use, and the switches each one had when it was left.
+    pub profile: Profile,
+    pub profile_switches: BTreeMap<Profile, BTreeMap<String, bool>>,
+    /// Quiet hours: no moments, cards opening by themselves or sounds, from and to these minutes
+    /// of the day (local time; past midnight when `from` is later).
+    pub quiet_on: bool,
+    pub quiet_from_min: u32,
+    pub quiet_to_min: u32,
+    /// A timer still rings then: the user started it.
+    pub quiet_timer: bool,
+    /// Sakinah's prayer reminders come in the quiet hours too: Fajr is often in them.
+    pub quiet_prayer: bool,
     // Appearance
     /// Moves the pill (and its cards) right (+) or left (−) of where v1 puts it.
     pub pill_offset_dip: i32,
     pub pill_size: PillSize,
     pub pill_opacity_pct: u8,
     pub pill_slivers: bool,
+    /// The user's own order of what leads the pill, instead of the automatic one.
+    pub pill_order_on: bool,
+    pub pill_order: Vec<PillGroup>,
     pub card_size: CardSize,
     pub card_blur: bool,
     pub material_darkness_pct: u8,
@@ -410,10 +517,19 @@ impl Default for Settings {
             tray_left_click: TrayClick::Picker,
             card_close_on_leave: true,
             card_leave_close_ms: 600,
+            profile: Profile::Mine,
+            profile_switches: BTreeMap::new(),
+            quiet_on: false,
+            quiet_from_min: 22 * 60,
+            quiet_to_min: 7 * 60,
+            quiet_timer: true,
+            quiet_prayer: true,
             pill_offset_dip: 0,
             pill_size: PillSize::Standard,
             pill_opacity_pct: 92,
             pill_slivers: true,
+            pill_order_on: false,
+            pill_order: PillGroup::ALL.to_vec(),
             card_size: CardSize::Large,
             card_blur: true,
             material_darkness_pct: 35,
@@ -536,6 +652,16 @@ impl Settings {
         self.brief_name = self.brief_name.trim().chars().take(24).collect::<String>().trim_end().to_string();
         self.card_leave_close_ms = self.card_leave_close_ms.clamp(200, 3000);
         self.claude_ask_wait_s = self.claude_ask_wait_s.clamp(10, 300);
+        self.quiet_from_min %= 24 * 60;
+        self.quiet_to_min %= 24 * 60;
+        // Every group once: the ones a hand edit left out go last.
+        let mut order: Vec<PillGroup> = Vec::new();
+        for g in self.pill_order.iter().copied().chain(PillGroup::ALL) {
+            if !order.contains(&g) {
+                order.push(g);
+            }
+        }
+        self.pill_order = order;
         self.pill_offset_dip = self.pill_offset_dip.clamp(-200, 200);
         self.pill_opacity_pct = self.pill_opacity_pct.clamp(70, 100);
         self.material_darkness_pct = self.material_darkness_pct.clamp(10, 60);
@@ -580,6 +706,41 @@ impl Settings {
             self.settings_page = 0;
         }
         self
+    }
+
+    /// Whether `minute` of the day is in the quiet hours.
+    pub fn quiet_at(&self, minute: u32) -> bool {
+        let (from, to) = (self.quiet_from_min, self.quiet_to_min);
+        self.quiet_on && if from <= to { (from..to).contains(&minute) } else { minute >= from || minute < to }
+    }
+
+    /// The features' switches as they are now.
+    pub fn switches(&self) -> BTreeMap<String, bool> {
+        let mut s = self.clone();
+        SWITCHES.iter().map(|(name, of)| (name.to_string(), *of(&mut s))).collect()
+    }
+
+    /// Leaves the profile in use (which keeps its switches) for `to`: its switches as it was last
+    /// left, or the first time, the user's own setup with a few features off. So a profile never
+    /// turns on something the user had turned off.
+    pub fn switch_profile(&mut self, to: Profile) {
+        if to == self.profile {
+            return;
+        }
+        self.profile_switches.insert(self.profile, self.switches());
+        let set = self.profile_switches.get(&to).cloned().unwrap_or_else(|| {
+            let mut mine = self.profile_switches.get(&Profile::Mine).cloned().unwrap_or_else(|| self.switches());
+            for name in to.turns_off() {
+                mine.insert(name.to_string(), false);
+            }
+            mine
+        });
+        for (name, of) in SWITCHES {
+            if let Some(on) = set.get(name) {
+                *of(self) = *on;
+            }
+        }
+        self.profile = to;
     }
 
     /// The question card's shortcut, none while Ask Claude is off.
@@ -954,6 +1115,60 @@ mod tests {
         let s = parse(r#"{"sakinah_on": true, "sakinah_language": "arabic", "sakinah_method": "umm_al_qura", "sakinah_adjust_min": [0, 90, 0, -2, 0], "sakinah_before_min": 0}"#);
         assert_eq!((s.sakinah_language, s.sakinah_method), (SakinahLanguage::Arabic, PrayerMethod::UmmAlQura));
         assert_eq!((s.sakinah_adjust_min, s.sakinah_before_min), ([0, 30, 0, -2, 0], 1));
+    }
+
+    #[test]
+    fn quiet_hours_go_past_midnight() {
+        let night = Settings { quiet_on: true, ..Settings::default() };
+        assert!(night.quiet_at(22 * 60) && night.quiet_at(0) && night.quiet_at(6 * 60 + 59));
+        assert!(!night.quiet_at(7 * 60) && !night.quiet_at(21 * 60 + 59));
+        let noon = Settings { quiet_from_min: 12 * 60, quiet_to_min: 13 * 60, ..night.clone() };
+        assert!(noon.quiet_at(12 * 60) && !noon.quiet_at(13 * 60) && !noon.quiet_at(0));
+        let none = Settings { quiet_from_min: 60, quiet_to_min: 60, ..night.clone() };
+        assert!(!none.quiet_at(60), "from and to alike: no quiet hours");
+        assert!(!Settings { quiet_on: false, ..night }.quiet_at(0));
+    }
+
+    #[test]
+    fn a_profile_never_turns_on_what_was_off_and_the_users_setup_comes_back() {
+        let mut s = Settings { spotify_on: false, weather_on: false, api_enabled: true, ..Settings::default() };
+        let mine = s.switches();
+        s.switch_profile(Profile::Work);
+        assert!(!s.match_enabled && !s.island_on && !s.spotify_on && !s.weather_on && s.media_enabled);
+        s.switch_profile(Profile::Gaming);
+        assert!(s.match_enabled && s.island_on && !s.spotify_on && !s.question_on, "from the user's setup, not from Work's");
+        s.switch_profile(Profile::Minimal);
+        assert!(s.api_enabled && s.music_week && s.wellbeing_on, "app notifications and the counting stay as they are");
+        s.switch_profile(Profile::Mine);
+        assert_eq!(s.switches(), mine);
+    }
+
+    #[test]
+    fn a_profile_keeps_what_the_user_changes_in_it() {
+        let mut s = Settings::default();
+        s.switch_profile(Profile::Work);
+        s.match_enabled = true;
+        s.switch_profile(Profile::Mine);
+        let mut s = parse(&serde_json::to_string(&s).unwrap());
+        assert_eq!(s.profile, Profile::Mine);
+        s.switch_profile(Profile::Work);
+        assert!(s.match_enabled && !s.island_on, "kept across a save too");
+    }
+
+    #[test]
+    fn a_profiles_names_are_all_switches() {
+        for p in Profile::ALL {
+            for name in p.turns_off() {
+                assert!(SWITCHES.iter().any(|(n, _)| n == name), "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_pill_order_has_every_group_once() {
+        let s = parse(r#"{"pill_order": ["music", "music", "files"]}"#);
+        assert_eq!(s.pill_order[..3], [PillGroup::Music, PillGroup::Files, PillGroup::Timer]);
+        assert_eq!(s.pill_order.len(), PillGroup::ALL.len());
     }
 
     #[test]
