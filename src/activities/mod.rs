@@ -28,6 +28,7 @@ pub mod lyrics;
 pub mod lyrics_worker;
 pub mod power;
 pub mod reminder;
+pub mod reminder_parse;
 pub mod shelf;
 pub mod shelf_tools;
 pub mod shelf_tools_worker;

@@ -876,9 +876,10 @@ pub enum CardAction {
     WellbeingMusic,
     /// The question card's "Copy": the answer onto the clipboard.
     QuestionCopy,
-    /// A due reminder's buttons, and a waiting one's ×.
+    /// A due reminder's buttons, and a waiting one's × (a repeating one never comes again).
     ReminderDone(u64),
     ReminderSnooze(u64),
+    ReminderRemove(u64),
 }
 
 /// Card size in DIP.
@@ -2252,7 +2253,7 @@ impl Painter<'_, '_> {
         for row in &c.rows {
             let close = rect(self.w - d(46.0), d(y), d(34.0), d(REMIND_ROW));
             self.ink.text(&glyph(Icon::Close).to_string(), close, &cross)?;
-            self.hits.push((close, CardAction::ReminderDone(row.id)));
+            self.hits.push((close, CardAction::ReminderRemove(row.id)));
             let tw = self.ink.measure(&row.when, &when)? + d(1.0);
             let left = close.left - d(4.0) - tw;
             self.ink.text(&row.when, rect(left, d(y), tw, d(REMIND_ROW)), &when)?;
