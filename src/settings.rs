@@ -149,6 +149,8 @@ pub struct Settings {
     pub hotkey_picker: Hotkey,
     /// Opens the question card (a quick question to Claude Code).
     pub hotkey_question: QuestionHotkey,
+    /// Ask Claude: off, neither the shortcut nor Ctrl and a click on the pill opens it.
+    pub question_on: bool,
     pub tray_left_click: TrayClick,
     pub card_close_on_leave: bool,
     pub card_leave_close_ms: u32,
@@ -192,6 +194,9 @@ pub struct Settings {
     pub media_pill_lyrics: bool,
     /// Bars in the media pill that move with the sound.
     pub media_waveform: bool,
+    /// What Pebbly does through Spotify's own Web API (the heart, the queue, the volume, shuffle and
+    /// repeat); off, Spotify is a player like any other and nothing asks it to sign in.
+    pub spotify_on: bool,
     pub output_hidden_devices: Vec<String>,
     // Timer and stopwatch
     /// A sound in C:\Windows\Media without ".wav", or "none".
@@ -234,6 +239,8 @@ pub struct Settings {
     pub headsets_on: bool,
     /// With nothing else on, the pill shows the clock and the weather instead of hiding.
     pub idle_clock: bool,
+    /// The weather at all; off, neither a forecast nor the location is asked for.
+    pub weather_on: bool,
     /// The weather's city (`None`: where the PC is, or the clock alone).
     pub weather_city: Option<WeatherCity>,
     /// Without a city: the weather where the PC is (Windows' location service).
@@ -256,7 +263,9 @@ pub struct Settings {
     pub live_enabled: bool,
     /// A new screenshot (ShareX, Windows' Screenshots folder) shows in the pill for a moment.
     pub capture_moment: bool,
-    /// ...and goes onto the shelf.
+    /// Files dropped on the pill wait on the shelf; off, the pill takes no drops.
+    pub shelf_on: bool,
+    /// A new screenshot goes onto the shelf (while it's on).
     pub capture_to_shelf: bool,
     /// Explorer copying, moving or deleting shows in the pill with its progress.
     pub transfer_on: bool,
@@ -313,6 +322,7 @@ impl Default for Settings {
             autostart: true,
             hotkey_picker: Hotkey::WinAltN,
             hotkey_question: QuestionHotkey::WinAltC,
+            question_on: true,
             tray_left_click: TrayClick::Picker,
             card_close_on_leave: true,
             card_leave_close_ms: 600,
@@ -347,6 +357,7 @@ impl Default for Settings {
             media_lyrics: true,
             media_pill_lyrics: true,
             media_waveform: true,
+            spotify_on: true,
             output_hidden_devices: Vec::new(),
             timer_sound: "Alarm01".into(),
             timer_done_open_card: true,
@@ -372,6 +383,7 @@ impl Default for Settings {
             privacy_on: true,
             headsets_on: true,
             idle_clock: true,
+            weather_on: true,
             weather_city: None,
             weather_locate: true,
             weather_in_stack: true,
@@ -383,6 +395,7 @@ impl Default for Settings {
             weather_alerts: true,
             live_enabled: true,
             capture_moment: true,
+            shelf_on: true,
             capture_to_shelf: true,
             transfer_on: true,
             claude_ask: true,
@@ -454,6 +467,11 @@ impl Settings {
             self.settings_page = 0;
         }
         self
+    }
+
+    /// The question card's shortcut, none while Ask Claude is off.
+    pub fn question_key(&self) -> QuestionHotkey {
+        if self.question_on { self.hotkey_question } else { QuestionHotkey::Off }
     }
 
     /// The timer/stopwatch/picker accent as RGB.
@@ -808,6 +826,19 @@ mod tests {
         let old: Settings = serde_json::from_str(r#"{"enabled": true}"#).unwrap();
         assert_eq!(old.hotkey_question, QuestionHotkey::WinAltC);
         assert_eq!(parse(r#"{"hotkey_question": "off"}"#).hotkey_question, QuestionHotkey::Off);
+    }
+
+    #[test]
+    fn the_newer_switches_are_on_in_an_older_file() {
+        let old = parse(r#"{"enabled": true}"#);
+        assert!(old.spotify_on && old.shelf_on && old.question_on && old.weather_on, "an update takes nothing away");
+    }
+
+    #[test]
+    fn ask_claude_off_frees_its_shortcut() {
+        let s = parse(r#"{"question_on": false, "hotkey_question": "win_shift_c"}"#);
+        assert_eq!((s.question_key(), s.hotkey_question), (QuestionHotkey::Off, QuestionHotkey::WinShiftC), "kept for when it's on again");
+        assert_eq!(Settings { question_on: true, ..s }.question_key(), QuestionHotkey::WinShiftC);
     }
 
     #[test]

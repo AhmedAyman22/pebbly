@@ -109,6 +109,10 @@ The settings window opens from **Settings…** in the tray menu; every change sh
 once. The search at the top finds settings; on the Live match page it searches for teams, on the
 Full screen page it adds exceptions. Ctrl+F goes to the search, Ctrl+K to the actions menu.
 
+The **Features** page lists every feature with its on/off switch, so Pebbly shows only what you
+want; **Turn everything off** is a quick way to start from nothing. With **Spotify controls** off,
+Spotify is a player like any other: no heart, queue or volume, and nothing asks you to sign in.
+
 ## Install
 
 <img src="assets/readme/setup.png" width="440" align="right" alt="The setup window">

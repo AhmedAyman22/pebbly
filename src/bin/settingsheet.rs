@@ -103,7 +103,7 @@ fn main() {
     ui.global::<Store>().set_blur_available(!win10);
     ui.show().expect("show");
     let settle = Duration::from_millis(500);
-    for page in 0..9 {
+    for page in 0..=pebbly::settings_ui::LAST_PAGE as i32 {
         ui.global::<Store>().set_page(page);
         let path = format!("{out}/page-{page}.png");
         pebbly::slint_shot::shot(&window, width, height, SCALE, settle, &path).expect("shot");

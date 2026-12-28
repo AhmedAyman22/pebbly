@@ -6,7 +6,7 @@ use crate::activities::buds::Paired;
 use crate::settings::BudsDevice;
 
 /// Sidebar order; `SearchHit::page` and the window's `Store.page` index this.
-pub const PAGES: [&str; 11] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing"];
+pub const PAGES: [&str; 12] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features"];
 
 /// One searchable row: page, row key (the window scrolls to it), section, title, description,
 /// extra words people might type.
@@ -41,7 +41,8 @@ pub const INDEX: &[Entry] = &[
     e(0, "marquee-speed", "Motion", "Scroll speed", "How fast the title scrolls", "scroll speed ticker"),
     e(1, "autostart", "Startup", "Start with Windows", "Pebbly starts by itself when you sign in", "startup boot launch automatic sign in"),
     e(1, "hotkey", "Shortcut and tray", "Picker shortcut", "Opens the timer picker", "keyboard key hotkey win alt"),
-    e(1, "question-hotkey", "Shortcut and tray", "Ask Claude", "Opens a text box on the card, the answer flows in from Claude Code; Ctrl and a click on the pill opens it too", "claude question ask ai assistant shortcut spotlight"),
+    e(1, "question-on", "Shortcut and tray", "Ask Claude", "The question card, by the shortcut, the tray or Ctrl and a click on the pill", "claude question ask ai assistant disable"),
+    e(1, "question-hotkey", "Shortcut and tray", "Ask Claude shortcut", "Opens a text box on the card, the answer flows in from Claude Code; Ctrl and a click on the pill opens it too", "claude question ask ai assistant shortcut spotlight"),
     e(1, "tray-click", "Shortcut and tray", "Left click on the tray icon", "The timer picker or the settings", "tray icon notification area"),
     e(1, "close-on-leave", "Card and interaction", "Close the card when the mouse leaves", "The card closes when the mouse moves away", "close mouse hover"),
     e(1, "leave-ms", "Card and interaction", "Close delay", "How long the card waits to close after the mouse leaves", "delay time close"),
@@ -59,6 +60,7 @@ pub const INDEX: &[Entry] = &[
     e(2, "paused-keep", "Behavior", "How long it stays in the pill when paused", "Then the pill goes; it comes back when it plays", "pause stay time linger"),
     e(2, "apps", "Apps", "Apps", "Media apps to show in the pill", "spotify brave chrome hide app"),
     e(2, "devices", "Sound output picker", "Sound output picker", "Devices shown on the media card's output page", "speakers headphones output device sound"),
+    e(2, "spotify-on", "Media", "Spotify controls", "The heart, the queue, the volume, shuffle and repeat, through your Spotify account; when off, Spotify is a player like any other", "spotify heart like liked queue volume shuffle repeat sign in login account"),
     e(3, "timer-on", "Timer", "Timer", "Counts down; an alarm when time's up", "countdown timer"),
     e(3, "stopwatch-on", "Timer", "Stopwatch", "Counts up, with laps", "stopwatch laps"),
     e(3, "sound", "When time's up", "Alarm sound", "Windows' alarm and ring sounds", "alarm ring chime sound"),
@@ -93,6 +95,7 @@ pub const INDEX: &[Entry] = &[
     e(8, "privacy-on", "Microphone / camera", "Microphone and camera use", "In the pill, with the app's name, while an app uses the microphone or camera", "microphone camera privacy webcam recording discord zoom"),
     e(8, "live-on", "Live activities", "Live activities", "pebbly.exe push and Claude Code's hooks show an activity in the pill", "claude script live activity hook push build"),
     e(8, "capture-moment", "Screenshots", "Show screenshots", "A moment in the pill when ShareX or the Snipping Tool saves a new image; you can drag it out", "screenshot sharex snip snipping crop capture"),
+    e(8, "shelf-on", "Shelf", "Keep dropped files", "Files dropped on the pill wait on the shelf; when off, the pill takes no drops", "shelf drop drag files keep"),
     e(8, "transfer-on", "File copies", "Copy progress", "While Explorer copies, moves or deletes, the percent and the time left in the pill; even with its window minimised", "copy move delete file progress explorer percent time left"),
     e(8, "capture-to-shelf", "Screenshots", "Add screenshots to the shelf", "New images land on the shelf, to drag and drop later", "screenshot shelf sharex"),
     e(8, "claude-ask", "Live activities", "Claude permissions", "When Claude asks for permission, its card shows Allow / Deny", "claude permission approve deny hook"),
@@ -104,6 +107,7 @@ pub const INDEX: &[Entry] = &[
     e(8, "brief-name", "Now Brief", "Your name in the greeting", "When empty, the name on your Windows account", "name greeting good morning brief"),
     e(8, "away-summary", "Now Brief", "While you were away", "On unlocking, what happened while it was locked: a moment in the pill and a list: Claude, goals, rain, downloads", "away lock missed summary what happened claude goal rain download"),
     e(8, "idle-clock", "Clock and weather", "Clock and weather when idle", "The pill stays when nothing's on, showing the time, date and weather", "clock time date weather idle"),
+    e(8, "weather-on", "Clock and weather", "Weather", "The forecast and its warnings; when off, neither the forecast nor your location is asked for", "weather forecast rain temperature location disable"),
     e(8, "weather-in-stack", "Clock and weather", "Always show the weather", "With other activities on, the weather waits at the back of the stack", "weather stack back always"),
     e(8, "weather-effects", "Clock and weather", "Weather effects", "Snow, rain, sun and stars move behind the weather", "effects animation snow rain sun stars storm fog cloud"),
     e(8, "rain-moment", "Clock and weather", "Rain warning", "The pill comes forward for a moment before rain or snow starts where you are", "rain snow precipitation warning umbrella weather"),
@@ -119,6 +123,7 @@ pub const INDEX: &[Entry] = &[
     e(10, "music-week", "Music", "The week's music", "The tracks and artists played most; counted on this PC, nothing goes online", "music song artist weekly summary wrapped spotify most played"),
     e(8, "weather-locate", "Clock and weather", "Use my location", "Without a picked city, the weather where the PC is; the location from Windows, the place's name from OpenStreetMap", "location automatic place where gps"),
     e(8, "weather-city", "Clock and weather", "City for the weather", "The temperature and sky are this city's; the data comes from Open-Meteo", "city location weather temperature degrees"),
+    e(11, "features", "Features", "Turn features on or off", "Every feature's switch in one list", "feature switch toggle enable disable on off everything all"),
 ];
 
 /// Lower case, one character for one (so match positions carry over).
@@ -375,7 +380,17 @@ mod tests {
         assert!(rows("full screen", 9).contains(&"island-on"), "{:?}", rows("full screen", 9));
         assert!(rows("screen time", 10).contains(&"wellbeing-on"), "{:?}", rows("screen time", 10));
         assert!(rows("limit", 10).contains(&"wellbeing-limits"), "{:?}", rows("limit", 10));
-        assert_eq!(LAST_PAGE, 10);
+        assert_eq!(LAST_PAGE, 11);
+    }
+
+    #[test]
+    fn search_finds_the_feature_switches() {
+        for q in ["features", "disable", "turn", "everything"] {
+            assert!(search(q).iter().any(|h| h.row == "features" && h.page == 11), "{q}");
+        }
+        for (q, row) in [("spotify", "spotify-on"), ("shelf", "shelf-on"), ("ask claude", "question-on"), ("weather", "weather-on")] {
+            assert!(search(q).iter().any(|h| h.row == row), "{q}");
+        }
     }
 
     #[test]

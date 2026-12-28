@@ -95,7 +95,8 @@ pub fn remove_tray(owner: HWND) {
 }
 
 /// Shows the menu at the cursor and returns the chosen `MENU_*` id (0 if dismissed). A newer
-/// release (`update`, its version) comes first, then a match in front of the pill's two items.
+/// release (`update`, its version) comes first, then a match in front of the pill's two items; a
+/// feature that is off has no item.
 pub fn show_menu(owner: HWND, autostart: bool, match_items: bool, update: Option<&str>) -> u32 {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return 0 };
@@ -109,11 +110,18 @@ pub fn show_menu(owner: HWND, autostart: bool, match_items: bool, update: Option
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         }
         let _ = AppendMenuW(menu, MF_STRING, MENU_BRIEF as usize, w!("Now Brief"));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_WELLBEING as usize, &HSTRING::from("Digital Wellbeing"));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_MUSIC as usize, &HSTRING::from("The week's music"));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_QUESTION as usize, &HSTRING::from("Ask Claude"));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_TIMER as usize, &HSTRING::from("Start a timer"));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_STOPWATCH as usize, &HSTRING::from("Start the stopwatch"));
+        let s = crate::settings::current();
+        for (on, id, label) in [
+            (s.wellbeing_on, MENU_WELLBEING, "Digital Wellbeing"),
+            (s.music_week, MENU_MUSIC, "The week's music"),
+            (s.question_on, MENU_QUESTION, "Ask Claude"),
+            (s.timer_enabled, MENU_TIMER, "Start a timer"),
+            (s.stopwatch_enabled, MENU_STOPWATCH, "Start the stopwatch"),
+        ] {
+            if on {
+                let _ = AppendMenuW(menu, MF_STRING, id as usize, &HSTRING::from(label));
+            }
+        }
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         let check = if autostart { MF_CHECKED } else { MF_UNCHECKED };
         let _ = AppendMenuW(menu, MF_STRING | check, MENU_AUTOSTART as usize, &HSTRING::from("Start with Windows"));

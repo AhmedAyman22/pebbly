@@ -430,6 +430,7 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_autostart(s.autostart);
     st.set_hotkey(index_of(&HOTKEYS, &s.hotkey_picker, 0));
     st.set_question_hotkey(index_of(&QUESTION_HOTKEYS, &s.hotkey_question, 0));
+    st.set_question_on(s.question_on);
     st.set_tray_click(if s.tray_left_click == TrayClick::Settings { 1 } else { 0 });
     st.set_close_on_leave(s.card_close_on_leave);
     st.set_leave_ms(s.card_leave_close_ms as f32);
@@ -440,6 +441,7 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_pill_buttons(index_of(&[PillButtons::All, PillButtons::Play, PillButtons::None], &s.media_pill_buttons, 0));
     st.set_pill_artist(s.media_pill_artist);
     st.set_media_waveform(s.media_waveform);
+    st.set_spotify_on(s.spotify_on);
     st.set_media_lyrics(s.media_lyrics);
     st.set_pill_lyrics(s.media_pill_lyrics);
     st.set_card_wave(s.media_card_wave);
@@ -489,6 +491,7 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_headsets_on(s.headsets_on);
     st.set_live_on(s.live_enabled);
     st.set_capture_moment(s.capture_moment);
+    st.set_shelf_on(s.shelf_on);
     st.set_capture_to_shelf(s.capture_to_shelf);
     st.set_claude_ask(s.claude_ask);
     st.set_claude_ask_wait(s.claude_ask_wait_s as f32);
@@ -504,6 +507,7 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_transfer_on(s.transfer_on);
     st.set_windows_name(pebbly::platform::session::windows_full_name().as_deref().and_then(pebbly::activities::brief::first_name).unwrap_or_default().into());
     st.set_city(city_row(s.weather_city.as_ref()));
+    st.set_weather_on(s.weather_on);
     st.set_weather_locate(s.weather_locate);
     show_located(&st);
     st.set_city_results(model(Vec::new()));
@@ -544,6 +548,7 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         autostart: st.get_autostart(),
         hotkey_picker: pick(&HOTKEYS, st.get_hotkey(), Hotkey::WinAltN),
         hotkey_question: pick(&QUESTION_HOTKEYS, st.get_question_hotkey(), QuestionHotkey::WinAltC),
+        question_on: st.get_question_on(),
         tray_left_click: if st.get_tray_click() == 1 { TrayClick::Settings } else { TrayClick::Picker },
         card_close_on_leave: st.get_close_on_leave(),
         card_leave_close_ms: st.get_leave_ms().round() as u32,
@@ -554,6 +559,7 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         media_pill_buttons: pick(&[PillButtons::All, PillButtons::Play, PillButtons::None], st.get_pill_buttons(), PillButtons::All),
         media_pill_artist: st.get_pill_artist(),
         media_waveform: st.get_media_waveform(),
+        spotify_on: st.get_spotify_on(),
         media_lyrics: st.get_media_lyrics(),
         media_pill_lyrics: st.get_pill_lyrics(),
         media_card_wave: st.get_card_wave(),
@@ -599,6 +605,7 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         headsets_on: st.get_headsets_on(),
         live_enabled: st.get_live_on(),
         capture_moment: st.get_capture_moment(),
+        shelf_on: st.get_shelf_on(),
         capture_to_shelf: st.get_capture_to_shelf(),
         claude_ask: st.get_claude_ask(),
         claude_ask_wait_s: st.get_claude_ask_wait().round() as u32,
@@ -612,6 +619,7 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         away_summary: st.get_away_summary(),
         transfer_on: st.get_transfer_on(),
         weather_city: picked_city(&st.get_city()),
+        weather_on: st.get_weather_on(),
         weather_locate: st.get_weather_locate(),
         fullscreen_hide: st.get_fullscreen_hide(),
         settings_page: st.get_page().clamp(0, pebbly::settings_ui::LAST_PAGE as i32) as u8,
