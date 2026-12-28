@@ -1731,6 +1731,157 @@ component CityPicker inherits VerticalLayout {
     }
 }
 
+component WideButton inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 34px;
+    border-radius: 10px;
+    background: t.has-hover ? Theme.hov : Theme.field;
+    border-width: 1px;
+    border-color: Theme.field-edge;
+    Text {
+        text: root.text;
+        font-size: 14px;
+        font-weight: 500;
+        color: Theme.strong;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    t := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// The next meeting: the calendars added, a box for another one's private link, the options.
+component MeetingSection inherits ISection {
+    title: "Next meeting";
+    IRow {
+        label: "Next meeting";
+        note: Store.calendars.length == 0 ? "Add a calendar below" : "A countdown with Join";
+        Toggle {
+            checked <=> Store.calendar-on;
+            toggled => { Ui.changed(); }
+        }
+    }
+    for c[i] in Store.calendars: IRow {
+        label: c.name;
+        note: c.shown ? "Calendar" : "Its link no longer opens: add it again";
+        IconButton {
+            glyph: "\u{E711}";
+            tip: "Remove";
+            clicked => { Store.calendar-removed(i); }
+        }
+    }
+    IRow {
+        label: Store.calendars.length == 0 ? "Calendar link" : "Another calendar";
+        note: "Paste, then Enter";
+        Rectangle {
+            width: 140px;
+            height: 30px;
+            border-radius: 8px;
+            background: Theme.field;
+            border-width: 1px;
+            border-color: link.has-focus ? Theme.acc : link-hover.has-hover ? Theme.text3 : Theme.field-edge;
+            clip: true;
+            link-hover := TouchArea {
+                mouse-cursor: text;
+                clicked => { link.focus(); }
+            }
+            if link.text == "": Text {
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height;
+                text: "https://…/basic.ics";
+                font-size: 13.5px;
+                color: Theme.text3;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            link := TextInput {
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height;
+                font-size: 13.5px;
+                color: Theme.strong;
+                vertical-alignment: center;
+                single-line: true;
+                // The link is as good as a password.
+                input-type: password;
+                enabled: !Store.calendar-busy;
+                accepted => {
+                    if self.text != "" {
+                        Store.calendar-add(self.text);
+                        self.text = "";
+                    }
+                }
+                edited => { Store.calendar-said = ""; }
+            }
+        }
+    }
+    if Store.calendar-said != "": Text {
+        height: 26px;
+        text: Store.calendar-said;
+        font-size: 13px;
+        font-weight: 500;
+        color: Theme.strong;
+        vertical-alignment: top;
+        overflow: elide;
+    }
+    Text {
+        text: "In Google Calendar on the web: Settings, your calendar, Integrate calendar, then copy “Secret address in iCal format”. It lets Pebbly read that calendar and nothing else, and is kept encrypted on this PC. Some work accounts don't offer it. Other calendars' iCal links can be added too.";
+        font-size: 13px;
+        color: Theme.text2;
+        wrap: word-wrap;
+    }
+    Rectangle { height: 10px; }
+    WideButton {
+        text: "Open Google Calendar's settings";
+        clicked => { Store.action("calendar"); }
+    }
+    Rectangle { height: 8px; }
+    IRow {
+        opacity: Store.calendar-on ? 1 : 0.4;
+        label: "Show it";
+        note: "This long before it starts";
+        Select {
+            options: ["15 min", "30 min", "1 hour", "2 hours"];
+            selected <=> Store.calendar-show;
+            box-width: 112px;
+            picked(i) => { Ui.changed(); }
+        }
+    }
+    IRow {
+        opacity: Store.calendar-on ? 1 : 0.4;
+        label: "Heads-up";
+        note: "In the pill, before it";
+        Select {
+            options: ["Off", "2 min", "5 min", "10 min", "15 min"];
+            selected <=> Store.calendar-before;
+            box-width: 112px;
+            picked(i) => { Ui.changed(); }
+        }
+    }
+    IRow {
+        opacity: Store.calendar-on ? 1 : 0.4;
+        label: "Open the card";
+        note: "A minute before, with Join";
+        Toggle {
+            checked <=> Store.calendar-open-card;
+            toggled => { Ui.changed(); }
+        }
+    }
+    IRow {
+        opacity: Store.calendar-on ? 1 : 0.4;
+        label: "Only online meetings";
+        note: "Those with a link to join";
+        Toggle {
+            checked <=> Store.calendar-links-only;
+            toggled => { Ui.changed(); }
+        }
+    }
+}
+
 export component SystemInspector inherits VerticalLayout {
     alignment: start;
     ISection {
@@ -1939,6 +2090,7 @@ export component SystemInspector inherits VerticalLayout {
             }
         }
     }
+    MeetingSection { }
     ISection {
         title: "Clock and weather";
         IRow {
@@ -2594,7 +2746,7 @@ export component FeaturesBody inherits VerticalLayout {
     }
     H4 {
         title: "Time and day";
-        count: "7 features";
+        count: "8 features";
     }
     FeatureRow {
         title: "Timer";
@@ -2637,6 +2789,12 @@ export component FeaturesBody inherits VerticalLayout {
         sub: "prayer times and reminders";
         glyph: "\u{E708}";
         on <=> Store.sakinah-on;
+    }
+    FeatureRow {
+        title: "Next meeting";
+        sub: Store.calendars.length == 0 ? "from Google Calendar; add yours under System" : "a countdown, with Join";
+        glyph: "\u{E787}";
+        on <=> Store.calendar-on;
     }
     H4 {
         title: "Sports and games";
@@ -2753,28 +2911,6 @@ export component FeaturesBody inherits VerticalLayout {
     Tail { }
 }
 
-component WideButton inherits Rectangle {
-    in property <string> text;
-    callback clicked;
-    height: 34px;
-    border-radius: 10px;
-    background: t.has-hover ? Theme.hov : Theme.field;
-    border-width: 1px;
-    border-color: Theme.field-edge;
-    Text {
-        text: root.text;
-        font-size: 14px;
-        font-weight: 500;
-        color: Theme.strong;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    t := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
 export component FeaturesInspector inherits VerticalLayout {
     alignment: start;
     function set-all(on: bool) {
@@ -2809,6 +2945,8 @@ export component FeaturesInspector inherits VerticalLayout {
             Store.api-on = false;
             Store.sakinah-on = false;
         }
+        // Nothing to show without a calendar.
+        Store.calendar-on = on && Store.calendars.length > 0;
         Ui.changed();
     }
     ISection {

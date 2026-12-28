@@ -13,6 +13,8 @@ pub mod buds_controls;
 pub mod buds_nearby;
 pub mod buds_nearby_worker;
 pub mod buds_worker;
+pub mod calendar;
+pub mod calendar_worker;
 pub mod capture;
 pub mod claude;
 pub mod media;
@@ -89,6 +91,8 @@ pub enum ActivityKind {
     Transfer,
     /// Sakinah: a prayer's reminder for a moment, and the next one's countdown at the back.
     Prayer,
+    /// The next meeting on the calendar, from a while before it until it's joined.
+    Meeting,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,6 +143,7 @@ pub fn settings_page_for(kind: ActivityKind) -> u8 {
         | ActivityKind::Capture
         | ActivityKind::Away
         | ActivityKind::Transfer
+        | ActivityKind::Meeting
         | ActivityKind::Live(_) => 8,
         ActivityKind::Game(_) => 9,
         ActivityKind::Usage => 10,
@@ -223,6 +228,10 @@ fn rank(p: &Presence, now_ms: u64, keep_ms: u64, buds_front: u64) -> Option<u8> 
         (ActivityKind::Prayer, PresenceState::Moment) => None,
         // The countdown waits with the clock and the weather.
         (ActivityKind::Prayer, _) => Some(10),
+        // Its heads-up and its start, then ahead of the music while it's near.
+        (ActivityKind::Meeting, PresenceState::Moment) if age < calendar::MEETING_MOMENT_MS => Some(1),
+        (ActivityKind::Meeting, PresenceState::Moment | PresenceState::Waiting) => Some(3),
+        (ActivityKind::Meeting, _) => Some(6),
         // Always on with a city: the last thing behind everything else.
         (ActivityKind::Weather, _) => Some(10),
         (ActivityKind::Rain, _) if age < RAIN_MOMENT_MS => Some(1),
@@ -528,6 +537,19 @@ mod tests {
         assert!(hidden.is_empty(), "\"Show when idle\" off: nothing when nothing is on");
         assert!(has_card(Prayer));
         assert_eq!(settings_page_for(Prayer), 12);
+    }
+
+    #[test]
+    fn a_meeting_moves_up_as_it_nears() {
+        use super::calendar::MEETING_MOMENT_MS;
+        let with = |state, at| [p(Media(1), Playing, 100), p(Meeting, state, at)];
+        assert_eq!(stack_order(&with(Running, 0), 5_000, None), vec![Media(1), Meeting], "behind the music while it's far");
+        assert_eq!(stack_order(&with(Waiting, 0), 5_000, None), vec![Meeting, Media(1)]);
+        let picked = Some((Media(1), 2_000));
+        assert_eq!(stack_order(&with(Moment, 1_000), 2_500, picked).first(), Some(&Meeting), "the heads-up goes ahead of the pick");
+        assert_eq!(stack_order(&with(Moment, 1_000), 1_000 + MEETING_MOMENT_MS, picked).first(), Some(&Media(1)));
+        assert!(has_card(Meeting));
+        assert_eq!(settings_page_for(Meeting), 8);
     }
 
     #[test]

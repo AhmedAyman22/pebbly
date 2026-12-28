@@ -17,7 +17,7 @@ use pebbly::platform::audio::{list_outputs, picker_order};
 use pebbly::platform::fullscreen::visible_apps;
 use pebbly::render::card::output_subline;
 use pebbly::settings::{
-    self, AnimationSpeed, CardSize, FollowedTeam, Hotkey, Marquee, PillButtons, PillSize, PrayerMethod, PrayerText, QuestionHotkey, SakinahLanguage, Settings, Theme as Look, TrayClick, WeatherCity,
+    self, AnimationSpeed, CalendarLink, CardSize, FollowedTeam, Hotkey, Marquee, PillButtons, PillSize, PrayerMethod, PrayerText, QuestionHotkey, SakinahLanguage, Settings, Theme as Look, TrayClick, WeatherCity,
 };
 use pebbly::activities::buds::Paired;
 use pebbly::settings_ui::{app_badge, at_arg, badge_letter, buds_choices, exception_name, page_arg, search, stand_in_colour, team_code, tidy_presets};
@@ -70,6 +70,9 @@ const PRAYER_CARD_S: [u32; 4] = [10, 20, 30, 60];
 const RESUME_MIN: [u32; 5] = [0, 5, 10, 15, 30];
 const BEFORE_MIN: [u32; 4] = [5, 10, 15, 30];
 const FOLLOW_MIN: [u32; 4] = [15, 30, 45, 60];
+// The next meeting's choices.
+const CALENDAR_SHOW_MIN: [u32; 4] = [15, 30, 60, 120];
+const CALENDAR_BEFORE_MIN: [u32; 5] = [0, 2, 5, 10, 15];
 const SAVE_AFTER: Duration = Duration::from_millis(300);
 /// Typing in the team search waits this long before asking ESPN.
 const SEARCH_AFTER: Duration = Duration::from_millis(300);
@@ -585,6 +588,12 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_sakinah_follow_min(index_of(&FOLLOW_MIN, &s.sakinah_follow_min, 1));
     st.set_sakinah_countdown(s.sakinah_countdown);
     show_prayer_times(ui, s);
+    st.set_calendar_on(s.calendar_on);
+    st.set_calendar_show(index_of(&CALENDAR_SHOW_MIN, &s.calendar_show_min, 1));
+    st.set_calendar_before(index_of(&CALENDAR_BEFORE_MIN, &s.calendar_before_min, 2));
+    st.set_calendar_open_card(s.calendar_open_card);
+    st.set_calendar_links_only(s.calendar_links_only);
+    show_calendars(&st, s);
     st.set_fullscreen_hide(s.fullscreen_hide);
     st.set_exceptions(model(exception_rows(s)));
     st.set_running_apps(model(running_rows(s)));
@@ -719,6 +728,11 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         sakinah_follow: st.get_sakinah_follow(),
         sakinah_follow_min: pick(&FOLLOW_MIN, st.get_sakinah_follow_min(), 30),
         sakinah_countdown: st.get_sakinah_countdown(),
+        calendar_on: st.get_calendar_on(),
+        calendar_show_min: pick(&CALENDAR_SHOW_MIN, st.get_calendar_show(), 30),
+        calendar_before_min: pick(&CALENDAR_BEFORE_MIN, st.get_calendar_before(), 5),
+        calendar_open_card: st.get_calendar_open_card(),
+        calendar_links_only: st.get_calendar_links_only(),
         fullscreen_hide: st.get_fullscreen_hide(),
         settings_page: st.get_page().clamp(0, pebbly::settings_ui::LAST_PAGE as i32) as u8,
         settings_preview_collapsed: st.get_preview_collapsed(),
@@ -971,6 +985,7 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(ui) = ui_weak.upgrade() {
                 show_located(&ui.global::<Store>());
                 show_prayer_times(&ui, &bridge.borrow().settings);
+                show_calendars(&ui.global::<Store>(), &bridge.borrow().settings);
             }
         });
     }
@@ -1205,6 +1220,49 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
+        let (ui_weak, bridge) = (ui.as_weak(), bridge.clone());
+        st.on_calendar_add(move |pasted| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let st = ui.global::<Store>();
+            st.set_calendar_busy(true);
+            st.set_calendar_said("Checking…".into());
+            let (ui_weak, pasted, have) = (ui_weak.clone(), pasted.to_string(), bridge.borrow().settings.calendars.clone());
+            std::thread::spawn(move || {
+                let tried = try_calendar(&pasted, &have);
+                let _ = slint::invoke_from_event_loop(move || {
+                    let (Some(ui), Some(bridge)) = (ui_weak.upgrade(), BRIDGE.with(|b| b.borrow().clone())) else { return };
+                    let st = ui.global::<Store>();
+                    st.set_calendar_busy(false);
+                    match tried {
+                        Ok(link) => {
+                            bridge.borrow_mut().settings.calendars.push(link);
+                            show_calendars(&st, &bridge.borrow().settings);
+                            st.set_calendar_said("Added".into());
+                            // Whoever adds a calendar wants its meetings.
+                            st.set_calendar_on(true);
+                            ui.global::<Ui>().invoke_changed();
+                        }
+                        Err(say) => st.set_calendar_said(say.into()),
+                    }
+                });
+            });
+        });
+    }
+    {
+        let (ui_weak, bridge) = (ui.as_weak(), bridge.clone());
+        st.on_calendar_removed(move |i| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            {
+                let mut b = bridge.borrow_mut();
+                if (i as usize) < b.settings.calendars.len() {
+                    b.settings.calendars.remove(i as usize);
+                }
+            }
+            show_calendars(&ui.global::<Store>(), &bridge.borrow().settings);
+            ui.global::<Ui>().invoke_changed();
+        });
+    }
+    {
         // Enter in a city box: Open-Meteo off the UI thread; "" (and a pick) clears the results.
         let (ui_weak, bridge2) = (ui.as_weak(), bridge.clone());
         st.on_city_search(move |query| find_cities(&ui_weak, &bridge2, &query, false));
@@ -1383,6 +1441,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let (ui_weak, bridge, live_apps) = (ui.as_weak(), bridge.clone(), live_apps.clone());
         st.on_action(move |what| match what.as_str() {
             "log" => open_path(&pebbly::platform::log::log_path()),
+            "calendar" => open_path(std::path::Path::new("https://calendar.google.com/calendar/r/settings")),
             "update" => {
                 if let Some(ui) = ui_weak.upgrade() {
                     update_clicked(&ui);
@@ -1652,6 +1711,37 @@ fn show_hits(ui: &slint::Weak<SettingsWindow>, generation: u64, found: Option<Ve
     let hits = found.unwrap_or_default();
     st.set_team_results(model(hit_rows(&hits, &b.settings)));
     b.hits = hits;
+}
+
+/// The calendars in the settings, and whether each one's link still opens.
+fn show_calendars(st: &Store, s: &Settings) {
+    let refused = pebbly::activities::calendar_worker::read_refused();
+    let rows: Vec<Item> = s.calendars.iter().map(|c| Item { name: c.name.as_str().into(), shown: !refused.contains(&c.link), ..Default::default() }).collect();
+    // The same rows stay as they are: a new model would take the mouse off them.
+    if !st.get_calendars().iter().eq(rows.iter().cloned()) {
+        st.set_calendars(model(rows));
+    }
+}
+
+/// Tries a pasted calendar link off the UI thread: what to keep, or what to say.
+fn try_calendar(pasted: &str, have: &[CalendarLink]) -> Result<CalendarLink, &'static str> {
+    use pebbly::activities::calendar::{is_public_google, link_url, owner_of};
+    use pebbly::activities::calendar_worker::{fetch, seal, unseal, FeedError};
+    let url = link_url(pasted).ok_or("That isn't a calendar link")?;
+    if is_public_google(&url) {
+        return Err("That's the public one: copy the secret one");
+    }
+    if have.iter().any(|c| unseal(c).as_deref() == Some(url.as_str())) {
+        return Err("Already added");
+    }
+    let (calendar, _) = fetch(&url).map_err(|e| match e {
+        FeedError::Offline => "Couldn't connect",
+        FeedError::Refused => "The link doesn't open: copy it again",
+        FeedError::NotCalendar => "That isn't a calendar link",
+    })?;
+    let name = Some(calendar.name).filter(|n| !n.is_empty()).or_else(|| owner_of(&url)).unwrap_or_else(|| "Calendar".into());
+    let link = seal(&url).ok_or("Windows couldn't encrypt it")?;
+    Ok(CalendarLink { name, link })
 }
 
 /// Puts a city search's state and places in the weather's box, or Sakinah's.

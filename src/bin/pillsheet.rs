@@ -115,6 +115,8 @@ fn main() -> Result<()> {
         ("Wind", PillContent::WeatherAlert { kind: AlertKind::Wind, head: "Strong wind".into(), detail: "65 km/sa · 21:00".into() }),
         ("Prayer", PillContent::Prayer { rtl: false, head: "Maghrib Prayer".into(), detail: "began 40 min ago".into() }),
         ("Prayer, Arabic", PillContent::Prayer { rtl: true, head: "العشاء".into(), detail: "بعد ساعتين و١٤ دقيقة".into() }),
+        ("Meeting", PillContent::Meeting { title: "Design review".into(), when: "in 12 min".into() }),
+        ("Meeting, long", PillContent::Meeting { title: "Quarterly planning with the whole product team".into(), when: "began 3 min ago".into() }),
         ("Heat", PillContent::WeatherAlert { kind: AlertKind::Heat, head: "Extreme heat".into(), detail: "37° today".into() }),
         ("Frost", PillContent::WeatherAlert { kind: AlertKind::Frost, head: "Frost".into(), detail: "gece -3°".into() }),
         ("Hava kalitesi", PillContent::WeatherAlert { kind: AlertKind::Air, head: "Very poor air quality".into(), detail: "AQI 88".into() }),
