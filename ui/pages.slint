@@ -2189,67 +2189,6 @@ export component SystemInspector inherits VerticalLayout {
         Rectangle { height: 8px; }
     }
     ISection {
-        title: "GitHub";
-        IRow {
-            label: "GitHub alerts";
-            note: Store.github-line;
-            Toggle {
-                checked <=> Store.github-on;
-                toggled => { Ui.changed(); }
-            }
-        }
-        if Store.github-on && Store.github-state == 1: WideButton {
-            text: "Sign in to GitHub";
-            clicked => { Store.action("github-in"); }
-        }
-        if Store.github-on && Store.github-state == 2: IRow {
-            label: Store.github-code;
-            note: "Type this code on GitHub's page";
-            IconButton {
-                glyph: "\u{E711}";
-                clicked => { Store.action("github-cancel"); }
-            }
-        }
-        if Store.github-on && Store.github-state == 3: VerticalLayout {
-            spacing: 8px;
-            WideButton {
-                text: "Choose repositories";
-                clicked => { Store.action("github-repos"); }
-            }
-            WideButton {
-                text: "Sign out";
-                clicked => { Store.action("github-out"); }
-            }
-        }
-        IRow {
-            opacity: Store.github-on ? 1 : 0.4;
-            label: "Review requests";
-            note: "When someone asks for yours";
-            Toggle {
-                checked <=> Store.github-reviews;
-                toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            opacity: Store.github-on ? 1 : 0.4;
-            label: "Failed builds";
-            note: "The GitHub Actions you started";
-            Toggle {
-                checked <=> Store.github-builds;
-                toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            opacity: Store.github-on && Store.github-builds ? 1 : 0.4;
-            label: "Finished builds too";
-            note: "When all of a commit's builds pass";
-            Toggle {
-                checked <=> Store.github-passed;
-                toggled => { Ui.changed(); }
-            }
-        }
-    }
-    ISection {
         title: "Now Brief";
         IRow {
             label: "Open in the morning";
@@ -3835,6 +3774,154 @@ export component MailInspector inherits VerticalLayout {
                         Ui.changed();
                     }
                 }
+            }
+        }
+    }
+}
+
+// ================================================================== 15 GitHub
+/// The account: signing in with a code typed on GitHub's page, or the one signed in.
+export component GithubBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "Account";
+        count: Store.github-state == 3 ? "signed in" : Store.github-state == 2 ? "waiting for you on GitHub" : "not signed in";
+    }
+    if Store.github-state == 0: Say { text: Store.github-line; }
+    if Store.github-state == 1: VerticalLayout {
+        alignment: start;
+        Say { text: "Pebbly tells you when someone requests your review, and when the GitHub Actions builds you started fail or pass. It can only read pull requests and build results, in the repositories you choose."; }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-bottom: 12px;
+            WideButton {
+                text: "Sign in to GitHub";
+                clicked => { Store.action("github-in"); }
+            }
+        }
+        if Store.github-line != "": Say {
+            text: Store.github-line;
+            color: Theme.strong;
+        }
+    }
+    if Store.github-state == 2: VerticalLayout {
+        alignment: start;
+        Say { text: Store.github-code == "" ? "Asking GitHub for a code…" : "Paste this code on GitHub's page, then allow Pebbly there:"; }
+        if Store.github-code != "": HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-bottom: 12px;
+            Rectangle {
+                height: 64px;
+                border-radius: 12px;
+                background: Theme.field;
+                border-width: 1px;
+                border-color: Theme.field-edge;
+                // Read-only, not a Text: it can be selected and copied by hand too.
+                TextInput {
+                    text: Store.github-code;
+                    read-only: true;
+                    single-line: true;
+                    font-size: 26px;
+                    font-weight: 600;
+                    letter-spacing: 3px;
+                    color: Theme.strong;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        if Store.github-code != "": HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-bottom: 8px;
+            spacing: 8px;
+            WideButton {
+                text: Store.github-copied ? "Copied" : "Copy code";
+                clicked => { Store.action("github-copy"); }
+            }
+            WideButton {
+                text: "Copy and open GitHub";
+                clicked => { Store.action("github-open"); }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-bottom: 12px;
+            WideButton {
+                text: "Cancel";
+                clicked => { Store.action("github-cancel"); }
+            }
+        }
+    }
+    if Store.github-state == 3: VerticalLayout {
+        alignment: start;
+        LRow {
+            title: Store.github-line;
+            sub: "";
+            lead: 1;
+            glyph: "\u{E943}";
+            IconButton {
+                glyph: "\u{E711}";
+                tip: "Sign out";
+                clicked => { Store.action("github-out"); }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-top: 4px;
+            padding-bottom: 12px;
+            WideButton {
+                text: "Choose repositories";
+                clicked => { Store.action("github-repos"); }
+            }
+        }
+        Say { text: "Builds are followed in the ten of those repositories pushed to last. A company's repositories may need its admin to approve Pebbly first."; }
+    }
+    Tail { }
+}
+
+export component GithubInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "GitHub";
+        first: true;
+        IRow {
+            label: "GitHub alerts";
+            note: Store.github-state == 3 ? "In the pill as they come" : "Sign in first";
+            Toggle {
+                checked <=> Store.github-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.github-on ? 1 : 0.4;
+            label: "Review requests";
+            note: "When someone asks for yours";
+            Toggle {
+                checked <=> Store.github-reviews;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.github-on ? 1 : 0.4;
+            label: "Failed builds";
+            note: "The GitHub Actions you started";
+            Toggle {
+                checked <=> Store.github-builds;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.github-on && Store.github-builds ? 1 : 0.4;
+            label: "Finished builds too";
+            note: "When all of a commit's builds pass";
+            Toggle {
+                checked <=> Store.github-passed;
+                toggled => { Ui.changed(); }
             }
         }
     }

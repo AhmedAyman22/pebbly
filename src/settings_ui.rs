@@ -6,7 +6,7 @@ use crate::activities::buds::Paired;
 use crate::settings::BudsDevice;
 
 /// Sidebar order; `SearchHit::page` and the window's `Store.page` index this.
-pub const PAGES: [&str; 15] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah", "Jira", "Gmail"];
+pub const PAGES: [&str; 16] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah", "Jira", "Gmail", "GitHub"];
 
 /// One searchable row: page, row key (the window scrolls to it), section, title, description,
 /// extra words people might type.
@@ -101,7 +101,6 @@ pub const INDEX: &[Entry] = &[
     e(8, "live-on", "Live activities", "Live activities", "pebbly.exe push and Claude Code's hooks show an activity in the pill", "claude script live activity hook push build"),
     e(8, "capture-moment", "Screenshots", "Show screenshots", "A moment in the pill when ShareX or the Snipping Tool saves a new image; you can drag it out", "screenshot sharex snip snipping crop capture"),
     e(8, "shelf-on", "Shelf", "Keep dropped files", "Files dropped on the pill wait on the shelf; when off, the pill takes no drops", "shelf drop drag files keep"),
-    e(8, "github-on", "GitHub", "GitHub alerts", "Reviews requested from you, and your builds that fail or finish; needs a GitHub sign-in", "github review pull request pr build ci actions workflow failed passed sign in login"),
     e(8, "transfer-on", "File copies", "Copy progress", "While Explorer copies, moves or deletes, the percent and the time left in the pill; even with its window minimised", "copy move delete file progress explorer percent time left"),
     e(8, "capture-to-shelf", "Screenshots", "Add screenshots to the shelf", "New images land on the shelf, to drag and drop later", "screenshot shelf sharex"),
     e(8, "claude-ask", "Live activities", "Claude permissions", "When Claude asks for permission, its card shows Allow / Deny", "claude permission approve deny hook"),
@@ -164,6 +163,10 @@ pub const INDEX: &[Entry] = &[
     e(14, "mail-primary", "Gmail", "Primary tab only", "No promotions, social or updates", "gmail primary promotions social updates tab category newsletter"),
     e(14, "mail-details", "Gmail", "Sender and subject in the pill", "Off, the pill only says there is new mail", "gmail privacy hide sender subject preview"),
     e(14, "mail-sound", "Gmail", "New mail sound", "Windows' alarm and ring sounds", "gmail mail sound chime"),
+    e(15, "github-on", "GitHub", "GitHub alerts", "Reviews requested from you, and your builds that fail or finish", "github review pull request pr build ci actions workflow failed passed"),
+    e(15, "github-account", "GitHub", "GitHub account", "Sign in with a code on GitHub's page, and choose the repositories Pebbly may see", "github sign in login account code repositories sign out"),
+    e(15, "github-reviews", "GitHub", "Review requests", "When someone asks for your review", "github review pull request pr"),
+    e(15, "github-builds", "GitHub", "Failed builds", "The GitHub Actions you started; the ones that pass too, if you like", "github build ci actions workflow failed passed finished"),
 ];
 
 /// Lower case, one character for one (so match positions carry over).
@@ -420,7 +423,7 @@ mod tests {
         assert!(rows("full screen", 9).contains(&"island-on"), "{:?}", rows("full screen", 9));
         assert!(rows("screen time", 10).contains(&"wellbeing-on"), "{:?}", rows("screen time", 10));
         assert!(rows("limit", 10).contains(&"wellbeing-limits"), "{:?}", rows("limit", 10));
-        assert_eq!(LAST_PAGE, 14);
+        assert_eq!(LAST_PAGE, 15);
     }
 
     #[test]
@@ -436,6 +439,14 @@ mod tests {
             assert!(search(q).iter().any(|h| h.row == row && h.page == 14), "{q}");
         }
         assert_eq!(PAGES[14], "Gmail");
+    }
+
+    #[test]
+    fn search_finds_github() {
+        for (q, row) in [("github", "github-on"), ("pull request", "github-reviews"), ("workflow", "github-builds"), ("repositories", "github-account")] {
+            assert!(search(q).iter().any(|h| h.row == row && h.page == 15), "{q}");
+        }
+        assert_eq!(PAGES[15], "GitHub");
     }
 
     #[test]

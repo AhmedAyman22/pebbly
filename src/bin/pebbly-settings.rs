@@ -1737,6 +1737,16 @@ fn main() -> Result<(), slint::PlatformError> {
                     github_sign_in(&ui);
                 }
             }
+            "github-copy" | "github-open" => {
+                if let Some(ui) = ui_weak.upgrade() {
+                    let st = ui.global::<Store>();
+                    let copied = hwnd_of(&ui).is_some_and(|hwnd| pebbly::platform::clipboard::set_text(hwnd, &st.get_github_code()).is_ok());
+                    st.set_github_copied(copied);
+                    if what == "github-open" {
+                        github_worker::open_code_page();
+                    }
+                }
+            }
             "github-cancel" => {
                 github_worker::cancel_sign_in();
                 if let Some(ui) = ui_weak.upgrade() {
@@ -2031,7 +2041,7 @@ fn show_github(st: &Store) {
         return;
     }
     if !github_worker::signed_in() {
-        if st.get_github_state() != 1 || st.get_github_line().is_empty() {
+        if st.get_github_state() != 1 {
             github_ended(st, "");
         }
         return;
@@ -2052,14 +2062,15 @@ fn show_github(st: &Store) {
 fn github_ended(st: &Store, why: &str) {
     st.set_github_state(1);
     st.set_github_code("".into());
-    st.set_github_line(if why.is_empty() { "Reviews and builds, once you sign in" } else { why }.into());
+    st.set_github_line(why.into());
 }
 
 /// Signs in to GitHub on a thread of its own; the row shows the code meanwhile.
 fn github_sign_in(ui: &SettingsWindow) {
     let st = ui.global::<Store>();
     st.set_github_state(2);
-    st.set_github_code("Asking GitHub…".into());
+    st.set_github_code("".into());
+    st.set_github_copied(false);
     let on_ui = |weak: &slint::Weak<SettingsWindow>, f: fn(&Store, String), text: String| {
         let _ = weak.upgrade_in_event_loop(move |ui| f(&ui.global::<Store>(), text));
     };

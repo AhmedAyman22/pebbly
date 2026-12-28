@@ -145,7 +145,7 @@ pub struct Presence {
 
 /// The settings window's page for an activity (a right-click on its pill opens it):
 /// 2 Media, 3 Timer, 4 Galaxy Buds, 5 Live match, 8 System, 9 Games, 10 Digital Wellbeing,
-/// 12 Sakinah, 13 Jira, 14 Gmail.
+/// 12 Sakinah, 13 Jira, 14 Gmail. A GitHub alert is a live item with a page of its own (15).
 pub fn settings_page_for(kind: ActivityKind) -> u8 {
     match kind {
         ActivityKind::Media(_) => 2,

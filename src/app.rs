@@ -4996,7 +4996,11 @@ impl App {
             }
             // A right-click on the pill opens the settings of what it shows; the tray keeps the menu.
             UiEvent::Pill(PillEvent::RightClick) => {
-                open_settings_at(self.front_kind().map(settings_page_for));
+                let page = self.front_kind().map(|kind| match kind {
+                    ActivityKind::Live(key) if self.live.get(key).and_then(|i| i.app.as_ref()).is_some_and(|a| a.owner == github::OWNER) => github::SETTINGS_PAGE,
+                    kind => settings_page_for(kind),
+                });
+                open_settings_at(page);
                 Ok(())
             }
             UiEvent::Tray { right: true } => self.menu(),

@@ -213,8 +213,8 @@ The **Features** page lists every feature with its on/off switch, so Pebbly show
 want; **Turn everything off** is a quick way to start from nothing. With **Spotify controls** off,
 Spotify is a player like any other: no heart, queue or volume, and nothing asks you to sign in.
 
-**GitHub alerts** (Settings → System → GitHub) tell you when someone requests your review, and when
-the GitHub Actions builds you started fail or pass. Sign in by typing a short code on GitHub's page,
+**GitHub alerts** (Settings → GitHub) tell you when someone requests your review, and when
+the GitHub Actions builds you started fail or pass. Sign in by pasting a short code on GitHub's page,
 then choose which repositories Pebbly may see; it can only read pull requests and build results.
 Builds are followed in the ten of those repositories pushed to last.
 

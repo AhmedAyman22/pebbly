@@ -14,6 +14,8 @@ use crate::settings::Settings;
 
 /// Who the live set's items belong to (an app's own key always has a `|`, so none can be this).
 pub const OWNER: &str = "github";
+/// The settings window's GitHub page.
+pub const SETTINGS_PAGE: u8 = 15;
 /// An alert stays this long, as an app's notification with a button does.
 const ALERT_MS: u64 = 60_000;
 /// More new reviews than this at once are one alert, not a row of them.
