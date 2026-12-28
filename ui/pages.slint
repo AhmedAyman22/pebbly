@@ -2649,29 +2649,6 @@ export component SakinahBody inherits VerticalLayout {
         }
     }
     H4 {
-        title: "Pause media at";
-        count: Store.sakinah-pause ? "" : "off";
-    }
-    for p[i] in Store.sakinah-rows: LRow {
-        opacity: Store.sakinah-on && Store.sakinah-pause ? 1 : 0.4;
-        title: p.name;
-        sub: p.time;
-        lead: 1;
-        glyph: "\u{E769}";
-        clickable: true;
-        clicked => {
-            Store.sakinah-rows[i].pause = !p.pause;
-            Ui.changed();
-        }
-        Toggle {
-            checked: p.pause;
-            toggled => {
-                Store.sakinah-rows[i].pause = !p.pause;
-                Ui.changed();
-            }
-        }
-    }
-    H4 {
         title: "Correct the times";
         count: "to match your mosque";
     }
@@ -2735,15 +2712,6 @@ export component SakinahInspector inherits VerticalLayout {
         }
         IRow {
             opacity: Store.sakinah-on ? 1 : 0.4;
-            label: "Next prayer countdown";
-            note: "In the pill when it's idle";
-            Toggle {
-                checked <=> Store.sakinah-countdown;
-                toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            opacity: Store.sakinah-on ? 1 : 0.4;
             label: "Show in Now Brief";
             note: "The day's prayer times";
             Toggle {
@@ -2762,6 +2730,10 @@ export component SakinahInspector inherits VerticalLayout {
                 checked <=> Store.sakinah-locate;
                 toggled => { Ui.changed(); }
             }
+        }
+        if Store.sakinah-on && Store.sakinah-locate && Store.sakinah-denied && Store.sakinah-city.name == "": WideButton {
+            text: "Allow location in Windows";
+            clicked => { Store.action("location-settings"); }
         }
         CityPicker {
             opacity: Store.sakinah-on ? 1 : 0.4;
@@ -2834,15 +2806,22 @@ export component SakinahInspector inherits VerticalLayout {
                     clicked => { Store.preview-sound(Store.sakinah-sound); }
                 }
                 Select {
-                    options: Store.goal-sounds;
+                    options: Store.sakinah-sounds;
                     current-text: Store.sakinah-sound;
-                    box-width: 112px;
+                    box-width: 150px;
                     picked(i) => {
-                        Store.sakinah-sound = Store.goal-sounds[i];
+                        Store.sakinah-sound = Store.sakinah-sounds[i];
+                        if Store.sakinah-sounds[i] == "My own adhan" && Store.sakinah-sound-file == "" {
+                            Store.action("sakinah-sound-file");
+                        }
                         Ui.changed();
                     }
                 }
             }
+        }
+        if Store.sakinah-sound == "My own adhan": WideButton {
+            text: Store.sakinah-sound-name == "" ? "Choose an audio file" : Store.sakinah-sound-name;
+            clicked => { Store.action("sakinah-sound-file"); }
         }
         IRow {
             opacity: Store.sakinah-on && Store.sakinah-reminders ? 1 : 0.4;
@@ -2855,10 +2834,10 @@ export component SakinahInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: "Before and after";
+        title: "Before the prayer";
         IRow {
             opacity: Store.sakinah-on && Store.sakinah-reminders ? 1 : 0.4;
-            label: "Heads-up before";
+            label: "Heads-up";
             note: "A moment in the pill";
             Toggle {
                 checked <=> Store.sakinah-before;
@@ -2866,34 +2845,32 @@ export component SakinahInspector inherits VerticalLayout {
             }
         }
         IRow {
-            opacity: Store.sakinah-on && Store.sakinah-reminders && Store.sakinah-before ? 1 : 0.4;
-            label: "How long before";
-            note: "";
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Countdown in the pill";
+            note: "The time left to the prayer";
+            Toggle {
+                checked <=> Store.sakinah-countdown;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && (Store.sakinah-countdown || (Store.sakinah-before && Store.sakinah-reminders)) ? 1 : 0.4;
+            label: "How early";
+            note: "Before the prayer";
             Select {
-                options: ["5 min", "10 min", "15 min", "30 min"];
+                options: ["5 min", "10 min", "15 min", "20 min", "30 min", "45 min", "1 h"];
                 selected <=> Store.sakinah-before-min;
                 box-width: 112px;
                 picked(i) => { Ui.changed(); }
             }
         }
         IRow {
-            opacity: Store.sakinah-on && Store.sakinah-reminders ? 1 : 0.4;
-            label: "Prayed button";
-            note: "And one reminder without it";
+            opacity: Store.sakinah-on && Store.sakinah-countdown ? 1 : 0.4;
+            label: "Countdown all day";
+            note: "Not only shortly before";
             Toggle {
-                checked <=> Store.sakinah-follow;
+                checked <=> Store.sakinah-countdown-always;
                 toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            opacity: Store.sakinah-on && Store.sakinah-reminders && Store.sakinah-follow ? 1 : 0.4;
-            label: "Remind again after";
-            note: "";
-            Select {
-                options: ["15 min", "30 min", "45 min", "1 h"];
-                selected <=> Store.sakinah-follow-min;
-                box-width: 112px;
-                picked(i) => { Ui.changed(); }
             }
         }
     }
@@ -2902,7 +2879,7 @@ export component SakinahInspector inherits VerticalLayout {
         IRow {
             opacity: Store.sakinah-on ? 1 : 0.4;
             label: "Morning adhkar";
-            note: "A card to go through, with counts";
+            note: "Offered for 5 seconds";
             Toggle {
                 checked <=> Store.sakinah-morning;
                 toggled => { Ui.changed(); }
@@ -2959,6 +2936,15 @@ export component SakinahInspector inherits VerticalLayout {
                 picked(i) => { Ui.changed(); }
             }
         }
+        WideButton {
+            text: "Open the morning adhkar";
+            clicked => { Store.action("adhkar-morning"); }
+        }
+        Rectangle { height: 8px; }
+        WideButton {
+            text: "Open the evening adhkar";
+            clicked => { Store.action("adhkar-evening"); }
+        }
     }
     ISection {
         title: "Media";
@@ -2969,17 +2955,6 @@ export component SakinahInspector inherits VerticalLayout {
             Toggle {
                 checked <=> Store.sakinah-pause;
                 toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            opacity: Store.sakinah-on && Store.sakinah-pause ? 1 : 0.4;
-            label: "Play again";
-            note: "";
-            Select {
-                options: ["By hand", "After 5 min", "After 10 min", "After 15 min", "After 30 min"];
-                selected <=> Store.sakinah-resume;
-                box-width: 112px;
-                picked(i) => { Ui.changed(); }
             }
         }
     }

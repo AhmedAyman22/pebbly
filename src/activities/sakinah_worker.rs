@@ -7,7 +7,7 @@ use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use super::sakinah::Ledger;
+use super::sakinah::{Ledger, Rounds};
 use super::weather::{LocateState, Located};
 use super::weather_worker::{locate, Place, LOCATE_EVERY};
 use crate::platform::log::log;
@@ -50,7 +50,7 @@ pub fn read_located() -> Located {
     read("sakinah-place.json")
 }
 
-/// What was said and prayed, from before a restart.
+/// What was said, from before a restart.
 pub fn read_ledger() -> Ledger {
     read("sakinah.json")
 }
@@ -59,6 +59,20 @@ pub fn write_ledger(l: &Ledger) {
     write("sakinah.json", l);
 }
 
+/// How far the adhkar were said, by their window.
+pub fn read_rounds() -> Rounds {
+    read("sakinah-adhkar.json")
+}
+
+pub fn write_rounds(r: &Rounds) {
+    write("sakinah-adhkar.json", r);
+}
+
+/// While Windows keeps the location from Pebbly, it is asked again this often: allowed there,
+/// the times come by themselves.
+const DENIED_EVERY: Duration = Duration::from_secs(10);
+
+#[derive(Clone)]
 pub struct SakinahWorker {
     tx: Sender<Place>,
 }
@@ -86,7 +100,7 @@ impl SakinahWorker {
                 };
                 let mut fails = 0usize;
                 loop {
-                    let mut failed = false;
+                    let (mut failed, mut denied) = (false, false);
                     match &place {
                         Place::Off => tell(None),
                         Place::City(c) => tell(Some(c.clone())),
@@ -100,6 +114,7 @@ impl SakinahWorker {
                                 Err(false) => Located { state: LocateState::Failed, city: last.city.clone() },
                             };
                             failed = now.state == LocateState::Failed;
+                            denied = now.state == LocateState::Denied;
                             if now != last {
                                 log(&format!("sakinah: location {:?}", now.state));
                                 write("sakinah-place.json", &now);
@@ -110,6 +125,7 @@ impl SakinahWorker {
                     // After a wake the location is often not there yet: again soon, then less often.
                     fails = if failed { fails + 1 } else { 0 };
                     let wait = match fails {
+                        0 if denied => DENIED_EVERY,
                         0 => LOCATE_EVERY,
                         n => Duration::from_secs([15, 60, 300, 900][(n - 1).min(3)]),
                     };

@@ -1,5 +1,5 @@
 //! Sakinah, the Muslim companion: when each prayer comes in where the PC is, and what is due to
-//! be said about it (a heads-up, the prayer's time, one follow-up). The pure part, worked out on
+//! be said about it (a heads-up, the prayer's time). The pure part, worked out on
 //! the PC; sakinah_worker.rs finds the place, sakinah_text.rs has the words, the app draws.
 
 use serde::{Deserialize, Serialize};
@@ -20,11 +20,11 @@ pub const PRAYERS: [Prayer; 5] = [Prayer::Fajr, Prayer::Dhuhr, Prayer::Asr, Pray
 
 /// The pill's moment stays in front this long.
 pub const PRAYER_MOMENT_MS: u64 = 8000;
+/// The morning's and the evening's adhkar are offered for this long.
+pub const ADHKAR_OFFER_MS: u64 = 5000;
 /// Media pauses only for a prayer whose time came in this recently (seconds): waking the PC an
 /// hour later doesn't stop the music.
 const ADHAN_FRESH_S: i64 = 120;
-/// The follow-up comes at least this long before the prayer's time ends (seconds).
-const FOLLOW_BEFORE_END_S: i64 = 10 * 60;
 const DAY_S: i64 = 86_400;
 /// The morning's adhkar are not brought up this close to Dhuhr (seconds).
 const ADHKAR_BEFORE_DHUHR_S: i64 = 20 * 60;
@@ -257,6 +257,17 @@ pub enum AdhkarSet {
     Evening,
 }
 
+impl AdhkarSet {
+    /// On its window's command line.
+    pub fn id(self) -> &'static str {
+        if self == AdhkarSet::Morning { "morning" } else { "evening" }
+    }
+
+    pub fn from_id(id: &str) -> Option<AdhkarSet> {
+        [AdhkarSet::Morning, AdhkarSet::Evening].into_iter().find(|s| s.id() == id)
+    }
+}
+
 /// When a day's morning or evening adhkar are said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AdhkarSlot {
@@ -315,8 +326,6 @@ pub struct Wants {
     pub prayers: [bool; 5],
     /// Minutes before it.
     pub before_min: Option<u32>,
-    /// Minutes after the reminder, unless "Prayed" was pressed.
-    pub follow_min: Option<u32>,
 }
 
 impl Wants {
@@ -324,7 +333,6 @@ impl Wants {
         Wants {
             prayers: if s.sakinah_reminders { s.sakinah_prayers } else { [false; 5] },
             before_min: s.sakinah_before.then_some(s.sakinah_before_min),
-            follow_min: s.sakinah_follow.then_some(s.sakinah_follow_min),
         }
     }
 
@@ -340,65 +348,33 @@ pub enum Stage {
     /// The prayer's time came in just now (media pauses).
     Adhan,
     Due,
-    Follow,
 }
 
-/// What was told already and what was prayed, so a restart doesn't say it again
+/// What was told already, so a restart doesn't say it again
 /// (%LOCALAPPDATA%\Pebbly\sakinah.json).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Ledger {
     /// (day, prayer, stage, when)
     told: Vec<(i64, Prayer, Stage, i64)>,
-    prayed: Vec<(i64, Prayer)>,
-    adhkar: Vec<Round>,
+    /// The adhkar brought up (how far they were said is their window's own file).
+    adhkar: Rounds,
 }
 
 impl Ledger {
-    fn told_at(&self, s: &Slot, stage: Stage) -> Option<i64> {
-        self.told.iter().find(|(d, p, st, _)| (*d, *p, *st) == (s.day, s.prayer, stage)).map(|t| t.3)
+    fn told(&self, s: &Slot, stage: Stage) -> bool {
+        self.told.iter().any(|(d, p, st, _)| (*d, *p, *st) == (s.day, s.prayer, stage))
     }
 
-    pub fn prayed(&self, day: i64, p: Prayer) -> bool {
-        self.prayed.contains(&(day, p))
-    }
-
-    pub fn pray(&mut self, day: i64, p: Prayer) {
-        if !self.prayed(day, p) {
-            self.prayed.push((day, p));
-        }
-    }
-
-    /// How far `day`'s `set` was said, if it was brought up or opened.
-    pub fn round(&self, day: i64, set: AdhkarSet) -> Option<Round> {
-        self.adhkar.iter().find(|r| (r.day, r.set) == (day, set)).copied()
-    }
-
-    /// Keeps where `r` is (and lets go of the days before yesterday).
-    pub fn keep_round(&mut self, r: Round) {
-        self.adhkar.retain(|x| (x.day, x.set) != (r.day, r.set) && (x.day - r.day).abs() <= 2);
-        self.adhkar.push(r);
+    /// `slot`'s adhkar were brought up.
+    pub fn brought(&mut self, slot: &AdhkarSlot) {
+        self.adhkar.keep(Round::new(slot.day, slot.set));
     }
 
     /// The adhkar to bring up now: each set once a day.
     pub fn adhkar_due(&self, slots: &[AdhkarSlot], now: i64, w: &AdhkarWants) -> Option<AdhkarSlot> {
-        let due = |s: &&AdhkarSlot| w.after(s.set).is_some_and(|after| (s.at + after..s.end).contains(&now)) && self.round(s.day, s.set).is_none();
+        let due = |s: &&AdhkarSlot| w.after(s.set).is_some_and(|after| (s.at + after..s.end).contains(&now)) && self.adhkar.get(s.day, s.set).is_none();
         slots.iter().find(due).copied()
-    }
-
-    /// The adhkar whose time it is and that aren't said to the end yet.
-    pub fn adhkar_open(&self, slots: &[AdhkarSlot], now: i64, w: &AdhkarWants) -> Option<AdhkarSlot> {
-        let open = |s: &&AdhkarSlot| w.after(s.set).is_some() && (s.at..s.end).contains(&now) && !self.round(s.day, s.set).is_some_and(|r| r.done);
-        slots.iter().find(open).copied()
-    }
-
-    /// When the follow-up for `s` is due: some minutes after its reminder, pulled in to leave
-    /// time to pray before it ends; `None` with no room for one.
-    fn follow_at(&self, s: &Slot, w: &Wants) -> Option<i64> {
-        let told = self.told_at(s, Stage::Due)?;
-        let min = w.follow_min?;
-        let at = (told + min as i64 * 60).min(s.end - FOLLOW_BEFORE_END_S);
-        (at > told + 60).then_some(at)
     }
 
     /// What to say now, each thing once. `present`: someone is at the PC (it isn't locked);
@@ -412,19 +388,15 @@ impl Ledger {
             }
         };
         if let Some(s) = current(slots, now) {
-            if self.told_at(&s, Stage::Adhan).is_none() {
+            if !self.told(&s, Stage::Adhan) {
                 tell(self, Stage::Adhan, s, now - s.at <= ADHAN_FRESH_S);
             }
-            if present && w.wants(s.prayer) && !self.prayed(s.day, s.prayer) {
-                if self.told_at(&s, Stage::Due).is_none() {
-                    tell(self, Stage::Due, s, true);
-                } else if self.told_at(&s, Stage::Follow).is_none() && self.follow_at(&s, w).is_some_and(|at| now >= at) {
-                    tell(self, Stage::Follow, s, true);
-                }
+            if present && w.wants(s.prayer) && !self.told(&s, Stage::Due) {
+                tell(self, Stage::Due, s, true);
             }
         }
         if let (true, Some(s), Some(min)) = (present, next(slots, now), w.before_min) {
-            if w.wants(s.prayer) && now >= s.at - min as i64 * 60 && self.told_at(&s, Stage::Before).is_none() {
+            if w.wants(s.prayer) && now >= s.at - min as i64 * 60 && !self.told(&s, Stage::Before) {
                 // With seconds to go the prayer's own reminder says it.
                 tell(self, Stage::Before, s, s.at - now >= 60);
             }
@@ -432,7 +404,6 @@ impl Ledger {
         // Three days are enough to know what was said.
         if let Some(today) = slots.get(5).map(|s| s.day) {
             self.told.retain(|t| (t.0 - today).abs() <= 2);
-            self.prayed.retain(|t| (t.0 - today).abs() <= 2);
         }
         out
     }
@@ -441,8 +412,31 @@ impl Ledger {
     pub fn wake_in(&self, slots: &[Slot], now: i64, w: &Wants) -> Option<i64> {
         let coming = next(slots, now);
         let before = coming.zip(w.before_min).map(|(s, min)| s.at - min as i64 * 60);
-        let follow = current(slots, now).filter(|s| !self.prayed(s.day, s.prayer) && self.told_at(s, Stage::Follow).is_none()).and_then(|s| self.follow_at(&s, w));
-        [coming.map(|s| s.at), before, follow].into_iter().flatten().filter(|t| *t > now).min().map(|t| t - now)
+        [coming.map(|s| s.at), before].into_iter().flatten().filter(|t| *t > now).min().map(|t| t - now)
+    }
+}
+
+/// How far the last days' adhkar were said (%LOCALAPPDATA%\Pebbly\sakinah-adhkar.json, kept by
+/// their window).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Rounds(Vec<Round>);
+
+impl Rounds {
+    pub fn get(&self, day: i64, set: AdhkarSet) -> Option<Round> {
+        self.0.iter().find(|r| (r.day, r.set) == (day, set)).copied()
+    }
+
+    /// Keeps where `r` is (and lets go of the days before yesterday).
+    pub fn keep(&mut self, r: Round) {
+        self.0.retain(|x| (x.day, x.set) != (r.day, r.set) && (x.day - r.day).abs() <= 2);
+        self.0.push(r);
+    }
+
+    /// The adhkar whose time it is and that aren't said to the end yet.
+    pub fn open(&self, slots: &[AdhkarSlot], now: i64, w: &AdhkarWants) -> Option<AdhkarSlot> {
+        let open = |s: &&AdhkarSlot| w.after(s.set).is_some() && (s.at..s.end).contains(&now) && !self.get(s.day, s.set).is_some_and(|r| r.done);
+        slots.iter().find(open).copied()
     }
 }
 
@@ -567,7 +561,7 @@ mod tests {
         (all, days[1])
     }
 
-    const ALL: Wants = Wants { prayers: [true; 5], before_min: Some(10), follow_min: Some(30) };
+    const ALL: Wants = Wants { prayers: [true; 5], before_min: Some(10) };
 
     #[test]
     fn the_adhkar_come_up_once_in_their_time() {
@@ -582,11 +576,14 @@ mod tests {
         assert_eq!(due(&l, t.at[2]), Some((t.day, AdhkarSet::Evening)));
         assert_eq!(due(&l, t.at[3] + 2 * 3600), Some((t.day, AdhkarSet::Evening)), "still in the first third of the night");
         assert_eq!(due(&l, t.at[3] + 6 * 3600), None);
-        l.keep_round(Round::new(t.day, AdhkarSet::Evening));
+        l.brought(&l.adhkar_due(&all, t.at[2], &w).unwrap());
         assert_eq!(due(&l, t.at[2] + 60), None, "brought up once");
-        assert_eq!(l.adhkar_open(&all, t.at[2] + 60, &w).map(|s| s.set), Some(AdhkarSet::Evening), "but still there to say");
-        l.keep_round(Round { done: true, ..Round::new(t.day, AdhkarSet::Evening) });
-        assert_eq!(l.adhkar_open(&all, t.at[2] + 60, &w), None);
+        let mut said = Rounds::default();
+        assert_eq!(said.open(&all, t.at[2] + 60, &w).map(|s| s.set), Some(AdhkarSet::Evening), "but still there to say");
+        said.keep(Round { at: 3, ..Round::new(t.day, AdhkarSet::Evening) });
+        assert!(said.open(&all, t.at[2] + 60, &w).is_some(), "halfway");
+        said.keep(Round { done: true, ..Round::new(t.day, AdhkarSet::Evening) });
+        assert_eq!(said.open(&all, t.at[2] + 60, &w), None);
         assert_eq!(l.adhkar_due(&all, t.at[0] + 3600, &AdhkarWants { morning_min: None, ..w }), None, "switched off");
     }
 
@@ -609,8 +606,9 @@ mod tests {
 
     #[test]
     fn an_older_ledger_still_reads() {
-        let l: Ledger = serde_json::from_str(r#"{"told": [], "prayed": [[20815, "fajr"]]}"#).unwrap();
-        assert!(l.prayed(DAY, Prayer::Fajr) && l.round(DAY, AdhkarSet::Morning).is_none());
+        let old = r#"{"told": [[20815, "fajr", "due", 5]], "prayed": [[20815, "fajr"]], "adhkar": [{"day": 20815, "set": "morning", "at": 2, "said": 1, "done": false}]}"#;
+        let l: Ledger = serde_json::from_str(old).unwrap();
+        assert!(l.told.len() == 1 && l.adhkar.get(DAY, AdhkarSet::Morning).is_some());
     }
 
     #[test]
@@ -635,25 +633,13 @@ mod tests {
         let (all, t) = cairo(DAY * DAY_S + 43_200);
         let asr = t.at[2];
         let mut l = Ledger::default();
-        l.pray(DAY, Prayer::Dhuhr);
         let mut say = |now| l.poll(&all, now, &ALL, true).into_iter().map(|(st, s)| (st, s.prayer)).collect::<Vec<_>>();
-        assert_eq!(say(asr - 601), vec![]);
+        assert_eq!(say(asr - 601), vec![(Stage::Due, Prayer::Dhuhr)]);
         assert_eq!(say(asr - 600), vec![(Stage::Before, Prayer::Asr)]);
         assert_eq!(say(asr - 300), vec![]);
         assert_eq!(say(asr), vec![(Stage::Adhan, Prayer::Asr), (Stage::Due, Prayer::Asr)]);
         assert_eq!(say(asr + 60), vec![]);
-        assert_eq!(say(asr + 1800), vec![(Stage::Follow, Prayer::Asr)]);
-        assert_eq!(say(asr + 3600), vec![], "one follow-up only");
-    }
-
-    #[test]
-    fn prayed_ends_the_reminding() {
-        let (all, t) = cairo(DAY * DAY_S + 43_200);
-        let mut l = Ledger::default();
-        l.poll(&all, t.at[2], &ALL, true);
-        l.pray(DAY, Prayer::Asr);
-        assert!(l.poll(&all, t.at[2] + 1800, &ALL, true).is_empty());
-        assert_eq!(l.wake_in(&all, t.at[2] + 60, &ALL), Some(t.at[3] - 600 - t.at[2] - 60), "Maghrib's heads-up next");
+        assert_eq!(say(asr + 1800), vec![], "one reminder only");
     }
 
     #[test]
@@ -663,23 +649,10 @@ mod tests {
         let stages = |v: Vec<(Stage, Slot)>| v.into_iter().map(|x| x.0).collect::<Vec<_>>();
         assert_eq!(stages(l.poll(&all, t.at[2], &ALL, false)), vec![Stage::Adhan], "the music still pauses");
         assert_eq!(stages(l.poll(&all, t.at[2] + 2400, &ALL, true)), vec![Stage::Due], "back at the PC");
-        assert!(l.poll(&all, t.at[2] + 2460, &ALL, true).is_empty(), "the follow-up counts from then");
         // Woken with Asr long over: only what is on now.
         let mut l = Ledger::default();
         let got = l.poll(&all, t.at[3] + 1200, &ALL, true);
         assert_eq!(got.iter().map(|(st, s)| (*st, s.prayer)).collect::<Vec<_>>(), vec![(Stage::Due, Prayer::Maghrib)], "too late to pause for");
-    }
-
-    #[test]
-    fn the_follow_up_leaves_time_to_pray() {
-        let (all, t) = cairo(DAY * DAY_S + 43_200);
-        let late = Wants { follow_min: Some(120), ..ALL };
-        let mut l = Ledger::default();
-        l.poll(&all, t.at[3], &late, true);
-        assert_eq!(l.follow_at(&current(&all, t.at[3]).unwrap(), &late), Some(t.at[4] - 600), "before Isha, not after it");
-        let mut l = Ledger::default();
-        l.poll(&all, t.at[4] - 660, &late, true);
-        assert_eq!(l.follow_at(&current(&all, t.at[3]).unwrap(), &late), None, "told minutes before the end: no room");
     }
 
     #[test]
@@ -696,7 +669,6 @@ mod tests {
         let (all, t) = cairo(DAY * DAY_S + 43_200);
         let mut l = Ledger::default();
         l.poll(&all, t.at[2], &ALL, true);
-        l.pray(DAY, Prayer::Asr);
         let mut back: Ledger = serde_json::from_str(&serde_json::to_string(&l).unwrap()).unwrap();
         assert_eq!(back, l);
         assert!(back.poll(&all, t.at[2] + 5, &ALL, true).is_empty());

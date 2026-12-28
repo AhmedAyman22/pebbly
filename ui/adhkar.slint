@@ -1,0 +1,238 @@
+// The adhkar's window: a window like any other, that stays until it is closed. It goes through
+// the morning's or the evening's adhkar one by one, counting each (src/adhkar_window.rs).
+
+import "fonts/Inter-Regular.ttf";
+import "fonts/Inter-Medium.ttf";
+import "fonts/Inter-SemiBold.ttf";
+import "fonts/Inter-Bold.ttf";
+import "../assets/sakinah/Amiri-Regular.ttf";
+import { Theme } from "theme.slint";
+
+component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> strong;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 44px;
+    border-radius: 22px;
+    opacity: root.enabled ? 1 : 0.35;
+    background: root.strong ? (t.has-hover ? #259B96 : #1F8A86) : t.has-hover && root.enabled ? Theme.sel : Theme.field;
+    border-width: root.strong ? 0 : 1px;
+    border-color: Theme.field-edge;
+    HorizontalLayout {
+        padding-left: 24px;
+        padding-right: 24px;
+        Text {
+            text: root.text;
+            font-size: 15px;
+            font-weight: 600;
+            color: root.strong ? white : Theme.strong;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    t := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component AdhkarWindow inherits Window {
+    /// Arabic: laid out from the right, without the meaning.
+    in property <bool> rtl;
+    in property <string> name;
+    /// "3 of 16", "3 times".
+    in property <string> place;
+    in property <string> count;
+    /// 0 to 1.
+    in property <float> progress;
+    in property <string> arabic;
+    /// `arabic` broken into lines by wrap.rs: Slint's own wrapping counts the space a
+    /// right-to-left line breaks at, which pushes its first letters out of the window.
+    in property <[string]> lines;
+    out property <length> line-width: root.width - 104px;
+    callback rewrap;
+    /// How wide a line is, for wrap.rs.
+    public function measure(line: string) -> length {
+        probe.text = line;
+        return probe.preferred-width;
+    }
+    in property <string> meaning;
+    in property <string> source;
+    in property <string> back-label;
+    in property <string> skip-label;
+    in property <string> say-label;
+    in property <bool> can-back;
+    in property <bool> can-skip;
+    /// All of them said: the last page.
+    in property <bool> done;
+    in property <string> done-label;
+    in property <string> again-label;
+    in property <string> close-label;
+    callback say;
+    callback skip;
+    callback back;
+    callback again;
+    callback leave;
+
+    title: root.name;
+    icon: @image-url("../assets/pebbly-256.png");
+    preferred-width: 620px;
+    preferred-height: 680px;
+    min-width: 420px;
+    min-height: 420px;
+    default-font-family: "Inter";
+    background: Theme.ground;
+    forward-focus: keys;
+    changed line-width => { root.rewrap(); }
+
+    probe := Text {
+        visible: false;
+        font-family: "Amiri";
+        font-size: 27px;
+        wrap: no-wrap;
+    }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if root.done {
+                return reject;
+            }
+            if e.text == " " || e.text == Key.Return {
+                root.say();
+                return accept;
+            }
+            if e.text == (root.rtl ? Key.RightArrow : Key.LeftArrow) {
+                root.back();
+                return accept;
+            }
+            if e.text == (root.rtl ? Key.LeftArrow : Key.RightArrow) {
+                root.skip();
+                return accept;
+            }
+            reject
+        }
+        VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+            Text {
+                text: root.name;
+                font-size: 26px;
+                font-weight: 700;
+                color: Theme.strong;
+                horizontal-alignment: root.rtl ? right : left;
+            }
+            if !root.done: Text {
+                text: root.count == "" ? root.place : root.place + "  ·  " + root.count;
+                font-size: 15px;
+                color: Theme.text2;
+                horizontal-alignment: root.rtl ? right : left;
+            }
+            if !root.done: Rectangle {
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.track;
+                Rectangle {
+                    x: root.rtl ? parent.width - self.width : 0;
+                    width: parent.width * root.progress;
+                    border-radius: 2px;
+                    background: #1F8A86;
+                    animate width { duration: 180ms; easing: ease-out; }
+                }
+            }
+            if !root.done: Rectangle {
+                border-radius: 18px;
+                background: Theme.side-top;
+                border-width: 1px;
+                border-color: Theme.side-edge;
+                vertical-stretch: 1;
+                view := Flickable {
+                    x: 24px;
+                    width: parent.width - 48px;
+                    y: 12px;
+                    height: parent.height - 24px;
+                    content-width: self.width;
+                    content-height: max(self.height, words.preferred-height);
+                    property <string> shown: root.arabic;
+                    // Another dhikr starts at its top.
+                    changed shown => { self.content-y = 0; }
+                    words := VerticalLayout {
+                        width: view.width;
+                        alignment: center;
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        spacing: 18px;
+                        VerticalLayout {
+                            padding-left: 4px;
+                            padding-right: 4px;
+                            for line in root.lines: Text {
+                                text: line;
+                                font-family: "Amiri";
+                                font-size: 27px;
+                                color: Theme.strong;
+                                wrap: no-wrap;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                                // Room for the marks over and under the letters.
+                                height: 58px;
+                            }
+                        }
+                        if root.meaning != "": Text {
+                            text: root.meaning;
+                            font-size: 15px;
+                            color: Theme.text2;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: root.source;
+                            font-size: 13px;
+                            color: Theme.text3;
+                            wrap: word-wrap;
+                            horizontal-alignment: root.rtl ? right : left;
+                        }
+                    }
+                }
+                // How far down a long one is.
+                if view.content-height > view.height + 1px: Rectangle {
+                    x: parent.width - 9px;
+                    y: 14px + (parent.height - 28px - self.height) * (-view.content-y / (view.content-height - view.height));
+                    width: 4px;
+                    height: max(24px, (parent.height - 28px) * view.height / view.content-height);
+                    border-radius: 2px;
+                    background: Theme.field-edge;
+                }
+            }
+            if root.done: Text {
+                vertical-stretch: 1;
+                text: root.done-label;
+                font-size: 22px;
+                font-weight: 600;
+                color: Theme.strong;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            // The way on is at the row's end, as its language reads.
+            if !root.done && !root.rtl: HorizontalLayout {
+                spacing: 10px;
+                Button { text: root.back-label; enabled: root.can-back; clicked => { root.back(); } }
+                Rectangle { horizontal-stretch: 1; }
+                if root.can-skip: Button { text: root.skip-label; clicked => { root.skip(); } }
+                Button { text: root.say-label; strong: true; min-width: 150px; clicked => { root.say(); } }
+            }
+            if !root.done && root.rtl: HorizontalLayout {
+                spacing: 10px;
+                Button { text: root.say-label; strong: true; min-width: 150px; clicked => { root.say(); } }
+                if root.can-skip: Button { text: root.skip-label; clicked => { root.skip(); } }
+                Rectangle { horizontal-stretch: 1; }
+                Button { text: root.back-label; enabled: root.can-back; clicked => { root.back(); } }
+            }
+            if root.done: HorizontalLayout {
+                spacing: 10px;
+                alignment: center;
+                Button { text: root.again-label; clicked => { root.again(); } }
+                Button { text: root.close-label; strong: true; clicked => { root.leave(); } }
+            }
+        }
+    }
+}

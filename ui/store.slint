@@ -59,7 +59,6 @@ export struct PrayerRow {
     /// Today's time ("5:17 am"), "" without a place.
     time: string,
     remind: bool,
-    pause: bool,
     /// Minutes added to its time.
     adjust: int,
 }
@@ -283,6 +282,8 @@ export global Store {
     in-out property <bool> sakinah-locate: true;
     /// Its last look for where the PC is, as `located`, and its own city search.
     in-out property <string> sakinah-located;
+    /// Windows keeps the location from Pebbly.
+    in-out property <bool> sakinah-denied;
     in-out property <City> sakinah-city;
     in-out property <[City]> sakinah-city-results;
     in-out property <int> sakinah-city-search-state: 0;
@@ -297,17 +298,17 @@ export global Store {
     /// 0 10 s, 1 20 s, 2 30 s, 3 1 min.
     in-out property <int> sakinah-card: 1;
     in-out property <string> sakinah-sound: "Muted";
+    in-out property <[string]> sakinah-sounds;
+    /// The user's own sound file, whole and as its name.
+    in-out property <string> sakinah-sound-file;
+    in-out property <string> sakinah-sound-name;
     in-out property <bool> sakinah-fullscreen: true;
-    in-out property <bool> sakinah-pause: false;
-    /// 0 stays paused, 1 5, 2 10, 3 15, 4 30 min.
-    in-out property <int> sakinah-resume: 0;
+    in-out property <bool> sakinah-pause: true;
     in-out property <bool> sakinah-before: true;
-    /// 0 5, 1 10, 2 15, 3 30 min.
-    in-out property <int> sakinah-before-min: 1;
-    in-out property <bool> sakinah-follow: true;
-    /// 0 15, 1 30, 2 45, 3 60 min.
-    in-out property <int> sakinah-follow-min: 1;
     in-out property <bool> sakinah-countdown: true;
+    in-out property <bool> sakinah-countdown-always: false;
+    /// 0 5, 1 10, 2 15, 3 20, 4 30, 5 45, 6 60 min.
+    in-out property <int> sakinah-before-min: 1;
     in-out property <bool> sakinah-in-brief: true;
     // Next meeting
     in-out property <bool> calendar-on: false;
@@ -439,5 +440,6 @@ export global Store {
     pure callback suggestions(string) -> [Item];
     /// "log", "file", "reset" (after the in-window confirm); "github-in", "github-cancel",
     /// "github-out", "github-repos"; "app-passwords" (Google's page), "mail-disconnect".
+    /// "location-settings" (Windows'), "adhkar-morning", "adhkar-evening", "sakinah-sound-file".
     callback action(string);
 }

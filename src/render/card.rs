@@ -21,7 +21,6 @@ use super::pill::{
 use crate::activities::away::AwayKind;
 use crate::activities::brief::{DayKind, DayRow};
 use crate::activities::mail::is_rtl;
-use crate::activities::sakinah::Prayer;
 use crate::activities::sakinah_text::Quote;
 use crate::activities::live::AppIcon;
 use crate::activities::games::Store;
@@ -397,30 +396,22 @@ pub struct PrayerCard {
     pub times: Vec<PrayerTime>,
     /// The close chip's label, on a reminder.
     pub close: Option<String>,
-    /// The "Prayed" chip: its label, the prayer's day and the prayer.
-    pub prayed: Option<(String, i64, Prayer)>,
-    /// The chip to the adhkar whose time it is ("Morning adhkar"), on the day's times.
+    /// The chip to the adhkar's window: "Start morning adhkar" as they are offered, "Morning
+    /// adhkar" on the day's times.
     pub adhkar: Option<String>,
 }
 
-/// Sakinah's adhkar, one at a time, or a short one by itself.
+/// One of Sakinah's short adhkar.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AdhkarCard {
     pub rtl: bool,
-    /// "Morning adhkar"
     pub title: String,
-    /// "3 of 15 · 3 times"
-    pub sub: String,
     /// What is said, always in Arabic.
     pub arabic: String,
     /// What it means, in English.
     pub english: Option<String>,
     pub source: String,
-    pub back: Option<String>,
-    pub skip: Option<String>,
-    /// The chip that counts ("Said 1/3").
-    pub say: Option<String>,
-    pub close: Option<String>,
+    pub close: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -429,13 +420,11 @@ pub struct PrayerTime {
     pub time: String,
     /// The next one to come in.
     pub next: bool,
-    pub prayed: bool,
 }
 
-// The prayer card's parts (DIP): a line of each kind of quote, its lead and its source, the
-// day's times, the chips with the gap above them.
-const PRAYER_LINE: f32 = 20.0;
-const PRAYER_LINE_ARABIC: f32 = 38.0;
+// The prayer card's parts (DIP): a line of the quote, its lead and its source, the day's times,
+// the chips with the gap above them.
+const PRAYER_LINE: f32 = 38.0;
 const PRAYER_LEAD: f32 = 20.0;
 const PRAYER_SOURCE: f32 = 20.0;
 const PRAYER_TIMES: f32 = 78.0;
@@ -443,8 +432,8 @@ const PRAYER_FOOTER: f32 = 46.0;
 
 /// About how many letters a line of the quote holds, a little short (its area is then rather too
 /// tall than cut); the Arabic marks stand over their letters and take no room.
-fn quote_lines(text: &str, rtl: bool) -> usize {
-    letters(text).div_ceil(if rtl { 46 } else { 44 }).max(1)
+fn quote_lines(text: &str) -> usize {
+    letters(text).div_ceil(46).max(1)
 }
 
 /// Characters that take room; a verse's end mark takes five's.
@@ -478,15 +467,14 @@ fn adhkar_height_dip(c: &AdhkarCard) -> f32 {
     BRIEF_HEADER + BRIEF_GAP + adhkar_panel_dip(c) + PRAYER_FOOTER + 12.0
 }
 
-fn quote_panel_dip(q: &Quote, rtl: bool) -> f32 {
-    let line = if rtl { PRAYER_LINE_ARABIC } else { PRAYER_LINE };
-    24.0 + if q.lead.is_empty() { 0.0 } else { PRAYER_LEAD } + quote_lines(&q.text, rtl) as f32 * line + PRAYER_SOURCE
+fn quote_panel_dip(q: &Quote) -> f32 {
+    24.0 + if q.lead.is_empty() { 0.0 } else { PRAYER_LEAD } + quote_lines(&q.text) as f32 * PRAYER_LINE + PRAYER_SOURCE
 }
 
 fn prayer_height_dip(c: &PrayerCard) -> f32 {
-    let quote = c.quote.as_ref().map_or(0.0, |q| BRIEF_GAP + quote_panel_dip(q, c.rtl));
+    let quote = c.quote.as_ref().map_or(0.0, |q| BRIEF_GAP + quote_panel_dip(q));
     let times = if c.times.is_empty() { 0.0 } else { BRIEF_GAP + PRAYER_TIMES };
-    let footer = if c.close.is_some() || c.prayed.is_some() { PRAYER_FOOTER } else { 0.0 };
+    let footer = if c.close.is_some() || c.adhkar.is_some() { PRAYER_FOOTER } else { 0.0 };
     BRIEF_HEADER + quote + times + footer + 12.0
 }
 
@@ -1065,8 +1053,7 @@ pub enum CardAction {
     WellbeingMusic,
     /// The question card's "Copy": the answer onto the clipboard.
     QuestionCopy,
-    /// Sakinah: this day's prayer is prayed; its reminder's close chip.
-    PrayerPrayed(i64, Prayer),
+    /// Sakinah's close chip.
     PrayerClose,
     /// The meeting with this id: open its link, or put it away.
     MeetingJoin(u64),
@@ -1076,11 +1063,8 @@ pub enum CardAction {
     /// Gmail: the message before (-1) or after; the one shown, in the browser.
     MailStep(i32),
     MailOpen,
-    /// The adhkar's card, from the day's times; one more said, over to the next, back.
+    /// The adhkar's window.
     AdhkarOpen,
-    AdhkarSay,
-    AdhkarSkip,
-    AdhkarBack,
     /// A due reminder's buttons, and a waiting one's × (a repeating one never comes again).
     ReminderDone(u64),
     ReminderSnooze(u64),
@@ -2333,17 +2317,17 @@ impl Painter<'_, '_> {
     }
 
     /// The prayer and when it is with the mosque's mark, then the quote or the day's times, then
-    /// the chips. Arabic is its mirror image.
+    /// the chips. Arabic is its mirror image; the quote is in Arabic either way.
     fn prayer(&mut self, c: &PrayerCard) -> Result<()> {
         let d = |v: f32| v * self.s.0;
         let w = self.w;
-        let text = |weight, size: f32, a: f32| TextStyle::new(Face::Text, weight, d(size), white(a)).rtl(c.rtl).ellipsis();
+        let text = |weight, size: f32, a: f32| TextStyle::new(Face::Text, weight, d(size), white(a)).rtl(true).ellipsis();
         self.sakinah_header(&c.title, &c.sub, c.rtl)?;
 
         let mut y = BRIEF_HEADER;
         if let Some(q) = &c.quote {
             y += BRIEF_GAP;
-            let tall = quote_panel_dip(q, c.rtl);
+            let tall = quote_panel_dip(q);
             self.ink.rrect(rect(d(12.0), d(y), w - d(24.0), d(tall)), d(24.0), white(0.06))?;
             let line = |top: f32, h: f32| rect(d(28.0), d(top), w - d(56.0), d(h));
             let mut top = y + 12.0;
@@ -2351,10 +2335,10 @@ impl Painter<'_, '_> {
                 self.ink.text(&q.lead, line(top, PRAYER_LEAD), &text(Weight::Regular, 12.5, 0.7))?;
                 top += PRAYER_LEAD;
             }
-            let words = if c.rtl { TextStyle::new(Face::Quran, Weight::Regular, d(19.0), white(1.0)) } else { TextStyle::new(Face::Text, Weight::SemiBold, d(14.0), white(1.0)) };
+            let words = TextStyle::new(Face::Quran, Weight::Regular, d(19.0), white(1.0));
             let bottom = y + tall - 12.0 - PRAYER_SOURCE;
             // Never cut with "…": scripture shows whole or its card is wrong.
-            self.ink.text(&q.text, line(top, bottom - top), &words.rtl(c.rtl).wrap())?;
+            self.ink.text(&q.text, line(top, bottom - top), &words.rtl(true).wrap())?;
             self.ink.text(&q.source, line(bottom, PRAYER_SOURCE), &text(Weight::Regular, 12.0, 0.55))?;
             y += tall;
         }
@@ -2363,13 +2347,14 @@ impl Painter<'_, '_> {
             self.prayer_times(y, &c.times, c.rtl)?;
             y += PRAYER_TIMES;
         }
-        // The answer sits at the end of the row, "Close" before it.
-        let chips = [
-            c.prayed.as_ref().map(|(l, day, p)| (l, true, CardAction::PrayerPrayed(*day, *p))),
-            c.close.as_ref().map(|l| (l, false, CardAction::PrayerClose)),
-            c.adhkar.as_ref().map(|l| (l, false, CardAction::AdhkarOpen)),
-        ];
-        self.sakinah_chips(y + 12.0, c.rtl, chips.into_iter().flatten())
+        // As the adhkar are offered, a click anywhere on the card starts them.
+        let offer = c.adhkar.is_some() && c.times.is_empty();
+        let chips = [c.close.as_ref().map(|l| (l, false, CardAction::PrayerClose)), c.adhkar.as_ref().map(|l| (l, offer, CardAction::AdhkarOpen))];
+        self.sakinah_chips(y + 12.0, c.rtl, chips.into_iter().flatten())?;
+        if offer {
+            self.hits.push((rect(0.0, 0.0, w, d(prayer_height_dip(c))), CardAction::AdhkarOpen));
+        }
+        Ok(())
     }
 
     /// The title and the line under it, the mosque at the other side.
@@ -2422,10 +2407,6 @@ impl Painter<'_, '_> {
             }
             self.ink.text(&t.name, from(x, d(y + 13.0), each, d(18.0)), &text(Weight::Regular, if t.next { 1.0 } else { 0.7 }))?;
             self.ink.text(&t.time, from(x, d(y + 31.0), each, d(18.0)), &text(Weight::SemiBold, 1.0).tabular())?;
-            if t.prayed {
-                let check = TextStyle::new(Face::Icons, Weight::Regular, d(10.0), white(0.8)).centered();
-                self.ink.text(&glyph(Icon::Check).to_string(), from(x, d(y + 50.0), each, d(14.0)), &check)?;
-            }
         }
         Ok(panel)
     }
@@ -2498,7 +2479,7 @@ impl Painter<'_, '_> {
     fn adhkar(&mut self, c: &AdhkarCard) -> Result<()> {
         let (w, s) = (self.w, self.s.0);
         let d = |v: f32| v * s;
-        self.sakinah_header(&c.title, &c.sub, c.rtl)?;
+        self.sakinah_header(&c.title, "", c.rtl)?;
         let y = BRIEF_HEADER + BRIEF_GAP;
         let tall = adhkar_panel_dip(c);
         self.ink.rrect(rect(d(12.0), d(y), w - d(24.0), d(tall)), d(24.0), white(0.06))?;
@@ -2516,13 +2497,7 @@ impl Painter<'_, '_> {
         }
         let source = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.55)).rtl(c.rtl).ellipsis();
         self.ink.text(&c.source, line(y + tall - 12.0 - PRAYER_SOURCE, PRAYER_SOURCE), &source)?;
-        let chips = [
-            c.say.as_ref().map(|l| (l, true, CardAction::AdhkarSay)),
-            c.skip.as_ref().map(|l| (l, false, CardAction::AdhkarSkip)),
-            c.back.as_ref().map(|l| (l, false, CardAction::AdhkarBack)),
-            c.close.as_ref().map(|l| (l, false, CardAction::PrayerClose)),
-        ];
-        self.sakinah_chips(y + tall + 12.0, c.rtl, chips.into_iter().flatten())
+        self.sakinah_chips(y + tall + 12.0, c.rtl, std::iter::once((&c.close, false, CardAction::PrayerClose)))
     }
 
     /// A row's mark: its kind's colour and glyph, as its own pill draws it.
@@ -3648,9 +3623,8 @@ mod tests {
 
     #[test]
     fn every_dhikrs_card_fits_a_small_screen() {
-        use crate::activities::sakinah::AdhkarSet;
-        for d in [AdhkarSet::Morning, AdhkarSet::Evening].into_iter().flat_map(crate::activities::sakinah_adhkar::adhkar) {
-            let c = AdhkarCard { rtl: false, title: String::new(), sub: String::new(), arabic: d.arabic.into(), english: Some(d.english.into()), source: String::new(), back: None, skip: None, say: None, close: None };
+        for d in (0..9).map(crate::activities::sakinah_adhkar::short) {
+            let c = AdhkarCard { rtl: false, title: String::new(), arabic: d.arabic.into(), english: Some(d.english.into()), source: String::new(), close: String::new() };
             // 1080 pixels at 175 %, less the taskbar and the gap over it.
             assert!(adhkar_height_dip(&c) <= 560.0, "{} {}", adhkar_height_dip(&c), d.source.0);
         }

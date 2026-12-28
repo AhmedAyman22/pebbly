@@ -526,23 +526,23 @@ pub struct Settings {
     pub sakinah_text: PrayerText,
     /// The reminder's card goes back into the pill after this long.
     pub sakinah_card_s: u32,
-    /// A sound in C:\Windows\Media without ".wav", or "none".
+    /// "adhan-short", "adhan", a sound in C:\Windows\Media without ".wav", "file" (the user's
+    /// own), or "none".
     pub sakinah_sound: String,
+    /// The user's own sound: an adhan they have.
+    pub sakinah_sound_file: String,
     /// Over a fullscreen app the reminder comes down on the island.
     pub sakinah_fullscreen: bool,
-    /// Whatever plays pauses as these prayers' time comes in.
-    pub sakinah_pause: bool,
-    pub sakinah_pause_prayers: [bool; 5],
-    /// ...and plays again after this long (0: stays paused).
-    pub sakinah_resume_min: u32,
-    /// A heads-up this long before each prayer.
+    /// Whatever plays pauses as a prayer's time comes in.
+    pub sakinah_pause_media: bool,
+    /// A heads-up before each prayer.
     pub sakinah_before: bool,
-    pub sakinah_before_min: u32,
-    /// The "Prayed" button, and one more reminder this long after the first without it.
-    pub sakinah_follow: bool,
-    pub sakinah_follow_min: u32,
-    /// The next prayer and the time left, in the pill when nothing else is on.
+    /// The next prayer and the time left, in the pill.
     pub sakinah_countdown: bool,
+    /// ...all day, not only shortly before the prayer.
+    pub sakinah_countdown_always: bool,
+    /// How long before a prayer the heads-up and the countdown come.
+    pub sakinah_before_min: u32,
     /// Now Brief has the day's prayer times.
     pub sakinah_in_brief: bool,
     // The next meeting
@@ -735,15 +735,13 @@ impl Default for Settings {
             sakinah_text: PrayerText::Both,
             sakinah_card_s: 20,
             sakinah_sound: "none".into(),
+            sakinah_sound_file: String::new(),
             sakinah_fullscreen: true,
-            sakinah_pause: false,
-            sakinah_pause_prayers: [true; 5],
-            sakinah_resume_min: 0,
+            sakinah_pause_media: true,
             sakinah_before: true,
-            sakinah_before_min: 10,
-            sakinah_follow: true,
-            sakinah_follow_min: 30,
             sakinah_countdown: true,
+            sakinah_countdown_always: false,
+            sakinah_before_min: 10,
             sakinah_in_brief: true,
             calendar_on: false,
             calendars: Vec::new(),
@@ -819,10 +817,8 @@ impl Settings {
         self.power_low_pct = self.power_low_pct.clamp(5, 50);
         self.sakinah_adjust_min = self.sakinah_adjust_min.map(|m| m.clamp(-30, 30));
         self.sakinah_card_s = self.sakinah_card_s.clamp(5, 300);
-        self.sakinah_resume_min = self.sakinah_resume_min.min(120);
         self.sakinah_before_min = self.sakinah_before_min.clamp(1, 60);
         self.jira_focus_min = self.jira_focus_min.clamp(5, 180);
-        self.sakinah_follow_min = self.sakinah_follow_min.clamp(5, 120);
         self.calendar_show_min = self.calendar_show_min.clamp(5, 12 * 60);
         self.calendar_before_min = self.calendar_before_min.min(60);
         self.calendars.retain(|c| !c.link.is_empty());
@@ -1286,7 +1282,7 @@ mod tests {
     #[test]
     fn sakinah_waits_to_be_turned_on() {
         let old = parse(r#"{"enabled": true}"#);
-        assert!(!old.sakinah_on && !old.sakinah_pause, "an update brings it to nobody");
+        assert!(!old.sakinah_on, "an update brings it to nobody");
         let s = parse(r#"{"sakinah_on": true, "sakinah_language": "arabic", "sakinah_method": "umm_al_qura", "sakinah_adjust_min": [0, 90, 0, -2, 0], "sakinah_before_min": 0}"#);
         assert_eq!((s.sakinah_language, s.sakinah_method), (SakinahLanguage::Arabic, PrayerMethod::UmmAlQura));
         assert_eq!((s.sakinah_adjust_min, s.sakinah_before_min), ([0, 30, 0, -2, 0], 1));

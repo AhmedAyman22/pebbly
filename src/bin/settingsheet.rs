@@ -65,7 +65,7 @@ fn sample(ui: &SettingsWindow) {
     st.set_mail_address("ahmed@example.com".into());
     st.set_mail_status("connected".into());
     let prayers = [("Fajr", "5:17 am", 0), ("Dhuhr", "11:57 am", 2), ("Asr", "2:45 pm", 0), ("Maghrib", "5:03 pm", 0), ("Isha", "6:26 pm", 0)];
-    st.set_sakinah_rows(model(prayers.iter().map(|(name, time, adjust)| PrayerRow { name: (*name).into(), time: (*time).into(), remind: true, pause: *name != "Fajr", adjust: *adjust }).collect()));
+    st.set_sakinah_rows(model(prayers.iter().map(|(name, time, adjust)| PrayerRow { name: (*name).into(), time: (*time).into(), remind: true, adjust: *adjust }).collect()));
     st.set_jira_on(true);
     st.set_sounds(model(["Alarm01", "Alarm02", "Alarm03", "Ring01", "Muted"].iter().map(|s| SharedString::from(*s)).collect()));
     st.set_teams(model(vec![

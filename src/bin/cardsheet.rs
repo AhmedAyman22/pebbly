@@ -34,17 +34,16 @@ fn prayer_card(l: SakinahLanguage, reminder: bool) -> CardContent {
     let mut times: Vec<PrayerTime> = PRAYERS
         .iter()
         .zip([317, 717, 885, 1023, 1106])
-        .map(|(p, min)| PrayerTime { name: sakinah_text::name(*p, l).into(), time: clock(min), next: *p == Prayer::Maghrib, prayed: matches!(p, Prayer::Fajr | Prayer::Dhuhr) })
+        .map(|(p, min)| PrayerTime { name: sakinah_text::name(*p, l).into(), time: clock(min), next: *p == Prayer::Maghrib })
         .collect();
-    times.insert(1, PrayerTime { name: sakinah_text::sunrise(l).into(), time: clock(410), next: false, prayed: false });
+    times.insert(1, PrayerTime { name: sakinah_text::sunrise(l).into(), time: clock(410), next: false });
     CardContent::Prayer(Box::new(PrayerCard {
         rtl: l == SakinahLanguage::Arabic,
         title: sakinah_text::heading(p, l),
         sub: format!("{} · Cairo", if reminder { clock(885) } else { sakinah_text::time_left(134 * 60, l) }),
-        quote: if reminder { sakinah_text::quote(6, p, PrayerText::Both, l) } else { None },
+        quote: if reminder { sakinah_text::quote(6, p, PrayerText::Both) } else { None },
         times: if reminder { Vec::new() } else { times },
         close: reminder.then(|| sakinah_text::close(l).into()),
-        prayed: Some((if reminder { sakinah_text::prayed(l).into() } else { sakinah_text::prayed_one(Prayer::Asr, l) }, 0, Prayer::Asr)),
         adhkar: (!reminder).then(|| sakinah_text::adhkar(AdhkarSet::Evening, l).into()),
     }))
 }
