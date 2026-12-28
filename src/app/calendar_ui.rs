@@ -92,7 +92,7 @@ impl App {
             c.opened.push(key.clone());
             c.warned.push(key.clone());
             c.moment = Some((key.clone(), now));
-            c.pending = s.calendar_open_card.then_some(key);
+            c.pending = (s.calendar_open_card && !quiet_now()).then_some(key);
         } else if s.calendar_before_min > 0 && utc >= start - s.calendar_before_min as i64 * 60 && !c.warned.contains(&key) {
             c.warned.push(key.clone());
             c.moment = Some((key, now));
@@ -141,7 +141,8 @@ impl App {
     pub(super) fn meeting_presence(&self, now: u64) -> Option<Presence> {
         let utc = unix_now();
         let m = self.meetings.front(utc)?;
-        let moment = self.meetings.moment_since().filter(|at| now.saturating_sub(*at) < MEETING_MOMENT_MS);
+        // In the quiet hours it counts down where it is, without coming forward.
+        let moment = self.meetings.moment_since().filter(|at| !quiet_now() && now.saturating_sub(*at) < MEETING_MOMENT_MS);
         let (state, changed_ms) = match moment {
             Some(at) => (PresenceState::Moment, at),
             None if near(m, utc) => (PresenceState::Waiting, self.meetings.shown.as_ref().map_or(0, |(_, at)| *at)),
