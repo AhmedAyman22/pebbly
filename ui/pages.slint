@@ -2,7 +2,7 @@
 // visual choices, pills are drawn at 1:1) and an inspector (the right pane: one-value settings).
 
 import { Theme, Tags } from "theme.slint";
-import { Store, Item, Team, UsageRow } from "store.slint";
+import { Store, City, Item, Team, UsageRow } from "store.slint";
 import { Ui } from "ui-state.slint";
 import { Icon, Toggle, MiniSlider, Seg, Keycap, Tag, IconButton, Select, Swatch, ISection, IRow, H4, LRow, Tile } from "kit.slint";
 import { Pill, Pills, Art } from "pills.slint";
@@ -1590,20 +1590,24 @@ export component SystemBody inherits VerticalLayout {
 /// The weather's city: a box that searches Open-Meteo on Enter, with up to five places under
 /// it; once one is picked, the city and a clear button.
 component CityPicker inherits VerticalLayout {
-    property <bool> picked: Store.city.name != "";
-    // Still editable with the clock and the stack both off, only dimmed.
-    opacity: Store.weather-on && (Store.idle-clock || Store.weather-in-stack) ? 1 : 0.4;
+    in-out property <City> city;
+    in property <[City]> results;
+    /// As `Store.city-search-state`.
+    in property <int> search-state;
+    /// Enter in the box; "" clears the results.
+    callback search(string);
+    property <bool> picked: city.name != "";
     IRow {
         label: "City";
-        note: root.picked ? "" : Store.city-search-state == 1 ? "Searching…" : Store.city-search-state == 3 ? "Couldn't connect"
-            : Store.city-search-state == 2 && Store.city-results.length == 0 ? "Not found" : Store.city-search-state == 2 ? "Pick one" : "Type a name, Enter";
+        note: root.picked ? "" : root.search-state == 1 ? "Searching…" : root.search-state == 3 ? "Couldn't connect"
+            : root.search-state == 2 && root.results.length == 0 ? "Not found" : root.search-state == 2 ? "Pick one" : "Type a name, Enter";
         if root.picked: HorizontalLayout {
             spacing: 2px;
             HorizontalLayout {
                 spacing: 5px;
                 Text {
                     max-width: 120px;
-                    text: Store.city.name;
+                    text: root.city.name;
                     font-size: 14px;
                     font-weight: 500;
                     color: Theme.strong;
@@ -1612,7 +1616,7 @@ component CityPicker inherits VerticalLayout {
                 }
                 Text {
                     max-width: 66px;
-                    text: "· " + Store.city.country;
+                    text: "· " + root.city.country;
                     font-size: 14px;
                     color: Theme.text2;
                     vertical-alignment: center;
@@ -1622,8 +1626,8 @@ component CityPicker inherits VerticalLayout {
             IconButton {
                 glyph: "\u{E711}";
                 clicked => {
-                    Store.city = { name: "", country: "", lat: "", lon: "" };
-                    Store.city-search("");
+                    root.city = { name: "", country: "", lat: "", lon: "" };
+                    root.search("");
                     Ui.changed();
                 }
             }
@@ -1665,10 +1669,10 @@ component CityPicker inherits VerticalLayout {
                 color: Theme.strong;
                 vertical-alignment: center;
                 single-line: true;
-                accepted => { Store.city-search(self.text); }
+                accepted => { root.search(self.text); }
                 edited => {
                     if self.text == "" {
-                        Store.city-search("");
+                        root.search("");
                     }
                 }
             }
@@ -1676,7 +1680,7 @@ component CityPicker inherits VerticalLayout {
     }
     // The places found, best first; a row's hover reaches into the section's margin.
     if !root.picked: VerticalLayout {
-        for c in Store.city-results: Rectangle {
+        for c in root.results: Rectangle {
             height: 32px;
             Rectangle {
                 x: -10px;
@@ -1717,8 +1721,8 @@ component CityPicker inherits VerticalLayout {
                 pick := TouchArea {
                     mouse-cursor: pointer;
                     clicked => {
-                        Store.city = c;
-                        Store.city-search("");
+                        root.city = c;
+                        root.search("");
                         Ui.changed();
                     }
                 }
@@ -1981,7 +1985,14 @@ export component SystemInspector inherits VerticalLayout {
                 toggled => { Ui.changed(); }
             }
         }
-        CityPicker { }
+        CityPicker {
+            // Still editable with the clock and the stack both off, only dimmed.
+            opacity: Store.weather-on && (Store.idle-clock || Store.weather-in-stack) ? 1 : 0.4;
+            city <=> Store.city;
+            results: Store.city-results;
+            search-state: Store.city-search-state;
+            search(q) => { Store.city-search(q); }
+        }
         IRow {
             label: "Rain warning";
             note: Store.place-name != "" ? "A moment before it starts" : Store.weather-on ? "Pick a city" : "The weather is off";
@@ -2242,6 +2253,298 @@ export component WellbeingInspector inherits VerticalLayout {
     }
 }
 
+// ================================================================== 12 Sakinah
+/// The five prayers at the PC's place: today's time, and what each of them does.
+export component SakinahBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "Remind me of";
+        count: Store.sakinah-place != "" ? "today in " + Store.sakinah-place : Store.sakinah-on ? "no place yet" : "off";
+    }
+    for p[i] in Store.sakinah-rows: LRow {
+        opacity: Store.sakinah-on && Store.sakinah-reminders ? 1 : 0.4;
+        title: p.name;
+        sub: p.time;
+        lead: 1;
+        glyph: "\u{E823}";
+        clickable: true;
+        clicked => {
+            Store.sakinah-rows[i].remind = !p.remind;
+            Ui.changed();
+        }
+        Toggle {
+            checked: p.remind;
+            toggled => {
+                Store.sakinah-rows[i].remind = !p.remind;
+                Ui.changed();
+            }
+        }
+    }
+    H4 {
+        title: "Pause media at";
+        count: Store.sakinah-pause ? "" : "off";
+    }
+    for p[i] in Store.sakinah-rows: LRow {
+        opacity: Store.sakinah-on && Store.sakinah-pause ? 1 : 0.4;
+        title: p.name;
+        sub: p.time;
+        lead: 1;
+        glyph: "\u{E769}";
+        clickable: true;
+        clicked => {
+            Store.sakinah-rows[i].pause = !p.pause;
+            Ui.changed();
+        }
+        Toggle {
+            checked: p.pause;
+            toggled => {
+                Store.sakinah-rows[i].pause = !p.pause;
+                Ui.changed();
+            }
+        }
+    }
+    H4 {
+        title: "Correct the times";
+        count: "to match your mosque";
+    }
+    for p[i] in Store.sakinah-rows: LRow {
+        opacity: Store.sakinah-on ? 1 : 0.4;
+        title: p.name;
+        sub: p.time;
+        lead: 1;
+        glyph: "\u{E70F}";
+        IconButton {
+            glyph: "\u{E738}";
+            enabled: p.adjust > -30;
+            clicked => {
+                Store.sakinah-rows[i].adjust = p.adjust - 1;
+                Ui.changed();
+            }
+        }
+        Text {
+            width: 56px;
+            text: (p.adjust > 0 ? "+" : "") + p.adjust + " min";
+            font-size: 13.5px;
+            color: p.adjust == 0 ? Theme.text2 : Theme.strong;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        IconButton {
+            glyph: "\u{E710}";
+            enabled: p.adjust < 30;
+            clicked => {
+                Store.sakinah-rows[i].adjust = p.adjust + 1;
+                Ui.changed();
+            }
+        }
+    }
+    Tail { }
+}
+
+export component SakinahInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "Sakinah";
+        first: true;
+        IRow {
+            label: "Prayer companion";
+            note: "Times are worked out on this PC";
+            Toggle {
+                checked <=> Store.sakinah-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Language";
+            note: "Its pill and cards";
+            Select {
+                options: ["English", "العربية"];
+                selected <=> Store.sakinah-language;
+                box-width: 112px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Next prayer countdown";
+            note: "In the pill when it's idle";
+            Toggle {
+                checked <=> Store.sakinah-countdown;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
+        title: "Place and times";
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Use my location";
+            note: Store.sakinah-city.name != "" ? "The picked city comes first" : Store.sakinah-locate ? Store.sakinah-located : "Off";
+            Toggle {
+                checked <=> Store.sakinah-locate;
+                toggled => { Ui.changed(); }
+            }
+        }
+        CityPicker {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            city <=> Store.sakinah-city;
+            results: Store.sakinah-city-results;
+            search-state: Store.sakinah-city-search-state;
+            search(q) => { Store.sakinah-city-search(q); }
+        }
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Method";
+            note: "By country";
+            Select {
+                options: ["Automatic", "Muslim World League", "Egypt", "Umm al-Qura, Makkah", "Karachi", "Dubai", "Kuwait", "Qatar", "Singapore", "Turkey (Diyanet)", "North America (ISNA)", "Tehran"];
+                selected <=> Store.sakinah-method;
+                box-width: 150px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Hanafi Asr";
+            note: "Later, at twice the shadow";
+            Toggle {
+                checked <=> Store.sakinah-hanafi-asr;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
+        title: "Reminder";
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "At each prayer";
+            note: "A card with a verse or hadith";
+            Toggle {
+                checked <=> Store.sakinah-reminders;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-reminders ? 1 : 0.4;
+            label: "It quotes";
+            note: "About praying on time";
+            Select {
+                options: ["Both", "Quran", "Hadith", "Nothing"];
+                selected <=> Store.sakinah-text;
+                box-width: 112px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-reminders ? 1 : 0.4;
+            label: "Card stays";
+            note: "Unless you close it";
+            Select {
+                options: ["10 s", "20 s", "30 s", "1 min"];
+                selected <=> Store.sakinah-card;
+                box-width: 112px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-reminders ? 1 : 0.4;
+            label: "Sound";
+            HorizontalLayout {
+                spacing: 4px;
+                IconButton {
+                    glyph: "\u{E768}";
+                    clicked => { Store.preview-sound(Store.sakinah-sound); }
+                }
+                Select {
+                    options: Store.goal-sounds;
+                    current-text: Store.sakinah-sound;
+                    box-width: 112px;
+                    picked(i) => {
+                        Store.sakinah-sound = Store.goal-sounds[i];
+                        Ui.changed();
+                    }
+                }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-reminders ? 1 : 0.4;
+            label: "Over full screen";
+            note: Store.island-on ? "At the top for a few seconds" : "The in-game island is off";
+            Toggle {
+                checked <=> Store.sakinah-fullscreen;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
+        title: "Before and after";
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-reminders ? 1 : 0.4;
+            label: "Heads-up before";
+            note: "A moment in the pill";
+            Toggle {
+                checked <=> Store.sakinah-before;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-reminders && Store.sakinah-before ? 1 : 0.4;
+            label: "How long before";
+            note: "";
+            Select {
+                options: ["5 min", "10 min", "15 min", "30 min"];
+                selected <=> Store.sakinah-before-min;
+                box-width: 112px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-reminders ? 1 : 0.4;
+            label: "Prayed button";
+            note: "And one reminder without it";
+            Toggle {
+                checked <=> Store.sakinah-follow;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-reminders && Store.sakinah-follow ? 1 : 0.4;
+            label: "Remind again after";
+            note: "";
+            Select {
+                options: ["15 min", "30 min", "45 min", "1 h"];
+                selected <=> Store.sakinah-follow-min;
+                box-width: 112px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
+        title: "Media";
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Pause at the adhan";
+            note: "Whatever plays, as the time comes in";
+            Toggle {
+                checked <=> Store.sakinah-pause;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-pause ? 1 : 0.4;
+            label: "Play again";
+            note: "";
+            Select {
+                options: ["By hand", "After 5 min", "After 10 min", "After 15 min", "After 30 min"];
+                selected <=> Store.sakinah-resume;
+                box-width: 112px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+    }
+}
+
 // ================================================================== 11 Features
 /// A feature and its switch; the whole row flips it.
 component FeatureRow inherits LRow {
@@ -2291,7 +2594,7 @@ export component FeaturesBody inherits VerticalLayout {
     }
     H4 {
         title: "Time and day";
-        count: "6 features";
+        count: "7 features";
     }
     FeatureRow {
         title: "Timer";
@@ -2328,6 +2631,12 @@ export component FeaturesBody inherits VerticalLayout {
         sub: "what happened while it was locked";
         glyph: "\u{E72E}";
         on <=> Store.away-summary;
+    }
+    FeatureRow {
+        title: "Sakinah";
+        sub: "prayer times and reminders";
+        glyph: "\u{E708}";
+        on <=> Store.sakinah-on;
     }
     H4 {
         title: "Sports and games";
@@ -2495,8 +2804,10 @@ export component FeaturesInspector inherits VerticalLayout {
         Store.headsets-on = on;
         Store.wellbeing-on = on;
         // Other apps get in only when the user turns that on by itself.
+        // Sakinah is for who asks for it.
         if !on {
             Store.api-on = false;
+            Store.sakinah-on = false;
         }
         Ui.changed();
     }
@@ -2521,7 +2832,7 @@ export component FeaturesInspector inherits VerticalLayout {
         }
         Rectangle { height: 8px; }
         Text {
-            text: "App notifications stay off until you turn them on yourself.";
+            text: "App notifications and Sakinah stay off until you turn them on yourself.";
             font-size: 12.5px;
             color: Theme.text2;
             wrap: word-wrap;

@@ -53,6 +53,17 @@ export struct City {
     lon: string,
 }
 
+/// One of the five prayers on Sakinah's page.
+export struct PrayerRow {
+    name: string,
+    /// Today's time ("5:17 am"), "" without a place.
+    time: string,
+    remind: bool,
+    pause: bool,
+    /// Minutes added to its time.
+    adjust: int,
+}
+
 /// One search result (notes §5.19, §9).
 export struct Hit {
     /// Page index (see `Store.page`).
@@ -235,6 +246,38 @@ export global Store {
     in-out property <[UsageRow]> usage-apps;
     /// "Toplam 3 sa 40 dk".
     in-out property <string> usage-total;
+    // Sakinah
+    in-out property <bool> sakinah-on: false;
+    /// 0 English, 1 Arabic.
+    in-out property <int> sakinah-language: 0;
+    in-out property <bool> sakinah-locate: true;
+    /// Its last look for where the PC is, as `located`, and its own city search.
+    in-out property <string> sakinah-located;
+    in-out property <City> sakinah-city;
+    in-out property <[City]> sakinah-city-results;
+    in-out property <int> sakinah-city-search-state: 0;
+    /// The place the times are for ("" for none).
+    in-out property <string> sakinah-place;
+    in-out property <[PrayerRow]> sakinah-rows;
+    in-out property <int> sakinah-method: 0;
+    in-out property <bool> sakinah-hanafi-asr: false;
+    in-out property <bool> sakinah-reminders: true;
+    /// 0 both, 1 Quran, 2 hadith, 3 none.
+    in-out property <int> sakinah-text: 0;
+    /// 0 10 s, 1 20 s, 2 30 s, 3 1 min.
+    in-out property <int> sakinah-card: 1;
+    in-out property <string> sakinah-sound: "Muted";
+    in-out property <bool> sakinah-fullscreen: true;
+    in-out property <bool> sakinah-pause: false;
+    /// 0 stays paused, 1 5, 2 10, 3 15, 4 30 min.
+    in-out property <int> sakinah-resume: 0;
+    in-out property <bool> sakinah-before: true;
+    /// 0 5, 1 10, 2 15, 3 30 min.
+    in-out property <int> sakinah-before-min: 1;
+    in-out property <bool> sakinah-follow: true;
+    /// 0 15, 1 30, 2 45, 3 60 min.
+    in-out property <int> sakinah-follow-min: 1;
+    in-out property <bool> sakinah-countdown: true;
     // Tam ekran
     in-out property <bool> fullscreen-hide: true;
     in-out property <[string]> exceptions;
@@ -250,7 +293,8 @@ export global Store {
     /// The row is asking GitHub or installing: no click until it's done.
     in-out property <bool> update-busy: false;
     // Window state (remembered in settings.json, not settings of Pebbly itself)
-    /// 0 Appearance, 1 General, 2 Media, 3 Timer, 4 Galaxy Buds, 5 Live match, 6 Fullscreen, 7 About, 8 System.
+    /// 0 Appearance, 1 General, 2 Media, 3 Timer, 4 Galaxy Buds, 5 Live match, 6 Fullscreen, 7 About, 8 System,
+    /// 9 Games, 10 Digital Wellbeing, 11 Features, 12 Sakinah.
     in-out property <int> page: 0;
     in-out property <bool> preview-collapsed: false;
     /// Windows' own mode (the preview taskbar follows it).
@@ -273,6 +317,7 @@ export global Store {
     /// An app's limit picked (its exe, the choice's index).
     callback limit-set(string, int);
     callback city-search(string);
+    callback sakinah-city-search(string);
     callback team-added(Team);
     callback team-removed(int);
     /// Puts back the team or exception removed last ("Geri al").

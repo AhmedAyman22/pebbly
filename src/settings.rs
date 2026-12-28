@@ -96,6 +96,46 @@ pub enum PillButtons {
     None,
 }
 
+/// Sakinah's language: its pills, cards and texts (the rest of Pebbly is in English).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SakinahLanguage {
+    #[default]
+    English,
+    Arabic,
+}
+
+/// Whose angles the prayer times are worked out with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrayerMethod {
+    /// The country's own (activities::sakinah::method_for).
+    #[default]
+    Auto,
+    MuslimWorldLeague,
+    Egyptian,
+    UmmAlQura,
+    Karachi,
+    Dubai,
+    Kuwait,
+    Qatar,
+    Singapore,
+    Turkey,
+    NorthAmerica,
+    Tehran,
+}
+
+/// What the prayer card quotes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrayerText {
+    #[default]
+    Both,
+    Quran,
+    Hadith,
+    None,
+}
+
 /// A place picked for the weather (Open-Meteo's geocoding).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WeatherCity {
@@ -300,6 +340,42 @@ pub struct Settings {
     pub wellbeing_limits: Vec<AppLimit>,
     /// How long the hook waits for the card's answer before Claude's own dialog takes over (10–300 s).
     pub claude_ask_wait_s: u32,
+    // Sakinah
+    /// The Muslim companion; nobody gets it without turning it on.
+    pub sakinah_on: bool,
+    pub sakinah_language: SakinahLanguage,
+    /// Without a city: the prayer times where the PC is (Windows' location service).
+    pub sakinah_locate: bool,
+    /// The prayer times' own city, apart from the weather's.
+    pub sakinah_city: Option<WeatherCity>,
+    pub sakinah_method: PrayerMethod,
+    /// Asr when a shadow is twice its object's length, not once.
+    pub sakinah_hanafi_asr: bool,
+    /// Minutes added to Fajr, Dhuhr, Asr, Maghrib and Isha, to match a local mosque.
+    pub sakinah_adjust_min: [i32; 5],
+    /// A reminder as each prayer's time comes in, for these prayers.
+    pub sakinah_reminders: bool,
+    pub sakinah_prayers: [bool; 5],
+    pub sakinah_text: PrayerText,
+    /// The reminder's card goes back into the pill after this long.
+    pub sakinah_card_s: u32,
+    /// A sound in C:\Windows\Media without ".wav", or "none".
+    pub sakinah_sound: String,
+    /// Over a fullscreen app the reminder comes down on the island.
+    pub sakinah_fullscreen: bool,
+    /// Whatever plays pauses as these prayers' time comes in.
+    pub sakinah_pause: bool,
+    pub sakinah_pause_prayers: [bool; 5],
+    /// ...and plays again after this long (0: stays paused).
+    pub sakinah_resume_min: u32,
+    /// A heads-up this long before each prayer.
+    pub sakinah_before: bool,
+    pub sakinah_before_min: u32,
+    /// The "Prayed" button, and one more reminder this long after the first without it.
+    pub sakinah_follow: bool,
+    pub sakinah_follow_min: u32,
+    /// The next prayer and the time left, in the pill when nothing else is on.
+    pub sakinah_countdown: bool,
     // About
     /// Ask GitHub once a day whether a newer release is out.
     pub update_check: bool,
@@ -412,6 +488,27 @@ impl Default for Settings {
             wellbeing_limit_moments: true,
             music_week: true,
             wellbeing_limits: Vec::new(),
+            sakinah_on: false,
+            sakinah_language: SakinahLanguage::English,
+            sakinah_locate: true,
+            sakinah_city: None,
+            sakinah_method: PrayerMethod::Auto,
+            sakinah_hanafi_asr: false,
+            sakinah_adjust_min: [0; 5],
+            sakinah_reminders: true,
+            sakinah_prayers: [true; 5],
+            sakinah_text: PrayerText::Both,
+            sakinah_card_s: 20,
+            sakinah_sound: "none".into(),
+            sakinah_fullscreen: true,
+            sakinah_pause: false,
+            sakinah_pause_prayers: [true; 5],
+            sakinah_resume_min: 0,
+            sakinah_before: true,
+            sakinah_before_min: 10,
+            sakinah_follow: true,
+            sakinah_follow_min: 30,
+            sakinah_countdown: true,
             update_check: true,
             fullscreen_hide: true,
             fullscreen_exceptions: Vec::new(),
@@ -447,6 +544,11 @@ impl Settings {
         self.match_show_before_min = self.match_show_before_min.min(180);
         self.match_keep_after_min = self.match_keep_after_min.min(120);
         self.power_low_pct = self.power_low_pct.clamp(5, 50);
+        self.sakinah_adjust_min = self.sakinah_adjust_min.map(|m| m.clamp(-30, 30));
+        self.sakinah_card_s = self.sakinah_card_s.clamp(5, 300);
+        self.sakinah_resume_min = self.sakinah_resume_min.min(120);
+        self.sakinah_before_min = self.sakinah_before_min.clamp(1, 60);
+        self.sakinah_follow_min = self.sakinah_follow_min.clamp(5, 120);
         self.wellbeing_limits.retain(|l| l.minutes > 0 && !l.exe.trim().is_empty());
         for l in &mut self.wellbeing_limits {
             l.minutes = l.minutes.min(24 * 60);
@@ -832,6 +934,15 @@ mod tests {
     fn the_newer_switches_are_on_in_an_older_file() {
         let old = parse(r#"{"enabled": true}"#);
         assert!(old.spotify_on && old.shelf_on && old.question_on && old.weather_on, "an update takes nothing away");
+    }
+
+    #[test]
+    fn sakinah_waits_to_be_turned_on() {
+        let old = parse(r#"{"enabled": true}"#);
+        assert!(!old.sakinah_on && !old.sakinah_pause, "an update brings it to nobody");
+        let s = parse(r#"{"sakinah_on": true, "sakinah_language": "arabic", "sakinah_method": "umm_al_qura", "sakinah_adjust_min": [0, 90, 0, -2, 0], "sakinah_before_min": 0}"#);
+        assert_eq!((s.sakinah_language, s.sakinah_method), (SakinahLanguage::Arabic, PrayerMethod::UmmAlQura));
+        assert_eq!((s.sakinah_adjust_min, s.sakinah_before_min), ([0, 30, 0, -2, 0], 1));
     }
 
     #[test]

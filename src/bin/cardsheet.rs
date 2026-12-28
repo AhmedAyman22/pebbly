@@ -3,7 +3,10 @@
 
 use pebbly::activities::buds::{BudsSnapshot, Charging, Fit, FitTest, NoiseControl, Place, Touch, Worn};
 use pebbly::activities::buds_controls::{AmbientCustom, Buds2Settings, Equalizer, Health};
-use pebbly::settings::BudsPcAction;
+use pebbly::activities::sakinah::{Prayer, PRAYERS};
+use pebbly::activities::sakinah_text;
+use pebbly::render::card::{PrayerCard, PrayerTime};
+use pebbly::settings::{BudsPcAction, PrayerText, SakinahLanguage};
 use pebbly::activities::buds_nearby::Offer;
 use pebbly::activities::media::{Caps, MediaSnapshot, Timeline};
 use pebbly::platform::audio::{list_outputs, output_volume, picker_order, OutputBus, OutputKind};
@@ -22,6 +25,27 @@ use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
+
+/// Sakinah's reminder at Asr, or the day's times before Maghrib.
+fn prayer_card(l: SakinahLanguage, reminder: bool) -> CardContent {
+    let clock = |min: i64| sakinah_text::clock(min * 60, false, l);
+    let p = if reminder { Prayer::Asr } else { Prayer::Maghrib };
+    let mut times: Vec<PrayerTime> = PRAYERS
+        .iter()
+        .zip([317, 717, 885, 1023, 1106])
+        .map(|(p, min)| PrayerTime { name: sakinah_text::name(*p, l).into(), time: clock(min), next: *p == Prayer::Maghrib, prayed: matches!(p, Prayer::Fajr | Prayer::Dhuhr) })
+        .collect();
+    times.insert(1, PrayerTime { name: sakinah_text::sunrise(l).into(), time: clock(410), next: false, prayed: false });
+    CardContent::Prayer(Box::new(PrayerCard {
+        rtl: l == SakinahLanguage::Arabic,
+        title: sakinah_text::heading(p, l),
+        sub: format!("{} · Cairo", if reminder { clock(885) } else { sakinah_text::time_left(134 * 60, l) }),
+        quote: if reminder { sakinah_text::quote(6, p, PrayerText::Both, l) } else { None },
+        times: if reminder { Vec::new() } else { times },
+        close: reminder.then(|| sakinah_text::close(l).into()),
+        prayed: Some((if reminder { sakinah_text::prayed(l).into() } else { sakinah_text::prayed_one(Prayer::Asr, l) }, 0, Prayer::Asr)),
+    }))
+}
 
 fn media(accent: [u8; 3]) -> MediaSnapshot {
     MediaSnapshot {
@@ -421,6 +445,10 @@ fn main() -> Result<()> {
             accent: (0x1D, 0xB9, 0x54),
         })),
         CardContent::Away(Box::new(away_card())),
+        prayer_card(SakinahLanguage::English, true),
+        prayer_card(SakinahLanguage::Arabic, true),
+        prayer_card(SakinahLanguage::English, false),
+        prayer_card(SakinahLanguage::Arabic, false),
         question(QuestionShow::Idle, "", ""),
         question(QuestionShow::Thinking, "How do I reverse a Vec in Rust?", ""),
         question(

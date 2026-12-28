@@ -101,6 +101,7 @@ use crate::activities::buds_nearby_worker::NearbyWorker;
 
 mod buds_offer;
 mod buds_ui;
+mod sakinah_ui;
 use crate::platform::dragdrop::{self, DropZone};
 use crate::platform::log::log;
 use crate::platform::taskbar::{self, ItemsMailbox};
@@ -986,6 +987,7 @@ pub struct App {
     card_fx: Option<(WeatherFx, i32, i32)>,
     weather_mailbox: WeatherMailbox,
     weather_worker: WeatherWorker,
+    sakinah: sakinah_ui::Sakinah,
     /// Files dropped on the pill; `shelf_ms` is when the last ones came.
     shelf: Shelf,
     shelf_ms: u64,
@@ -1236,6 +1238,7 @@ impl App {
             card_fx: None,
             weather_mailbox,
             weather_worker,
+            sakinah: sakinah_ui::Sakinah::start(),
             shelf: Shelf::default(),
             shelf_ms: 0,
             shelf_thumbs: HashMap::new(),
@@ -1504,6 +1507,7 @@ impl App {
         if let Some(at) = self.away_moment.filter(|_| s.away_summary && self.away.is_some()) {
             p.push(Presence { kind: ActivityKind::Away, state: PresenceState::Moment, changed_ms: at });
         }
+        p.extend(self.prayer_moment(now));
         // A copy under way, else the last one's end for a moment.
         match (self.transfer.filter(|_| s.transfer_on), self.transfer_done.filter(|_| s.transfer_on)) {
             (Some(_), _) => p.push(Presence { kind: ActivityKind::Transfer, state: PresenceState::Running, changed_ms: self.transfer_since }),
@@ -1582,7 +1586,7 @@ impl App {
         // Nothing else: the clock (and the weather) instead of an empty taskbar spot. With other
         // things on, the weather waits at the back of the stack.
         let weather = self.weather.is_some() && crate::activities::weather_worker::place().is_some();
-        add_idle(&mut p, now, s.idle_clock, weather && s.weather_in_stack);
+        add_idle(&mut p, now, s.idle_clock, weather && s.weather_in_stack, self.prayer_countdown(now));
         p
     }
 
@@ -1923,6 +1927,7 @@ impl App {
             ActivityKind::Rain => self.rain_moment.map(|(r, _)| PillContent::Rain { snow: r.snow, when: rain_when(r.minutes) }),
             ActivityKind::Game(key) => self.game_pill(key, now),
             ActivityKind::Usage => self.usage_moment.as_ref().map(|(exe, minutes, _)| PillContent::Usage { app: self.app_display(exe), text: limit_text(*minutes) }),
+            ActivityKind::Prayer => self.prayer_pill(now),
             ActivityKind::Away => self.away.as_ref().map(|r| PillContent::Away { count: away::count_text(r.items.len()) }),
             ActivityKind::Transfer => match (self.transfer, self.transfer_done) {
                 (Some(t), _) => Some(PillContent::Transfer { kind: t.kind, pct: t.pct, detail: pill_detail(t.pct, t.left_s), done: false }),
@@ -2027,6 +2032,7 @@ impl App {
             }),
             OpenCard::Activity(ActivityKind::Buds) => self.buds.map(|(b, _)| CardContent::Buds(self.buds_card(b, self.buds_page, now))).or_else(|| self.offer_card(now)),
             OpenCard::Activity(ActivityKind::Match(key)) => self.match_of(key).map(|m| CardContent::Match(Box::new(self.match_card(m, now)))),
+            OpenCard::Activity(ActivityKind::Prayer) => self.prayer_card().map(|c| CardContent::Prayer(Box::new(c))),
             // A moment has no card.
             OpenCard::Activity(
                 ActivityKind::Volume
@@ -2571,6 +2577,7 @@ impl App {
             self.shelf_status = None;
         }
         let open_done_card = self.check_done(now);
+        self.tick_sakinah(now);
         if let Some((kind, _)) = self.user_front {
             if !self.presences(now).iter().any(|p| p.kind == kind) {
                 self.user_front = None;
@@ -2651,6 +2658,9 @@ impl App {
         if open_done_card && self.open.is_none() {
             self.open_card(OpenCard::Activity(ActivityKind::Timer), false)?;
         }
+        if self.prayer_card_due() {
+            self.open_prayer_card()?;
+        }
         self.follow_island(now)?;
         self.schedule_tick(now);
         self.follow_waveform()?;
@@ -2699,6 +2709,7 @@ impl App {
             ActivityKind::Live(key) => self.live.get(key).map(|i| i.changed_ms),
             ActivityKind::WeatherAlert => self.alert_moment.map(|(_, at)| at),
             ActivityKind::Usage => self.usage_moment.as_ref().map(|(_, _, at)| *at),
+            ActivityKind::Prayer => self.sakinah.moment_since().filter(|_| settings::current().sakinah_fullscreen),
             ActivityKind::Power => self.power_moment.map(|(_, at)| at),
             _ => None,
         }
@@ -2808,6 +2819,9 @@ impl App {
             sooner(ms);
         }
         if let Some(ms) = self.offer_wake_in(now) {
+            sooner(ms);
+        }
+        if let Some(ms) = self.sakinah_wake_in(now) {
             sooner(ms);
         }
         // A new lyric line moving into place: repaint each frame until it lands.
@@ -3046,6 +3060,14 @@ impl App {
                 }
             }
             CardAction::StopwatchClose => self.stopwatch = None,
+            CardAction::PrayerClose => return self.close_card(),
+            CardAction::PrayerPrayed(day, prayer) => {
+                self.pray(day, prayer);
+                // The reminder is answered; the day's card marks it and stays.
+                if self.prayer_reminding() {
+                    self.close_card()?;
+                }
+            }
             CardAction::ClaudeAllow(painted) => self.answer_claude(true, painted),
             CardAction::ClaudeDeny(painted) => self.answer_claude(false, painted),
             CardAction::ClaudeFocus => {
@@ -3517,6 +3539,9 @@ impl App {
             self.alert_watch = AlertWatch::default();
             self.alerts.clear();
         }
+        if new.sakinah_on != old.sakinah_on || new.sakinah_city != old.sakinah_city || new.sakinah_locate != old.sakinah_locate {
+            self.sakinah.worker.set_place(crate::activities::sakinah_worker::place_of(&new));
+        }
         if new.hotkey_picker != old.hotkey_picker {
             if let Err(e) = register_hotkey(self.main.hwnd, new.hotkey_picker) {
                 log(&format!("picker shortcut is taken by another app: {e:?}"));
@@ -3788,6 +3813,7 @@ impl App {
                     self.ear_pause = None;
                 }
             }
+            self.forget_played();
             self.ask_lyrics();
             self.follow_music();
             self.refresh()?;
@@ -4566,6 +4592,7 @@ impl App {
                 }
                 // Woken somewhere else, perhaps: where the PC is is looked for again too.
                 self.weather_worker.set_place(crate::activities::weather_worker::Place::of(&settings::current()));
+                self.sakinah.worker.set_place(crate::activities::sakinah_worker::place_of(&settings::current()));
                 // Asleep through a kickoff: the match workers ask again now, not at their old time.
                 self.football.set_teams(followed_team_ids());
                 self.basketball.set_teams(followed_club_ids());
@@ -4578,8 +4605,8 @@ impl App {
                 unsafe {
                     let _ = KillTimer(Some(self.main.hwnd), TIMER_BRIEF_IDLE);
                 }
-                // The morning brief, or the Buds offer, that opened by itself.
-                if self.brief_auto && matches!(self.open, Some(OpenCard::Brief | OpenCard::Activity(ActivityKind::Buds))) && !self.card_hover && !self.pill_hover {
+                // The morning brief, the Buds offer or a prayer's reminder, that opened by itself.
+                if self.brief_auto && matches!(self.open, Some(OpenCard::Brief | OpenCard::Activity(ActivityKind::Buds | ActivityKind::Prayer))) && !self.card_hover && !self.pill_hover {
                     self.close_card()
                 } else {
                     Ok(())
@@ -4823,6 +4850,10 @@ impl App {
             UiEvent::Api => self.take_api(),
             UiEvent::ShelfTool => self.take_tools(),
             UiEvent::Transfer => self.take_transfer(),
+            UiEvent::Sakinah => {
+                self.sakinah.take_place();
+                self.refresh()
+            }
             UiEvent::QuestionHotkey => self.open_question(),
             UiEvent::Char(unit) if self.open == Some(OpenCard::Question) => self.question_key(unit),
             UiEvent::Char(unit) if self.queue_search.is_some() => self.search_key(unit),
@@ -4838,7 +4869,7 @@ impl App {
                 Ok(())
             }
             UiEvent::EffectsChanged => self.ui.morph.set_blur(effects_enabled()),
-            UiEvent::Timer(TIMER_OUTSIDE) if !self.card_pinned && self.clicked_outside() => self.close_card(),
+            UiEvent::Timer(TIMER_OUTSIDE) if !self.card_pinned && !self.prayer_card_auto() && self.clicked_outside() => self.close_card(),
             UiEvent::Timer(TIMER_TOP_HOVER) => self.top_hover(),
             UiEvent::Pill(PillEvent::Hover(over)) | UiEvent::Card(CardEvent::Hover(over)) => {
                 if matches!(e, UiEvent::Pill(_)) {
@@ -4854,11 +4885,13 @@ impl App {
                     self.refresh()?;
                 }
                 if self.brief_auto && matches!(e, UiEvent::Card(_)) {
-                    // An automatic brief waits while the mouse is on it, and 20 s more after.
+                    // An automatic brief waits while the mouse is on it, and 20 s more after (a
+                    // prayer's reminder, its own time).
+                    let idle = if self.prayer_card_auto() { settings::current().sakinah_card_s * 1000 } else { BRIEF_IDLE_MS };
                     unsafe {
                         let _ = KillTimer(Some(self.main.hwnd), TIMER_BRIEF_IDLE);
                         if !over {
-                            SetTimer(Some(self.main.hwnd), TIMER_BRIEF_IDLE, BRIEF_IDLE_MS, None);
+                            SetTimer(Some(self.main.hwnd), TIMER_BRIEF_IDLE, idle, None);
                         }
                     }
                 }

@@ -194,6 +194,8 @@ pub enum PillContent {
     /// Explorer copying (moving, deleting): a ring round the circle, "Copying · 45% · 2 min";
     /// `done`: "Kopyalama bitti" for a moment.
     Transfer { kind: TransferKind, pct: u8, detail: String, done: bool },
+    /// Sakinah: "Asr Prayer" and "2:45 pm", or the next prayer and "in 2 h 14 min". `rtl`: Arabic.
+    Prayer { rtl: bool, head: String, detail: String },
     /// A screenshot just saved: its wide preview and "1920×1080".
     Capture { thumb: Option<Crest>, size: String },
     /// Something another program sent: its title and "4:12" / "40%" / "Asking permission" / "Bitti".
@@ -320,6 +322,8 @@ impl PillContent {
             PillContent::WeatherAlert { .. } => 260.0,
             PillContent::Game { .. } | PillContent::BudsOffer { .. } => 260.0,
             PillContent::Usage { .. } => 260.0,
+            // "Maghrib Prayer · began 40 min ago" whole.
+            PillContent::Prayer { .. } => 270.0,
             // "While you were away · 12 things" whole.
             PillContent::Away { .. } => 240.0,
             PillContent::Transfer { .. } => 260.0,
@@ -346,6 +350,7 @@ impl PillContent {
             PillContent::WeatherAlert { kind, .. } => alert_style(*kind).0,
             PillContent::Game { store, .. } => store_accent(*store),
             PillContent::Usage { .. } => WELLBEING_ACCENT,
+            PillContent::Prayer { .. } => SAKINAH_ACCENT,
             PillContent::Live { claude: true, .. } => CLAUDE_ACCENT,
             PillContent::Live { .. } => timer_accent(),
             PillContent::App { accent, .. } => *accent,
@@ -1071,6 +1076,7 @@ fn paint_layer(
         | PillContent::WeatherAlert { .. }
         | PillContent::Game { .. }
         | PillContent::Usage { .. }
+        | PillContent::Prayer { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1123,6 +1129,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
         | PillContent::WeatherAlert { .. }
         | PillContent::Game { .. }
         | PillContent::Usage { .. }
+        | PillContent::Prayer { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1169,6 +1176,7 @@ pub fn paint_pill_content(ink: &Ink, c: &PillContent, w: f32, h: f32, s: &Scale)
         PillContent::WeatherAlert { kind, head, detail } => paint_alert(ink, *kind, head, detail, w, h, s),
         PillContent::Game { store, title, line, progress, art, done, paused, .. } => paint_game(ink, *store, (title, line), *progress, art.as_ref(), (*done, *paused), w, h, s),
         PillContent::Usage { app, text } => paint_usage(ink, app, text, w, h, s),
+        PillContent::Prayer { rtl, head, detail } => paint_prayer(ink, *rtl, head, detail, w, h, s),
         PillContent::Away { count } => paint_away(ink, c, count, w, h, s),
         PillContent::Transfer { kind, pct, detail, done } => paint_transfer(ink, *kind, *pct, detail, *done, w, h, s),
         PillContent::Capture { thumb, size } => paint_capture(ink, c, thumb.as_ref(), size, w, h, s),
@@ -1574,6 +1582,33 @@ fn paint_usage(ink: &Ink, app: &str, text: &str, w: f32, h: f32, s: &Scale) -> R
     let app_w = ink.measure(app, &head)?.min(room - tail_w);
     ink.text(app, rect(x, 0.0, app_w + d(2.0), h), &head)?;
     ink.text(&tail, rect(x + app_w, 0.0, (room - app_w).max(0.0), h), &rest)
+}
+
+/// Sakinah's calm teal.
+pub const SAKINAH_ACCENT: (u8, u8, u8) = (0x1E, 0x8C, 0x8A);
+/// A mosque's dome over its door.
+pub const SAKINAH_ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 2.4 18 18"><g fill="currentColor"><path d="M12 6.4c.6 1.7 4.8 2.9 4.8 5.9 0 .7-.2 1.3-.5 1.8H7.7c-.3-.5-.5-1.1-.5-1.8 0-3 4.2-4.2 4.8-5.9z"/><path d="M6.4 15h11.2v3.4h-4.1v-1.1a1.5 1.5 0 0 0-3 0v1.1H6.4z"/><circle cx="12" cy="5" r=".9"/></g></svg>"#;
+
+/// The mosque in its circle, then "Asr Prayer · 2:45 pm" in the media pill's type. Arabic keeps
+/// the circle on the left (the compact pill and the morph start there) and reads from the right
+/// beside it.
+fn paint_prayer(ink: &Ink, rtl: bool, head: &str, detail: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
+    let d = |v: f32| v * s.0;
+    let (r, g, b) = SAKINAH_ACCENT;
+    let circle = d(24.0);
+    let dot = rect(d(4.0), ((h - circle) / 2.0).round(), circle, circle);
+    ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
+    ink.svg(SAKINAH_ICON, dot, white(1.0))?;
+    let title = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0)).rtl(rtl).ellipsis();
+    let rest = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).rtl(rtl).ellipsis();
+    let (x, room) = (d(36.0), w - d(36.0) - d(14.0));
+    // The dot stands in its own box: a bidi run would move it to the wrong end of the times.
+    let (head_w, dot_w) = (ink.measure(head, &title)?.min(room) + d(1.0), d(11.0));
+    let detail_w = (ink.measure(detail, &rest)? + d(1.0)).min((room - head_w - dot_w).max(0.0));
+    let (head_x, dot_x, detail_x) = if rtl { (x + detail_w + dot_w, x + detail_w, x) } else { (x, x + head_w, x + head_w + dot_w) };
+    ink.text(head, rect(head_x, 0.0, head_w, h), &title)?;
+    ink.text("·", rect(dot_x, 0.0, dot_w, h), &TextStyle { ellipsis: false, ..rest }.centered())?;
+    ink.text(detail, rect(detail_x, 0.0, detail_w, h), &rest)
 }
 
 /// The clock turning back in the accent circle, then "While you were away · 4 things" in the media pill's type.

@@ -6,7 +6,7 @@ use crate::activities::buds::Paired;
 use crate::settings::BudsDevice;
 
 /// Sidebar order; `SearchHit::page` and the window's `Store.page` index this.
-pub const PAGES: [&str; 12] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features"];
+pub const PAGES: [&str; 13] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah"];
 
 /// One searchable row: page, row key (the window scrolls to it), section, title, description,
 /// extra words people might type.
@@ -124,6 +124,16 @@ pub const INDEX: &[Entry] = &[
     e(8, "weather-locate", "Clock and weather", "Use my location", "Without a picked city, the weather where the PC is; the location from Windows, the place's name from OpenStreetMap", "location automatic place where gps"),
     e(8, "weather-city", "Clock and weather", "City for the weather", "The temperature and sky are this city's; the data comes from Open-Meteo", "city location weather temperature degrees"),
     e(11, "features", "Features", "Turn features on or off", "Every feature's switch in one list", "feature switch toggle enable disable on off everything all"),
+    e(12, "sakinah-on", "Sakinah", "Prayer companion", "Prayer times where you are, with a reminder as each comes in", "muslim islam islamic prayer salah salat azan adhan sakinah سكينة صلاة أذان مواقيت fajr dhuhr asr maghrib isha"),
+    e(12, "sakinah-language", "Sakinah", "Sakinah's language", "English or Arabic, for its pill and cards", "arabic english language العربية عربي"),
+    e(12, "sakinah-countdown", "Sakinah", "Next prayer countdown", "The next prayer and the time left, in the pill when it's idle", "next prayer countdown time left"),
+    e(12, "sakinah-locate", "Place and times", "Use my location for prayer times", "Without a picked city, the times where the PC is; the location from Windows, the place's name from OpenStreetMap", "location prayer place gps"),
+    e(12, "sakinah-city", "Place and times", "City for prayer times", "Its own, apart from the weather's", "city location prayer place"),
+    e(12, "sakinah-method", "Place and times", "Calculation method", "By your country, or one you pick; Hanafi Asr and a correction for each prayer too", "method angle egyptian umm al-qura makkah karachi diyanet isna hanafi shafi asr correct adjust minutes mosque"),
+    e(12, "sakinah-reminders", "Reminder", "Remind at each prayer", "A card with a verse or a hadith on praying on time, for the prayers you choose", "reminder prayer verse quran hadith card sound"),
+    e(12, "sakinah-before", "Before and after", "Heads-up before prayer", "A moment in the pill some minutes before", "before prayer minutes early heads-up"),
+    e(12, "sakinah-follow", "Before and after", "Prayed button", "Without it, one more reminder later", "prayed follow-up again late delay reminder"),
+    e(12, "sakinah-pause", "Media", "Pause media at the adhan", "Whatever plays pauses as the prayer's time comes in, for the prayers you choose", "pause music video spotify youtube adhan azan prayer"),
 ];
 
 /// Lower case, one character for one (so match positions carry over).
@@ -380,7 +390,15 @@ mod tests {
         assert!(rows("full screen", 9).contains(&"island-on"), "{:?}", rows("full screen", 9));
         assert!(rows("screen time", 10).contains(&"wellbeing-on"), "{:?}", rows("screen time", 10));
         assert!(rows("limit", 10).contains(&"wellbeing-limits"), "{:?}", rows("limit", 10));
-        assert_eq!(LAST_PAGE, 11);
+        assert_eq!(LAST_PAGE, 12);
+    }
+
+    #[test]
+    fn search_finds_sakinah() {
+        for (q, row) in [("prayer", "sakinah-on"), ("adhan", "sakinah-pause"), ("صلاة", "sakinah-on"), ("arabic", "sakinah-language"), ("hanafi", "sakinah-method"), ("hadith", "sakinah-reminders")] {
+            assert!(search(q).iter().any(|h| h.row == row && h.page == 12), "{q}");
+        }
+        assert_eq!(PAGES[12], "Sakinah");
     }
 
     #[test]

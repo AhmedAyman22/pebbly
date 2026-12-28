@@ -99,6 +99,8 @@ pub enum Face {
     Display,
     Text,
     Icons,
+    /// Amiri, which comes with Pebbly: Arabic scripture with all its marks.
+    Quran,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -128,6 +130,22 @@ pub struct Fonts {
     display: HSTRING,
     text: HSTRING,
     icons: HSTRING,
+    quran: Option<IDWriteFontCollection1>,
+}
+
+/// Amiri Regular (SIL Open Font License, assets/sakinah/Amiri-OFL.txt), whole and unchanged.
+static AMIRI: &[u8] = include_bytes!("../../assets/sakinah/Amiri-Regular.ttf");
+
+/// Amiri's collection, straight from the exe.
+fn amiri(dwrite: &IDWriteFactory5) -> Result<IDWriteFontCollection1> {
+    unsafe {
+        let loader = dwrite.CreateInMemoryFontFileLoader()?;
+        dwrite.RegisterFontFileLoader(&loader)?;
+        let file = loader.CreateInMemoryFontFileReference(dwrite, AMIRI.as_ptr() as *const _, AMIRI.len() as u32, None)?;
+        let builder = dwrite.CreateFontSetBuilder()?;
+        builder.AddFontFile(&file)?;
+        dwrite.CreateFontCollectionFromFontSet(&builder.CreateFontSet()?)
+    }
 }
 
 pub const ICON_FAMILIES: [&str; 2] = ["Segoe Fluent Icons", "Segoe MDL2 Assets"];
@@ -216,6 +234,7 @@ impl Fonts {
             display: installed(dwrite, &DISPLAY_FAMILIES),
             text: installed(dwrite, &TEXT_FAMILIES),
             icons: installed(dwrite, &ICON_FAMILIES),
+            quran: amiri(dwrite).ok(),
         }
     }
 
@@ -253,7 +272,7 @@ impl Fonts {
             let mut buf = vec![0u16; len + 1];
             names.GetString(0, &mut buf)?;
             let family = HSTRING::from_wide(&buf[..len]);
-            Ok(Fonts { collection: Some(collection), display: family.clone(), text: family, icons: installed(dwrite, &ICON_FAMILIES) })
+            Ok(Fonts { collection: Some(collection), display: family.clone(), text: family, icons: installed(dwrite, &ICON_FAMILIES), quran: amiri(dwrite).ok() })
         }
     }
 
@@ -262,6 +281,11 @@ impl Fonts {
             Face::Display => (self.display.clone(), self.collection.as_ref()),
             Face::Text => (self.text.clone(), self.collection.as_ref()),
             Face::Icons => (self.icons.clone(), None),
+            // Without it Windows finds a font with the letters.
+            Face::Quran => match &self.quran {
+                Some(c) => (HSTRING::from("Amiri"), Some(c)),
+                None => (HSTRING::from("Segoe UI"), None),
+            },
         }
     }
 }
@@ -281,6 +305,8 @@ pub struct TextStyle {
     pub wrap: bool,
     /// Colour glyphs (emoji) in their own colours.
     pub colour_glyphs: bool,
+    /// Arabic: reads from the right, so leading is the right edge.
+    pub rtl: bool,
 }
 
 impl TextStyle {
@@ -296,12 +322,19 @@ impl TextStyle {
             ellipsis: false,
             wrap: false,
             colour_glyphs: false,
+            rtl: false,
         }
     }
 
     /// Emoji in colour (Segoe UI Emoji), not as the text's flat glyphs.
     pub fn emoji(mut self) -> Self {
         self.colour_glyphs = true;
+        self
+    }
+
+    /// Reads from the right when `on` (Arabic).
+    pub fn rtl(mut self, on: bool) -> Self {
+        self.rtl = on;
         self
     }
 
@@ -376,11 +409,14 @@ impl Ink<'_> {
             let weight = st.weight.dwrite();
             let style = DWRITE_FONT_STYLE_NORMAL;
             let stretch = DWRITE_FONT_STRETCH_NORMAL;
-            let locale = &HSTRING::from("tr-TR");
+            let locale = &HSTRING::from(if st.rtl { "ar" } else { "tr-TR" });
             let fmt = match collection {
                 Some(c) => dw.CreateTextFormat(&family, c, weight, style, stretch, size, locale)?,
                 None => dw.CreateTextFormat(&family, None, weight, style, stretch, size, locale)?,
             };
+            if st.rtl {
+                fmt.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)?;
+            }
             fmt.SetTextAlignment(st.align)?;
             fmt.SetParagraphAlignment(st.valign)?;
             fmt.SetWordWrapping(if st.wrap { DWRITE_WORD_WRAPPING_WRAP } else { DWRITE_WORD_WRAPPING_NO_WRAP })?;
