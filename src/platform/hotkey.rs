@@ -7,7 +7,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
 };
 
-use crate::settings::{Hotkey, QuestionHotkey};
+use crate::settings::{Hotkey, QuestionHotkey, ReminderHotkey};
 
 const ID: i32 = 1;
 
@@ -36,6 +36,18 @@ pub fn register_question_hotkey(owner: HWND, h: QuestionHotkey) -> Result<()> {
         QuestionHotkey::Off => None,
     };
     register(owner, QUESTION_ID, keys)
+}
+
+/// The reminder card's shortcut.
+pub const REMINDER_ID: i32 = 3;
+
+pub fn register_reminder_hotkey(owner: HWND, h: ReminderHotkey) -> Result<()> {
+    let keys = match h {
+        ReminderHotkey::WinAltQ => Some((MOD_WIN | MOD_ALT, 'Q')),
+        ReminderHotkey::CtrlAltQ => Some((MOD_CONTROL | MOD_ALT, 'Q')),
+        ReminderHotkey::Off => None,
+    };
+    register(owner, REMINDER_ID, keys)
 }
 
 fn register(owner: HWND, id: i32, keys: Option<(HOT_KEY_MODIFIERS, char)>) -> Result<()> {

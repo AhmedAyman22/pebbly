@@ -50,6 +50,7 @@ the mouse away and it goes back into the pill.
 |---|---|
 | **Music** | Any app that opens a media session (Spotify, YouTube Music, browsers). The pill takes the cover's colour; with synced lyrics, the current line scrolls instead of the title. |
 | **Timer and stopwatch** | Started from the picker (Win+Alt+N) or the tray menu; when time is up an alarm rings and the card opens. |
+| **Quick reminders** | Press Win+Alt+Q and type "call Omar at 5", "stretch in 20 min" or "rent on 1 jan at 9"; at that time the alarm rings and the pill shows it until you press Done or +10 min. One that came while the PC was off shows when Pebbly starts. |
 | **Live match** | The score, minute and goals of the football and basketball teams you follow. |
 | **Weather** | The clock and the weather when nothing else is on; alerts for rain, snow, storms, strong wind, extreme heat, frost and poor air quality. |
 | **Sakinah** (سكينة) | Prayer times where you are, with a reminder as each prayer comes in, and the adhkar. Off until you turn it on ([below](#sakinah)). |
@@ -163,8 +164,9 @@ Builds are followed in the ten of those repositories pushed to last.
 
 - **Profiles**: My setup, Work, Gaming and Minimal, from the tray menu or the Features page. Each
   keeps its own switches; the first time, it starts from yours with a few features off.
-- **Quiet hours** (Features): no pop-ups or sounds between the times you choose. A timer you start
-  still rings, unless you turn that off too.
+- **Quiet hours** (Features): no pop-ups or sounds between the times you choose. A timer or a
+  reminder you set still rings, unless you turn that off too; a reminder then waits for the end of the
+  quiet hours.
 - **Order in the pill** (Appearance): your own order of what comes to the front first. Urgent
   things, such as a finished timer, stay ahead.
 - **Sign out** of Spotify (Media): deletes the login kept on this PC. To take Pebbly's access away
@@ -207,9 +209,10 @@ Silent uninstall: `"%LOCALAPPDATA%\Programs\Pebbly\pebbly-setup.exe" --uninstall
 | Play / pause | Middle-click the pill |
 | Switch between activities | Mouse wheel over the pill or the card |
 | Timer picker | Win+Alt+N (can be changed in Settings → General) |
+| New reminder | Win+Alt+Q (can be changed in Settings → Timer) |
 | Ask Claude | Win+Alt+C or Ctrl-click the pill (can be changed in Settings → General) |
 | Select files on the shelf | Click a file on the card; click again to deselect it |
-| Tray menu | Now Brief, Digital Wellbeing, The week's music, Ask Claude, Start a timer or the stopwatch, Start with Windows, Settings…, Quit; **Update: x.y.z** at the top when there's a new version, **Open the match page** and **Hide the match** during a match |
+| Tray menu | Now Brief, Digital Wellbeing, The week's music, Ask Claude, New reminder, Start a timer or the stopwatch, Start with Windows, Settings…, Quit; **Update: x.y.z** at the top when there's a new version, **Open the match page** and **Hide the match** during a match |
 
 **Ask Claude** needs Claude Code installed and signed in on the PC (run `claude` once in a
 terminal, then `/login`).
@@ -274,6 +277,7 @@ release page opens instead. Settings → About → Check for updates turns the d
 | What | Where |
 |---|---|
 | Settings | `%APPDATA%\Pebbly\settings.json` |
+| Reminders not done yet | `%APPDATA%\Pebbly\reminders.json`; they never leave this PC |
 | Log | `%LOCALAPPDATA%\Pebbly\log.txt`: when and why the pill hid is here too (`pill: hidden (nothing active)` and the like) |
 | Team crests | `%LOCALAPPDATA%\Pebbly\crests\` |
 | Sakinah | `%LOCALAPPDATA%\Pebbly\sakinah.json` (which of the last prayers you marked, and how far the day's adhkar are), `sakinah-place.json` (the last place found) |

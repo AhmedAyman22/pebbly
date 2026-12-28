@@ -316,6 +316,8 @@ pub enum CardContent {
     Adhkar(Box<AdhkarCard>),
     Music(Box<MusicCard>),
     Question(Box<QuestionCard>),
+    Reminder(ReminderCard),
+    Remind(Box<RemindCard>),
 }
 
 /// "Sen yokken": what happened while the PC was locked.
@@ -538,6 +540,55 @@ fn question_height_dip(c: &QuestionCard) -> f32 {
             QUESTION_HEADER + QUESTION_FIELD + 12.0 + c.lines.clamp(1, QUESTION_MAX_LINES) as f32 * QUESTION_LINE + 8.0 + footer
         }
     }
+}
+
+/// A reminder whose time came.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReminderCard {
+    pub id: u64,
+    pub text: String,
+    /// "17:00", and "+2 more" behind it.
+    pub when: String,
+}
+
+/// The lines a due reminder's text takes beside its buttons (up to three).
+fn reminder_lines(text: &str) -> f32 {
+    crate::activities::question::lines_estimate(text, 18).min(3) as f32
+}
+const REMINDER_LINE: f32 = 20.0;
+
+/// The card a reminder is typed into, over the ones waiting.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RemindCard {
+    pub typed: String,
+    pub caret: bool,
+    /// What the words mean so far ("Today 17:00 · call Omar"), or what's missing.
+    pub hint: String,
+    /// The hint is a reminder Enter would save.
+    pub ready: bool,
+    /// The soonest first, at most [`REMIND_ROWS`]; `more` are left out.
+    pub rows: Vec<RemindRow>,
+    pub more: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RemindRow {
+    pub id: u64,
+    pub text: String,
+    pub when: String,
+}
+
+/// Waiting reminders the card lists.
+pub const REMIND_ROWS: usize = 5;
+// The reminder card's parts (DIP), under the question card's header and field: the hint, a row,
+// the "+N more" line.
+const REMIND_HINT: f32 = 34.0;
+const REMIND_ROW: f32 = 34.0;
+const REMIND_MORE: f32 = 24.0;
+
+fn remind_height_dip(c: &RemindCard) -> f32 {
+    let rows = if c.rows.is_empty() { 0.0 } else { 6.0 + c.rows.len() as f32 * REMIND_ROW + if c.more > 0 { REMIND_MORE } else { 0.0 } };
+    QUESTION_HEADER + QUESTION_FIELD + REMIND_HINT + rows + 10.0
 }
 
 /// Music's colour: the shelf's audio files' pink.
@@ -944,12 +995,17 @@ pub enum CardAction {
     AdhkarSay,
     AdhkarSkip,
     AdhkarBack,
+    /// A due reminder's buttons, and a waiting one's ×.
+    ReminderDone(u64),
+    ReminderSnooze(u64),
 }
 
 /// Card size in DIP.
 pub fn card_size_dip(c: &CardContent) -> (f32, f32) {
     match c {
         CardContent::Timer(_) | CardContent::Stopwatch(_) | CardContent::Live(_) => (370.0, 77.0),
+        // A long text gets the lines it needs.
+        CardContent::Reminder(c) => (370.0, 77.0 + (reminder_lines(&c.text) - 1.0) * REMINDER_LINE),
         // The footer only with a button in it.
         CardContent::Claude(c) if c.can_focus || c.ask.as_ref().is_some_and(|a| a.answerable) => (370.0, 236.0),
         CardContent::Claude(_) => (370.0, 192.0),
@@ -983,6 +1039,7 @@ pub fn card_size_dip(c: &CardContent) -> (f32, f32) {
         CardContent::Prayer(c) => (370.0, prayer_height_dip(c)),
         CardContent::Adhkar(c) => (370.0, adhkar_height_dip(c)),
         CardContent::Question(c) => (370.0, question_height_dip(c)),
+        CardContent::Remind(c) => (370.0, remind_height_dip(c)),
     }
 }
 
@@ -1031,7 +1088,8 @@ const APP_LINE: f32 = 18.0;
 pub fn card_radius_dip(c: &CardContent) -> f32 {
     match c {
         CardContent::Timer(_) | CardContent::Stopwatch(_) | CardContent::Live(_) => card_size_dip(c).1 / 2.0,
-        CardContent::Claude(_) | CardContent::App(_) | CardContent::Question(_) => 36.0,
+        CardContent::Reminder(_) => (card_size_dip(c).1 / 2.0).min(44.0),
+        CardContent::Claude(_) | CardContent::App(_) | CardContent::Question(_) | CardContent::Remind(_) => 36.0,
         CardContent::Picker(_)
         | CardContent::Buds(_)
         | CardContent::Weather(_)
@@ -1076,7 +1134,7 @@ pub fn card_tint(c: &CardContent) -> Option<(windows::UI::Color, windows::UI::Co
 
 pub fn card_accent(c: &CardContent) -> (u8, u8, u8) {
     match c {
-        CardContent::Timer(_) | CardContent::Stopwatch(_) | CardContent::Picker(_) | CardContent::Shelf(_) | CardContent::Away(_) => timer_accent(),
+        CardContent::Timer(_) | CardContent::Stopwatch(_) | CardContent::Picker(_) | CardContent::Shelf(_) | CardContent::Away(_) | CardContent::Reminder(_) | CardContent::Remind(_) => timer_accent(),
         CardContent::Live(l) if l.claude => CLAUDE_ACCENT,
         CardContent::Claude(_) | CardContent::Question(_) => CLAUDE_ACCENT,
         CardContent::App(a) => a.accent,
@@ -1211,6 +1269,8 @@ pub fn paint_card(ink: &Ink, c: &CardContent, s: &Scale, w: f32, h: f32) -> Resu
         CardContent::Prayer(c) => p.prayer(c),
         CardContent::Adhkar(c) => p.adhkar(c),
         CardContent::Question(c) => p.question(c, &mut out.answer),
+        CardContent::Reminder(c) => p.reminder(c),
+        CardContent::Remind(c) => p.remind(c),
     }?;
     Ok(out)
 }
@@ -2390,6 +2450,68 @@ impl Painter<'_, '_> {
         Ok(())
     }
 
+    /// A reminder's time: the bell, what it says over when it was for, "+10 min" and "Done".
+    fn reminder(&mut self, c: &ReminderCard) -> Result<()> {
+        self.accent_circle(Icon::Bell)?;
+        let y = (self.h - self.d(34.0)) / 2.0;
+        let done = rect(self.w - self.d(78.0), y, self.d(64.0), self.d(34.0));
+        let snooze = rect(self.w - self.d(156.0), y, self.d(72.0), self.d(34.0));
+        let (x, w) = (self.d(73.0), snooze.left - self.d(8.0) - self.d(73.0));
+        let text = TextStyle::new(Face::Text, Weight::SemiBold, self.d(15.0), white(1.0)).top().wrap().ellipsis();
+        let th = reminder_lines(&c.text) * REMINDER_LINE;
+        self.ink.text(&c.text, rect(x, self.d(18.0), w, self.d(th + 2.0)), &text)?;
+        let when = TextStyle::new(Face::Text, Weight::Regular, self.d(13.0), white(0.8)).top().ellipsis().tabular();
+        self.ink.text(&c.when, rect(x, self.d(21.0 + th), w, self.d(20.0)), &when)?;
+        let label = crate::text::fill("+{} min", &[&(crate::activities::reminder::SNOOZE_S / 60)]);
+        self.chip(snooze, &label, white(0.14), CardAction::ReminderSnooze(c.id))?;
+        self.chip(done, "Done", white(0.14), CardAction::ReminderDone(c.id))
+    }
+
+    /// The bell and "New reminder", the field, what the words mean so far, then the reminders
+    /// waiting, each with its time and an ×.
+    fn remind(&mut self, c: &RemindCard) -> Result<()> {
+        let d = |v: f32| v * self.s.0;
+        let (r, g, b) = timer_accent();
+        let mark = rect(d(20.0), d(14.0), d(28.0), d(28.0));
+        self.ink.rrect(mark, d(14.0), rgba(r, g, b, 1.0))?;
+        self.ink.text(&glyph(Icon::Bell).to_string(), mark, &TextStyle::new(Face::Icons, Weight::Regular, d(14.0), white(1.0)).centered())?;
+        let title = TextStyle::new(Face::Text, Weight::SemiBold, d(15.0), white(1.0)).ellipsis();
+        self.ink.text("New reminder", rect(d(58.0), d(14.0), self.w - d(58.0) - d(130.0), d(28.0)), &title)?;
+        if c.ready {
+            let hint = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.45)).trailing();
+            self.ink.text("Enter to save", rect(self.w - d(20.0) - d(130.0), d(14.0), d(130.0), d(28.0)), &hint)?;
+        }
+        let field = rect(d(12.0), d(QUESTION_HEADER), self.w - d(24.0), d(QUESTION_FIELD));
+        self.field(field, d(16.0), &c.typed, "call Omar at 5", c.caret, rgba(r, g, b, 1.0))?;
+        let mut y = QUESTION_HEADER + QUESTION_FIELD;
+        let (weight, alpha) = if c.ready { (Weight::SemiBold, 0.95) } else { (Weight::Regular, 0.6) };
+        self.ink.text(&c.hint, rect(d(28.0), d(y), self.w - d(56.0), d(REMIND_HINT)), &TextStyle::new(Face::Text, weight, d(12.5), white(alpha)).ellipsis())?;
+        if c.rows.is_empty() {
+            return Ok(());
+        }
+        y += REMIND_HINT;
+        self.ink.rrect(rect(d(20.0), d(y), self.w - d(40.0), d(1.0).max(1.0)), 0.0, white(0.10))?;
+        y += 6.0;
+        let text = TextStyle::new(Face::Text, Weight::Medium, d(13.0), white(0.95)).ellipsis();
+        let when = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).trailing().tabular();
+        let cross = TextStyle::new(Face::Icons, Weight::Regular, d(11.0), white(0.6)).centered();
+        for row in &c.rows {
+            let close = rect(self.w - d(46.0), d(y), d(34.0), d(REMIND_ROW));
+            self.ink.text(&glyph(Icon::Close).to_string(), close, &cross)?;
+            self.hits.push((close, CardAction::ReminderDone(row.id)));
+            let tw = self.ink.measure(&row.when, &when)? + d(1.0);
+            let left = close.left - d(4.0) - tw;
+            self.ink.text(&row.when, rect(left, d(y), tw, d(REMIND_ROW)), &when)?;
+            self.ink.text(&row.text, rect(d(28.0), d(y), (left - d(12.0) - d(28.0)).max(0.0), d(REMIND_ROW)), &text)?;
+            y += REMIND_ROW;
+        }
+        if c.more > 0 {
+            let more = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.6));
+            self.ink.text(&crate::text::fill("+{} more", &[&c.more]), rect(d(28.0), d(y), self.w - d(56.0), d(REMIND_MORE)), &more)?;
+        }
+        Ok(())
+    }
+
     /// The week's music: how long, with the top track's colour on the mark; the tracks played
     /// most (their place, their cover's colour, title and artist, plays); the artists listened to
     /// longest.
@@ -3007,6 +3129,21 @@ mod tests {
         let tallest = card_size_dip(&card(QuestionShow::Answer, 99, true)).1;
         assert_eq!(tallest, 52.0 + 40.0 + 12.0 + 14.0 * 19.0 + 8.0 + 52.0, "14 lines, then it scrolls");
         assert!(tallest <= 570.0, "inside the card window");
+    }
+
+    #[test]
+    fn the_reminder_card_grows_with_the_ones_waiting() {
+        let card = |rows: usize, more| {
+            let rows = (0..rows as u64).map(|id| RemindRow { id, text: "call Omar".into(), when: "Today 17:00".into() }).collect();
+            card_size_dip(&CardContent::Remind(Box::new(RemindCard { typed: String::new(), caret: true, hint: String::new(), ready: false, rows, more }))).1
+        };
+        assert_eq!(card(0, 0), 52.0 + 40.0 + 34.0 + 10.0);
+        assert_eq!(card(2, 0), card(0, 0) + 6.0 + 2.0 * 34.0);
+        assert_eq!(card(REMIND_ROWS, 3), card(REMIND_ROWS, 0) + 24.0);
+        let due = |text: &str| card_size_dip(&CardContent::Reminder(ReminderCard { id: 1, text: text.into(), when: "17:00".into() })).1;
+        assert_eq!(due("call Omar"), 77.0);
+        assert_eq!(due("send the signed contract to the landlord"), 117.0);
+        assert_eq!(due(&"a very long one ".repeat(12)), 117.0, "three lines at most");
     }
 
     #[test]

@@ -11,7 +11,7 @@ use pebbly::activities::buds_nearby::Offer;
 use pebbly::activities::media::{Caps, MediaSnapshot, Timeline};
 use pebbly::platform::audio::{list_outputs, output_volume, picker_order, OutputBus, OutputKind};
 use pebbly::activities::live::{AppIcon, LiveState};
-use pebbly::render::card::{card_size_dip, card_tint, output_subline, paint_card, AppCard, BudsCard, BudsPage, AwayCard, AwayRow, BriefCard, MusicCard, MusicRow, QuestionCard, QuestionShow, BriefMatchRow, BriefMusic, BriefWeather, CardContent, CardTeam, ClaudeAsk, ClaudeCard, LiveCard, LyricsView, MediaCard, MediaPage, OutputPage, OutputRow, QueuePage, ShelfCard, ShelfTile, SubTone, WeatherCard, GameCard, WellbeingApp, WellbeingCard, GAME_COVER_DIP};
+use pebbly::render::card::{card_size_dip, card_tint, output_subline, paint_card, AppCard, BudsCard, BudsPage, AwayCard, AwayRow, BriefCard, MusicCard, MusicRow, QuestionCard, QuestionShow, RemindCard, RemindRow, ReminderCard, BriefMatchRow, BriefMusic, BriefWeather, CardContent, CardTeam, ClaudeAsk, ClaudeCard, LiveCard, LyricsView, MediaCard, MediaPage, OutputPage, OutputRow, QueuePage, ShelfCard, ShelfTile, SubTone, WeatherCard, GameCard, WellbeingApp, WellbeingCard, GAME_COVER_DIP};
 use pebbly::activities::games::Store;
 use pebbly::activities::shelf::{file_kind, op_label, ops, ShelfItem, ShelfOp};
 use pebbly::activities::claude::StepKind;
@@ -153,6 +153,13 @@ fn game_card(store: Store, title: &str, cover: &str, status: &str, detail: &str,
     let cover = pebbly::render::crest::load_cover(std::path::Path::new(cover), w, h);
     let paused = status.starts_with("Paused");
     CardContent::Game(Box::new(GameCard { store, title: title.into(), cover, status: status.into(), detail: detail.into(), progress, paused }))
+}
+
+/// The card a reminder is typed into, with `rows` waiting.
+fn remind(typed: &str, hint: &str, rows: usize, more: usize) -> CardContent {
+    let waiting = [("buy bread", "Today 18:30"), ("send the signed contract to the landlord", "Tomorrow 09:00"), ("dentist", "Wed 30 Dec 11:15"), ("renew passport", "Tue 5 Jan 10:00"), ("pay rent", "Fri 1 Jan 09:00")];
+    let rows = waiting.iter().take(rows).zip(1..).map(|((text, when), id)| RemindRow { id, text: (*text).into(), when: (*when).into() }).collect();
+    CardContent::Remind(Box::new(RemindCard { typed: typed.into(), caret: true, hint: hint.into(), ready: hint.contains('·'), rows, more }))
 }
 
 /// The question card as the app fills it (made-up words).
@@ -450,6 +457,11 @@ fn main() -> Result<()> {
         prayer_card(SakinahLanguage::Arabic, true),
         prayer_card(SakinahLanguage::English, false),
         prayer_card(SakinahLanguage::Arabic, false),
+        CardContent::Reminder(ReminderCard { id: 1, text: "call Omar".into(), when: "17:00".into() }),
+        CardContent::Reminder(ReminderCard { id: 1, text: "send the signed contract to the landlord".into(), when: "17:00 · +2 more".into() }),
+        remind("", "Say what and when: at 5, in 20 min, tomorrow at 9", 0, 0),
+        remind("call Omar at 5", "Today 17:00 · call Omar", 2, 0),
+        remind("call Omar", "Add when: at 5, in 20 min, tomorrow at 9", 5, 3),
         question(QuestionShow::Idle, "", ""),
         question(QuestionShow::Thinking, "How do I reverse a Vec in Rust?", ""),
         question(

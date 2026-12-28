@@ -66,6 +66,8 @@ pub const INDEX: &[Entry] = &[
     e(2, "spotify-sign-out", "Media", "Sign out of Spotify", "Deletes the login kept on this PC", "spotify logout log out sign out disconnect account"),
     e(3, "timer-on", "Timer", "Timer", "Counts down; an alarm when time's up", "countdown timer"),
     e(3, "stopwatch-on", "Timer", "Stopwatch", "Counts up, with laps", "stopwatch laps"),
+    e(3, "reminders-on", "Reminders", "Quick reminders", "Type \"call Omar at 5\" and the pill reminds you; when off, the ones waiting are kept but don't ring", "reminder remind note todo task alarm"),
+    e(3, "reminder-hotkey", "Reminders", "Reminder shortcut", "Opens the card a reminder is typed into", "reminder remind keyboard key hotkey win alt"),
     e(3, "sound", "When time's up", "Alarm sound", "Windows' alarm and ring sounds", "alarm ring chime sound"),
     e(3, "done-card", "When time's up", "Open the card", "The card opens by itself when time's up", "card open finish"),
     e(3, "add-minutes", "When time's up", "Add button", "On a finished timer's card", "add minute extend"),
@@ -414,7 +416,7 @@ mod tests {
         for q in ["features", "disable", "turn", "everything"] {
             assert!(search(q).iter().any(|h| h.row == "features" && h.page == 11), "{q}");
         }
-        for (q, row) in [("spotify", "spotify-on"), ("shelf", "shelf-on"), ("ask claude", "question-on"), ("weather", "weather-on")] {
+        for (q, row) in [("spotify", "spotify-on"), ("shelf", "shelf-on"), ("ask claude", "question-on"), ("remind", "reminders-on"), ("weather", "weather-on")] {
             assert!(search(q).iter().any(|h| h.row == row), "{q}");
         }
     }

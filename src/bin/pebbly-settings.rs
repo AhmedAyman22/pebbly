@@ -18,7 +18,7 @@ use pebbly::platform::audio::{list_outputs, picker_order};
 use pebbly::platform::fullscreen::visible_apps;
 use pebbly::render::card::output_subline;
 use pebbly::settings::{
-    self, AnimationSpeed, CardSize, DhikrPace, FollowedTeam, Hotkey, Marquee, PillButtons, PillGroup, PillSize, Profile, PrayerMethod, PrayerText, QuestionHotkey, SakinahLanguage, Settings, Theme as Look, TrayClick, WeatherCity,
+    self, AnimationSpeed, CardSize, DhikrPace, FollowedTeam, Hotkey, Marquee, PillButtons, PillGroup, PillSize, Profile, PrayerMethod, PrayerText, QuestionHotkey, ReminderHotkey, SakinahLanguage, Settings, Theme as Look, TrayClick, WeatherCity,
 };
 use pebbly::activities::buds::Paired;
 use pebbly::settings_ui::{app_badge, at_arg, badge_letter, buds_choices, exception_name, page_arg, search, stand_in_colour, team_code, tidy_presets};
@@ -47,6 +47,7 @@ use pebbly_ui::*;
 const TITLE: PCWSTR = w!("Pebbly Settings");
 const HOTKEYS: [Hotkey; 5] = [Hotkey::WinAltN, Hotkey::WinAltT, Hotkey::CtrlAltN, Hotkey::WinShiftN, Hotkey::Off];
 const QUESTION_HOTKEYS: [QuestionHotkey; 3] = [QuestionHotkey::WinAltC, QuestionHotkey::WinShiftC, QuestionHotkey::Off];
+const REMINDER_HOTKEYS: [ReminderHotkey; 3] = [ReminderHotkey::WinAltQ, ReminderHotkey::CtrlAltQ, ReminderHotkey::Off];
 const KEEP_MIN: [u32; 5] = [1, 5, 10, 30, 0];
 const ADD_MIN: [u32; 3] = [1, 5, 10];
 const BUDS_FRONT_S: [u32; 4] = [0, 5, 15, 30];
@@ -529,6 +530,8 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_devices(model(output_items(s)));
     st.set_timer_on(s.timer_enabled);
     st.set_stopwatch_on(s.stopwatch_enabled);
+    st.set_reminders_on(s.reminders_on);
+    st.set_reminder_hotkey(index_of(&REMINDER_HOTKEYS, &s.hotkey_reminder, 0));
     st.set_sounds(model(sounds()));
     st.set_sound(if s.timer_sound == "none" { silent().into() } else { s.timer_sound.clone().into() });
     st.set_done_card(s.timer_done_open_card);
@@ -692,6 +695,8 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         media_paused_keep_min: pick(&KEEP_MIN, st.get_paused_keep(), 10),
         timer_enabled: st.get_timer_on(),
         stopwatch_enabled: st.get_stopwatch_on(),
+        reminders_on: st.get_reminders_on(),
+        hotkey_reminder: pick(&REMINDER_HOTKEYS, st.get_reminder_hotkey(), ReminderHotkey::WinAltQ),
         timer_sound: if is_silent(&sound) { "none".into() } else { sound },
         timer_done_open_card: st.get_done_card(),
         timer_add_minutes: pick(&ADD_MIN, st.get_add_minutes(), 1),

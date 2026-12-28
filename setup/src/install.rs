@@ -210,7 +210,7 @@ impl Feature {
         match self {
             Feature::Music => "Music and lyrics",
             Feature::Spotify => "Spotify controls",
-            Feature::Timers => "Timer and stopwatch",
+            Feature::Timers => "Timers and reminders",
             Feature::Weather => "Weather and morning brief",
             Feature::Matches => "Live matches",
             Feature::Games => "Games",
@@ -225,7 +225,7 @@ impl Feature {
         match self {
             Feature::Music => vec![&mut s.media_enabled, &mut s.media_lyrics, &mut s.music_week],
             Feature::Spotify => vec![&mut s.spotify_on],
-            Feature::Timers => vec![&mut s.timer_enabled, &mut s.stopwatch_enabled],
+            Feature::Timers => vec![&mut s.timer_enabled, &mut s.stopwatch_enabled, &mut s.reminders_on],
             Feature::Weather => vec![&mut s.weather_on, &mut s.brief_morning],
             Feature::Matches => vec![&mut s.match_enabled],
             Feature::Games => vec![&mut s.games_downloads, &mut s.games_playtime, &mut s.island_on],

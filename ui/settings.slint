@@ -341,7 +341,7 @@ export component SettingsWindow inherits Window {
                             title: "Timer";
                             glyph: "\u{E823}";
                             current: Store.page == 3;
-                            off: !Store.timer-on && !Store.stopwatch-on;
+                            off: !Store.timer-on && !Store.stopwatch-on && !Store.reminders-on;
                             clicked => { root.go(3); }
                         }
                         SideItem {
