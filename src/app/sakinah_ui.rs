@@ -8,7 +8,7 @@ use crate::activities::sakinah_text as words;
 use crate::activities::sakinah_worker::{read_ledger, write_ledger, PlaceMailbox, SakinahWorker};
 use crate::activities::weather_worker::UNNAMED;
 use crate::platform::os::clock_24h;
-use crate::render::card::{PrayerCard, PrayerTime};
+use crate::render::card::{BriefPrayers, PrayerCard, PrayerTime};
 use crate::settings::{SakinahLanguage, WeatherCity};
 
 /// The times around now, after the day, place and rules they were worked out for.
@@ -276,7 +276,30 @@ impl App {
             });
         }
         let coming = next(slots, utc)?;
-        // After Isha the day to come is the one that counts.
+        let on = current(slots, utc).filter(|c| s.sakinah_follow && !self.sakinah.ledger.prayed(c.day, c.prayer));
+        Some(PrayerCard {
+            rtl,
+            title: words::heading(coming.prayer, l),
+            sub: at(words::time_left(coming.at - utc, l)),
+            quote: None,
+            times: self.prayer_day(days, &coming, &s),
+            close: None,
+            prayed: on.map(|c| (words::prayed_one(c.prayer, l), c.day, c.prayer)),
+        })
+    }
+
+    /// Now Brief's prayer times: the ones the day's card shows.
+    pub(super) fn brief_prayers(&self) -> Option<BriefPrayers> {
+        let s = settings::current();
+        let (_, _, _, days, slots) = self.sakinah.times.as_ref().filter(|_| s.sakinah_in_brief)?;
+        let coming = next(slots, unix_now())?;
+        Some(BriefPrayers { rtl: s.sakinah_language == SakinahLanguage::Arabic, times: self.prayer_day(days, &coming, &s) })
+    }
+
+    /// The times of the day `coming` is in, sunrise among them: after Isha the day to come is the
+    /// one that counts.
+    fn prayer_day(&self, days: &[DayTimes; 3], coming: &Slot, s: &Settings) -> Vec<PrayerTime> {
+        let l = s.sakinah_language;
         let day = days.iter().find(|d| d.day == coming.day).unwrap_or(&days[1]);
         let mut times: Vec<PrayerTime> = PRAYERS
             .iter()
@@ -288,15 +311,6 @@ impl App {
             })
             .collect();
         times.insert(1, PrayerTime { name: words::sunrise(l).to_string(), time: self.prayer_clock(day.sunrise, l), next: false, prayed: false });
-        let on = current(slots, utc).filter(|c| s.sakinah_follow && !self.sakinah.ledger.prayed(c.day, c.prayer));
-        Some(PrayerCard {
-            rtl,
-            title: words::heading(coming.prayer, l),
-            sub: at(words::time_left(coming.at - utc, l)),
-            quote: None,
-            times,
-            close: None,
-            prayed: on.map(|c| (words::prayed_one(c.prayer, l), c.day, c.prayer)),
-        })
+        times
     }
 }

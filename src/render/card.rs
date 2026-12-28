@@ -17,6 +17,7 @@ use super::pill::{
     SAKINAH_ACCENT, SAKINAH_ICON, WELLBEING_ACCENT, WELLBEING_GLYPH,
 };
 use crate::activities::away::AwayKind;
+use crate::activities::brief::{DayKind, DayRow};
 use crate::activities::sakinah::Prayer;
 use crate::activities::sakinah_text::Quote;
 use crate::activities::live::AppIcon;
@@ -688,6 +689,10 @@ pub struct BriefCard {
     /// "Thursday, October 22"
     pub date: String,
     pub weather: Option<BriefWeather>,
+    /// The day's meetings, tasks and mail, each only with its feature on.
+    pub day: Vec<DayRow>,
+    /// The day's prayer times, with Sakinah on.
+    pub prayers: Option<BriefPrayers>,
     /// At most three.
     pub matches: Vec<BriefMatchRow>,
     pub music: Option<BriefMusic>,
@@ -695,6 +700,13 @@ pub struct BriefCard {
     pub screen: Option<(String, String)>,
     /// Just back from a lock: ("While you were away · 4 things", "Claude bitti · pebbly").
     pub away: Option<(String, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BriefPrayers {
+    /// Arabic: laid out from the right.
+    pub rtl: bool,
+    pub times: Vec<PrayerTime>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -873,6 +885,10 @@ pub enum CardAction {
     AppMute(u32),
     /// A match row of the brief (its index).
     BriefMatch(usize),
+    /// A row of the brief's day section (its index).
+    BriefDay(usize),
+    /// The brief's prayer times: Sakinah's card.
+    BriefPrayers,
     /// The brief's music play / pause.
     BriefPlay,
     /// The brief's screen time row: the Dijital Denge card.
@@ -944,19 +960,34 @@ pub fn card_glow_at(c: &CardContent) -> (f32, f32) {
 /// The brief's height: the greeting, then each section it has.
 fn brief_height_dip(b: &BriefCard) -> f32 {
     let weather = b.weather.as_ref().map_or(0.0, |w| BRIEF_GAP + BRIEF_WEATHER_ROW + 4.0 + HOURS_PANEL + if w.rain.is_some() { BRIEF_RAIN } else { 0.0 });
+    let day = if b.day.is_empty() { 0.0 } else { BRIEF_GAP + 16.0 + b.day.len() as f32 * BRIEF_DAY_ROW };
+    let prayers = if b.prayers.is_some() { BRIEF_GAP + PRAYER_TIMES } else { 0.0 };
     let matches = if b.matches.is_empty() { 0.0 } else { BRIEF_GAP + 16.0 + b.matches.len() as f32 * BRIEF_MATCH_ROW };
     let music = if b.music.is_some() { BRIEF_GAP + BRIEF_MUSIC } else { 0.0 };
     let screen = if b.screen.is_some() { BRIEF_GAP + BRIEF_MUSIC } else { 0.0 };
     let away = if b.away.is_some() { BRIEF_GAP + BRIEF_MUSIC } else { 0.0 };
-    BRIEF_HEADER + weather + matches + music + screen + away + 12.0
+    BRIEF_HEADER + weather + day + prayers + matches + music + screen + away + 12.0
+}
+
+/// Leaves out what the brief can do without until it is at most `tall` (DIP): the screen time,
+/// the player, the matches from the last, then the away row. The weather and the day stay.
+pub fn fit_brief(mut b: BriefCard, tall: f32) -> BriefCard {
+    while brief_height_dip(&b) > tall {
+        let left_out = b.screen.take().is_some() || b.music.take().is_some() || b.matches.pop().is_some() || b.away.take().is_some();
+        if !left_out {
+            break;
+        }
+    }
+    b
 }
 
 // The brief's sections (DIP): the greeting to the date's bottom, the gap before each section,
-// the weather's now row, the rain line, a match row, the music panel.
+// the weather's now row, the rain line, a row of the day, a match row, the music panel.
 const BRIEF_HEADER: f32 = 72.0;
 const BRIEF_GAP: f32 = 8.0;
 const BRIEF_WEATHER_ROW: f32 = 56.0;
 const BRIEF_RAIN: f32 = 22.0;
+const BRIEF_DAY_ROW: f32 = 44.0;
 const BRIEF_MATCH_ROW: f32 = 44.0;
 const BRIEF_MUSIC: f32 = 60.0;
 /// The hours' panel, the weather card's and the brief's.
@@ -1867,7 +1898,7 @@ impl Painter<'_, '_> {
         Ok(())
     }
 
-    /// Now Brief: the greeting and the date, then the weather, the matches and the music, each
+    /// Now Brief: the greeting and the date, then the weather, the day, the matches and the music, each
     /// only when there is one (stacked as `brief_height_dip` counts them; `y` in DIP).
     fn brief(&mut self, c: &BriefCard) -> Result<()> {
         let d = |v: f32| v * self.s.0;
@@ -1892,6 +1923,21 @@ impl Painter<'_, '_> {
                 self.ink.text(rain, rect(d(20.0), d(y), inner, d(BRIEF_RAIN)), &TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.85)))?;
                 y += BRIEF_RAIN;
             }
+        }
+        if !c.day.is_empty() {
+            y += BRIEF_GAP;
+            let tall = 16.0 + c.day.len() as f32 * BRIEF_DAY_ROW;
+            self.ink.rrect(rect(d(12.0), d(y), self.w - d(24.0), d(tall)), d(24.0), white(0.06))?;
+            for (i, row) in c.day.iter().enumerate() {
+                self.brief_day(y + 8.0 + i as f32 * BRIEF_DAY_ROW, row, i)?;
+            }
+            y += tall;
+        }
+        if let Some(p) = &c.prayers {
+            y += BRIEF_GAP;
+            let panel = self.prayer_times(y, &p.times, p.rtl)?;
+            self.hits.push((panel, CardAction::BriefPrayers));
+            y += PRAYER_TIMES;
         }
         if !c.matches.is_empty() {
             y += BRIEF_GAP;
@@ -1949,6 +1995,32 @@ impl Painter<'_, '_> {
         if let Some((head, sub)) = &c.away {
             y += BRIEF_GAP;
             self.brief_link(y, timer_accent(), &glyph(Icon::History).to_string(), (head, sub), CardAction::BriefAway)?;
+        }
+        Ok(())
+    }
+
+    /// A row of the brief's day: its kind's mark, how many, and the next or the newest (`y` in DIP).
+    fn brief_day(&mut self, y: f32, row: &DayRow, i: usize) -> Result<()> {
+        let d = |v: f32| v * self.s.0;
+        let ((r, g, b), mark_glyph) = match row.kind {
+            DayKind::Meetings => ((0x2F, 0x80, 0xED), "\u{E787}"),
+            DayKind::Tasks => ((0x7B, 0x61, 0xD9), "\u{E9D5}"),
+            DayKind::Mail => ((0xD9, 0x4F, 0x45), "\u{E715}"),
+        };
+        let side = d(28.0).round();
+        let mark = rect(d(24.0).round(), (d(y + BRIEF_DAY_ROW / 2.0) - side / 2.0).round(), side, side);
+        self.ink.rrect(mark, side / 2.0, rgba(r, g, b, 1.0))?;
+        self.ink.text(mark_glyph, mark, &TextStyle::new(Face::Icons, Weight::Regular, d(14.0), white(1.0)).centered())?;
+        let line = |top: f32, h: f32| rect(d(64.0), d(top), self.w - d(64.0) - d(28.0), d(h));
+        let head = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0)).ellipsis();
+        if row.sub.is_empty() {
+            self.ink.text(&row.head, line(y, BRIEF_DAY_ROW), &head)?;
+        } else {
+            self.ink.text(&row.head, line(y + 4.0, 18.0), &head)?;
+            self.ink.text(&row.sub, line(y + 22.0, 18.0), &TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).ellipsis())?;
+        }
+        if row.url.is_some() {
+            self.hits.push((rect(d(12.0), d(y), self.w - d(24.0), d(BRIEF_DAY_ROW)), CardAction::BriefDay(i)));
         }
         Ok(())
     }
@@ -2049,21 +2121,7 @@ impl Painter<'_, '_> {
         }
         if !c.times.is_empty() {
             y += BRIEF_GAP;
-            self.ink.rrect(rect(d(12.0), d(y), w - d(24.0), d(PRAYER_TIMES)), d(24.0), white(0.06))?;
-            let each = (w - d(36.0)) / c.times.len() as f32;
-            for (i, t) in c.times.iter().enumerate() {
-                let x = d(18.0) + each * i as f32;
-                if t.next {
-                    self.ink.rrect(from(x + d(1.0), d(y + 8.0), each - d(2.0), d(PRAYER_TIMES - 16.0)), d(16.0), rgba(r, g, b, 1.0))?;
-                }
-                let strong = if t.next { 1.0 } else { 0.7 };
-                self.ink.text(&t.name, from(x, d(y + 13.0), each, d(18.0)), &text(Weight::Regular, 11.5, strong).centered())?;
-                self.ink.text(&t.time, from(x, d(y + 31.0), each, d(18.0)), &text(Weight::SemiBold, 11.5, 1.0).centered().tabular())?;
-                if t.prayed {
-                    let check = TextStyle::new(Face::Icons, Weight::Regular, d(10.0), white(0.8)).centered();
-                    self.ink.text(&glyph(Icon::Check).to_string(), from(x, d(y + 50.0), each, d(14.0)), &check)?;
-                }
-            }
+            self.prayer_times(y, &c.times, c.rtl)?;
             y += PRAYER_TIMES;
         }
         // The answer sits at the end of the row, "Close" before it.
@@ -2082,6 +2140,31 @@ impl Painter<'_, '_> {
             end += cw + d(8.0);
         }
         Ok(())
+    }
+
+    /// The day's prayer times side by side, the next one filled (`y` in DIP); gives the panel.
+    fn prayer_times(&mut self, y: f32, times: &[PrayerTime], rtl: bool) -> Result<D2D_RECT_F> {
+        let d = |v: f32| v * self.s.0;
+        let w = self.w;
+        let from = |x: f32, y: f32, bw: f32, bh: f32| rect(if rtl { w - x - bw } else { x }, y, bw, bh);
+        let text = |weight, a: f32| TextStyle::new(Face::Text, weight, d(11.5), white(a)).rtl(rtl).ellipsis().centered();
+        let (r, g, b) = SAKINAH_ACCENT;
+        let panel = rect(d(12.0), d(y), w - d(24.0), d(PRAYER_TIMES));
+        self.ink.rrect(panel, d(24.0), white(0.06))?;
+        let each = (w - d(36.0)) / times.len() as f32;
+        for (i, t) in times.iter().enumerate() {
+            let x = d(18.0) + each * i as f32;
+            if t.next {
+                self.ink.rrect(from(x + d(1.0), d(y + 8.0), each - d(2.0), d(PRAYER_TIMES - 16.0)), d(16.0), rgba(r, g, b, 1.0))?;
+            }
+            self.ink.text(&t.name, from(x, d(y + 13.0), each, d(18.0)), &text(Weight::Regular, if t.next { 1.0 } else { 0.7 }))?;
+            self.ink.text(&t.time, from(x, d(y + 31.0), each, d(18.0)), &text(Weight::SemiBold, 1.0).tabular())?;
+            if t.prayed {
+                let check = TextStyle::new(Face::Icons, Weight::Regular, d(10.0), white(0.8)).centered();
+                self.ink.text(&glyph(Icon::Check).to_string(), from(x, d(y + 50.0), each, d(14.0)), &check)?;
+            }
+        }
+        Ok(panel)
     }
 
     /// A row's mark: its kind's colour and glyph, as its own pill draws it.
@@ -2872,6 +2955,8 @@ mod tests {
                 rain: rain.then(|| "Rain around 15:00".into()),
                 fx: WeatherFx::Sunny,
             }),
+            day: vec![],
+            prayers: None,
             matches: (0..matches).map(|_| BriefMatchRow { home: team(), away: team(), status: "20:00 · Süper Lig".into(), live: false }).collect(),
             music: music.then(|| BriefMusic { title: "t".into(), artist: "a".into(), art: None, art_size: (0, 0), playing: true }),
             screen: screen.then(|| ("Screen time · 3 h 40 min".into(), "Today · VS Code 1 h 50 min".into())),

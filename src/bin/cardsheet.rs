@@ -5,7 +5,8 @@ use pebbly::activities::buds::{BudsSnapshot, Charging, Fit, FitTest, NoiseContro
 use pebbly::activities::buds_controls::{AmbientCustom, Buds2Settings, Equalizer, Health};
 use pebbly::activities::sakinah::{Prayer, PRAYERS};
 use pebbly::activities::sakinah_text;
-use pebbly::render::card::{PrayerCard, PrayerTime};
+use pebbly::activities::brief::{DayKind, DayRow};
+use pebbly::render::card::{fit_brief, BriefPrayers, PrayerCard, PrayerTime};
 use pebbly::settings::{BudsPcAction, PrayerText, SakinahLanguage};
 use pebbly::activities::buds_nearby::Offer;
 use pebbly::activities::media::{Caps, MediaSnapshot, Timeline};
@@ -368,6 +369,8 @@ fn main() -> Result<()> {
             rain: Some("Rain around 14:00".into()),
             fx: pebbly::activities::weather::WeatherFx::Clouds,
         }),
+        day: vec![],
+        prayers: None,
         matches: vec![
             BriefMatchRow { home: efes.clone(), away: fb.clone(), status: "Q3 04:12 · Live".into(), live: true },
             BriefMatchRow { home: fb.clone(), away: gs.clone(), status: "20:00 · Süper Lig".into(), live: false },
@@ -381,12 +384,32 @@ fn main() -> Result<()> {
         greeting: "Good evening".into(),
         date: "Pazar, 4 Ocak".into(),
         weather: None,
+        day: vec![],
+        prayers: None,
         matches: vec![],
         music: Some(BriefMusic { title: "Sabah olunca".into(), artist: "Night Riders".into(), art: None, art_size: (0, 0), playing: true }),
         screen: Some(("Screen time · 3 h 40 min".into(), "Today · VS Code 1 h 50 min".into())),
         away: None,
     };
+    // A full day: the rows and the prayer times stay, the rest makes room for them.
+    let day_row = |kind, head: &str, sub: &str| DayRow { kind, head: head.into(), sub: sub.into(), url: None };
+    let prayers = |l| match prayer_card(l, false) {
+        CardContent::Prayer(p) => Some(BriefPrayers { rtl: p.rtl, times: p.times }),
+        _ => None,
+    };
+    let day = BriefCard {
+        day: vec![
+            day_row(DayKind::Meetings, "3 meetings today", "10:00 · Standup"),
+            day_row(DayKind::Tasks, "5 open tasks", "PB-12 The sign-in window closes before the answer comes back"),
+            day_row(DayKind::Mail, "4 unread emails", "Omar, GitHub, Jira"),
+        ],
+        prayers: prayers(SakinahLanguage::English),
+        ..full.clone()
+    };
+    let free = BriefCard { day: vec![day_row(DayKind::Meetings, "No meetings today", "")], prayers: prayers(SakinahLanguage::Arabic), weather: None, ..full.clone() };
     let cards = [
+        CardContent::Brief(Box::new(fit_brief(day, 570.0))),
+        CardContent::Brief(Box::new(fit_brief(free, 570.0))),
         CardContent::Brief(Box::new(full)),
         CardContent::Brief(Box::new(short)),
         CardContent::Media(Box::new(player)),

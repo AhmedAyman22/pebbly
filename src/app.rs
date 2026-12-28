@@ -26,7 +26,7 @@ use crate::render::color::{accent_from_rgba, team_palette, TeamPalette};
 use crate::render::crest::{load_crest, Crest};
 use crate::render::pill::{MatchPill, MomentKind, PillMoment, PillTeam, PillThumb};
 use crate::render::card::{AwayCard, AwayRow, BriefCard, BriefMatchRow, BriefMusic, BriefWeather, CardTeam, ClaudeAsk, ClaudeCard, GameCard, LiveCard, MatchCard, ShelfCard, ShelfTile, WeatherCard, WellbeingApp, WellbeingCard, GAME_COVER_DIP, LYRIC_MOVE_MS};
-use crate::activities::brief::{date_line, day_key, due, first_name, greeting, pick_matches, rain_later, should_auto_open};
+use crate::activities::brief::{date_line, day_key, due, DayRow, first_name, greeting, pick_matches, rain_later, should_auto_open};
 use crate::platform::session::{brief_day, set_brief_day, windows_full_name};
 use crate::activities::shelf::{op_label, ops, FileKind, Shelf, ShelfOp};
 use crate::activities::shelf_tools::{shrunk_name, unique_path, zip_name};
@@ -94,7 +94,7 @@ use crate::platform::fullscreen::{foreground_exe, fullscreen_now, monitor_of, ne
 use crate::platform::hotkey::{register_hotkey, register_question_hotkey};
 use crate::activities::question::{lines_estimate, plain, Edit as FieldEdit, Field};
 use crate::activities::question_worker::{AskBox, AskMailbox, AskState, AskWorker};
-use crate::render::card::{QuestionCard, QuestionShow};
+use crate::render::card::{fit_brief, QuestionCard, QuestionShow};
 use crate::render::card::BudsPage;
 use crate::activities::buds_nearby::Offer;
 use crate::activities::buds_nearby_worker::NearbyWorker;
@@ -1701,7 +1701,14 @@ impl App {
             .filter(|r| s.away_summary && unix_now() - r.until_utc <= away::BRIEF_ROW_S)
             .and_then(|r| Some((format!("{} · {}", "While you were away", away::count_text(r.items.len())), r.items.first()?.text.clone())));
         let screen = (s.wellbeing_on && s.wellbeing_in_brief && away.is_none()).then(|| self.brief_screen(local)).flatten();
-        BriefCard { greeting: name.map_or_else(|| hello.to_string(), |n| format!("{hello}, {n}")), date: date_line(local), weather, matches, music, screen, away }
+        let greeting = name.map_or_else(|| hello.to_string(), |n| format!("{hello}, {n}"));
+        fit_brief(BriefCard { greeting, date: date_line(local), weather, day: self.brief_day(), prayers: self.brief_prayers(), matches, music, screen, away }, CARD_FRAME_H_DIP)
+    }
+
+    /// The brief's day section: a row from each source that is on and has answered. The calendar,
+    /// Jira and Gmail add theirs here (`brief::meetings_row`, `tasks_row`, `mail_row`).
+    fn brief_day(&self) -> Vec<DayRow> {
+        Vec::new()
     }
 
     /// The brief's screen time: yesterday's in the morning before much of today's, else today's;
@@ -3036,6 +3043,16 @@ impl App {
                     open_url(&url);
                 }
                 return self.close_card();
+            }
+            CardAction::BriefDay(i) => {
+                if let Some(url) = self.brief_day().into_iter().nth(i).and_then(|r| r.url) {
+                    open_url(&url);
+                }
+                return self.close_card();
+            }
+            CardAction::BriefPrayers => {
+                self.stop_brief_idle();
+                self.open = Some(OpenCard::Activity(ActivityKind::Prayer));
             }
             // The brief becomes the Dijital Denge card (the card's resize spring).
             CardAction::BriefScreen => {
@@ -5086,7 +5103,8 @@ impl Drop for App {
 mod tests {
     #[test]
     fn the_card_window_fits_the_tallest_card() {
-        use crate::render::card::{BriefCard, BriefMatchRow, BriefMusic, BriefWeather, CardTeam};
+        use crate::activities::brief::DayKind;
+        use crate::render::card::{BriefCard, BriefMatchRow, BriefMusic, BriefPrayers, BriefWeather, CardTeam, PrayerTime};
         let team = || CardTeam { name: "FB".into(), code: "FB".into(), palette: crate::render::color::team_palette([0, 0, 0], [255, 255, 255]), crest: None };
         let full = BriefCard {
             greeting: "Good morning, Ekin".into(),
@@ -5099,6 +5117,8 @@ mod tests {
                 rain: Some("Rain around 14:00".into()),
                 fx: WeatherFx::Clouds,
             }),
+            day: vec![],
+            prayers: None,
             matches: (0..3).map(|_| BriefMatchRow { home: team(), away: team(), status: "20:00".into(), live: false }).collect(),
             music: Some(BriefMusic { title: "t".into(), artist: "a".into(), art: None, art_size: (0, 0), playing: true }),
             screen: Some(("Screen time · 3 h 40 min".into(), "Today · VS Code 1 h 50 min".into())),
@@ -5106,6 +5126,18 @@ mod tests {
         };
         let (w, h) = card_size_dip(&CardContent::Brief(Box::new(full.clone())));
         assert!(w <= CARD_FRAME_W_DIP && h <= CARD_FRAME_H_DIP, "a full brief is {w}×{h}");
+        assert_eq!(fit_brief(full.clone(), CARD_FRAME_H_DIP), full, "nothing to leave out");
+        // A full day keeps its rows and the prayer times; the rest makes room.
+        let row = |kind| DayRow { kind, head: "3 meetings today".into(), sub: "10:00 · Standup".into(), url: None };
+        let time = || PrayerTime { name: "Asr".into(), time: "2:45 pm".into(), next: false, prayed: false };
+        let busy = BriefCard {
+            day: vec![row(DayKind::Meetings), row(DayKind::Tasks), row(DayKind::Mail)],
+            prayers: Some(BriefPrayers { rtl: false, times: (0..6).map(|_| time()).collect() }),
+            ..full.clone()
+        };
+        let fitted = fit_brief(busy.clone(), CARD_FRAME_H_DIP);
+        assert!(card_size_dip(&CardContent::Brief(Box::new(fitted.clone()))).1 <= CARD_FRAME_H_DIP);
+        assert_eq!((&fitted.day, &fitted.prayers, &fitted.weather), (&busy.day, &busy.prayers, &busy.weather));
         // The away row takes the screen time's place.
         let back = BriefCard { screen: None, away: Some(("While you were away · 4 things".into(), "Claude bitti · pebbly".into())), ..full };
         assert_eq!(card_size_dip(&CardContent::Brief(Box::new(back))).1, h);

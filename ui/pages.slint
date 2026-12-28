@@ -2374,6 +2374,15 @@ export component SakinahInspector inherits VerticalLayout {
                 toggled => { Ui.changed(); }
             }
         }
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Show in Now Brief";
+            note: "The day's prayer times";
+            Toggle {
+                checked <=> Store.sakinah-in-brief;
+                toggled => { Ui.changed(); }
+            }
+        }
     }
     ISection {
         title: "Place and times";

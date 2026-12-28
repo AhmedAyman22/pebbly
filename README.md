@@ -111,6 +111,7 @@ A prayer companion, off until you turn it on (Settings → Sakinah). Each part h
 - A **heads-up** some minutes before, and a **Prayed** button: without it, one more reminder.
 - **Pause at the adhan** pauses whatever plays, for the prayers you choose; it can play again after.
 - The next prayer and the time left in the pill when nothing else is on; a click shows the day's.
+- The day's prayer times on the morning card, **Now Brief**.
 - English or Arabic.
 
 The times are worked out on the PC from your location or a city you pick, by your country's usual

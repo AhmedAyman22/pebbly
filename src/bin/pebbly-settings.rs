@@ -584,6 +584,7 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_sakinah_follow(s.sakinah_follow);
     st.set_sakinah_follow_min(index_of(&FOLLOW_MIN, &s.sakinah_follow_min, 1));
     st.set_sakinah_countdown(s.sakinah_countdown);
+    st.set_sakinah_in_brief(s.sakinah_in_brief);
     show_prayer_times(ui, s);
     st.set_fullscreen_hide(s.fullscreen_hide);
     st.set_exceptions(model(exception_rows(s)));
@@ -719,6 +720,7 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         sakinah_follow: st.get_sakinah_follow(),
         sakinah_follow_min: pick(&FOLLOW_MIN, st.get_sakinah_follow_min(), 30),
         sakinah_countdown: st.get_sakinah_countdown(),
+        sakinah_in_brief: st.get_sakinah_in_brief(),
         fullscreen_hide: st.get_fullscreen_hide(),
         settings_page: st.get_page().clamp(0, pebbly::settings_ui::LAST_PAGE as i32) as u8,
         settings_preview_collapsed: st.get_preview_collapsed(),

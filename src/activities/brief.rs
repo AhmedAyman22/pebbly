@@ -107,6 +107,66 @@ pub fn pick_matches(matches: &[MatchSnapshot], now_utc: i64, now_ms: u64, offset
     rows.into_iter().take(3).map(|(_, _, row)| row).collect()
 }
 
+/// What a row of the day's own section is about, in the order they show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DayKind {
+    Meetings,
+    Tasks,
+    Mail,
+}
+
+/// One row of the day's own section: "3 meetings today" over "10:00 · Standup".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DayRow {
+    pub kind: DayKind,
+    pub head: String,
+    /// Empty: the head stands alone.
+    pub sub: String,
+    /// What a click opens.
+    pub url: Option<String>,
+}
+
+/// "1 meeting", "3 meetings".
+fn counted(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// Today's meetings, (start, end, title) in unix seconds by start: how many are left, and the one
+/// on now or next. A free day says so.
+pub fn meetings_row(meetings: &[(i64, i64, String)], now_utc: i64, offset_s: i64, url: Option<String>) -> DayRow {
+    let midnight = (now_utc + offset_s).div_euclid(86_400) * 86_400 - offset_s;
+    let today: Vec<_> = meetings.iter().filter(|(start, end, _)| *start < midnight + 86_400 && *end > midnight).collect();
+    let left: Vec<_> = today.iter().filter(|(_, end, _)| *end > now_utc).collect();
+    let head = match (left.len(), today.len()) {
+        (0, 0) => "No meetings today".into(),
+        (0, _) => "No more meetings today".into(),
+        (l, t) if l == t => format!("{} today", counted(l, "meeting", "meetings")),
+        (l, _) => format!("{} today", counted(l, "more meeting", "more meetings")),
+    };
+    let sub = left.first().map_or_else(String::new, |(start, _, title)| {
+        let at = if *start <= now_utc { "Now".into() } else { super::weather::clock_text(start + offset_s).0 };
+        format!("{at} · {title}")
+    });
+    DayRow { kind: DayKind::Meetings, head, sub, url }
+}
+
+/// The open tasks: how many, and the first; `None` without any.
+pub fn tasks_row(count: usize, first: &str, url: Option<String>) -> Option<DayRow> {
+    (count > 0).then(|| DayRow { kind: DayKind::Tasks, head: counted(count, "open task", "open tasks"), sub: first.to_string(), url })
+}
+
+/// The unread mail: how many, and who the newest are from (each named once, at most three);
+/// `None` when all is read.
+pub fn mail_row(unread: usize, senders: &[String], url: Option<String>) -> Option<DayRow> {
+    let mut from: Vec<&str> = Vec::new();
+    for s in senders.iter().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        if from.len() < 3 && !from.contains(&s) {
+            from.push(s);
+        }
+    }
+    (unread > 0).then(|| DayRow { kind: DayKind::Mail, head: counted(unread, "unread email", "unread emails"), sub: from.join(", "), url })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,6 +233,32 @@ mod tests {
         assert_eq!(rain_later(&hours, now, TR).as_deref(), Some("snow around 15:00"));
         hours[2].2 = 95;
         assert_eq!(rain_later(&hours, now, TR).as_deref(), Some("rain around 15:00"), "a storm rains");
+    }
+
+    #[test]
+    fn meetings_count_down_through_the_day() {
+        const TR: i64 = 3 * 3600;
+        let at = |h: i64| OCT22_0500 + (h - 5) * 3600 - TR;
+        let day = [(at(10), at(11), "Standup".to_string()), (at(14), at(15), "Review".to_string()), (at(34), at(35), "Tomorrow".to_string())];
+        let row = |now| meetings_row(&day, now, TR, None);
+        let words = |now| (row(now).head, row(now).sub);
+        assert_eq!(words(at(8)), ("2 meetings today".into(), "10:00 · Standup".into()), "tomorrow's isn't today's");
+        assert_eq!(words(at(10)), ("2 meetings today".into(), "Now · Standup".into()));
+        assert_eq!(words(at(11)), ("1 more meeting today".into(), "14:00 · Review".into()));
+        assert_eq!(words(at(16)), ("No more meetings today".into(), String::new()));
+        assert_eq!(meetings_row(&[], at(8), TR, None).head, "No meetings today");
+        let late = [(at(23), at(25), "Release".to_string())];
+        assert_eq!(meetings_row(&late, at(24) + 60, TR, None).sub, "Now · Release", "past midnight it is still on");
+    }
+
+    #[test]
+    fn tasks_and_mail_only_when_there_are_some() {
+        assert_eq!(tasks_row(0, "", None), None);
+        assert_eq!(tasks_row(1, "PB-12 Fix login", None).unwrap().head, "1 open task");
+        let from = ["Omar", "GitHub", "Omar", " ", "Jira", "Mona"].map(String::from);
+        let row = mail_row(12, &from, None).unwrap();
+        assert_eq!((row.head.as_str(), row.sub.as_str()), ("12 unread emails", "Omar, GitHub, Jira"));
+        assert_eq!(mail_row(0, &from, None), None);
     }
 
     mod matches {

@@ -376,6 +376,8 @@ pub struct Settings {
     pub sakinah_follow_min: u32,
     /// The next prayer and the time left, in the pill when nothing else is on.
     pub sakinah_countdown: bool,
+    /// Now Brief has the day's prayer times.
+    pub sakinah_in_brief: bool,
     // About
     /// Ask GitHub once a day whether a newer release is out.
     pub update_check: bool,
@@ -509,6 +511,7 @@ impl Default for Settings {
             sakinah_follow: true,
             sakinah_follow_min: 30,
             sakinah_countdown: true,
+            sakinah_in_brief: true,
             update_check: true,
             fullscreen_hide: true,
             fullscreen_exceptions: Vec::new(),
