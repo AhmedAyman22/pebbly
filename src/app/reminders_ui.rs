@@ -3,7 +3,8 @@
 //! beside `settings.json`.
 
 use super::*;
-use crate::activities::reminder::{parse, when_text, Problem, Reminders, When};
+use crate::activities::reminder::{day_text, when_text, Every, Reminder, Reminders};
+use crate::activities::reminder_parse::{parse, Problem, Region, When};
 use crate::render::card::{RemindCard, RemindRow, ReminderCard, REMIND_ROWS};
 
 /// The card stays this long after Enter, to show what was saved.
@@ -30,6 +31,17 @@ fn shifted(unix: i64, to_utc: bool) -> i64 {
         Ok(()) => ((out.dwHighDateTime as i64) << 32 | out.dwLowDateTime as i64) / 10_000_000 - EPOCH_S,
         Err(_) => unix + if to_utc { -tz_offset_s() } else { tz_offset_s() },
     }
+}
+
+/// How Windows writes dates here, and the country's days off.
+fn region() -> Region {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let mut buf = [0u16; 80];
+    let mut size = std::mem::size_of_val(&buf) as u32;
+    let read = unsafe { RegGetValueW(HKEY_CURRENT_USER, windows::core::w!("Control Panel\\International"), windows::core::w!("sShortDate"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut size)) };
+    let len = if read.is_ok() { buf.iter().position(|c| *c == 0).unwrap_or(0) } else { 0 };
+    let country = windows::Globalization::GeographicRegion::new().and_then(|r| r.CodeTwoLetter()).unwrap_or_default();
+    Region::new(&String::from_utf16_lossy(&buf[..len]), &country.to_string())
 }
 
 /// Pebbly and its reminders are on.
@@ -66,7 +78,7 @@ impl ReminderSlot {
 
     pub(super) fn next_in_ms(&self) -> Option<u64> {
         // Off, an overdue one asks for no ticks; held, a look a minute finds the quiet hours' end.
-        let next = self.list.next_in_ms(unix_now()).filter(|_| reminders_on())?;
+        let next = self.list.next_in_ms(unix_now(), &shifted).filter(|_| reminders_on())?;
         Some(if held() { next.max(60_000) } else { next })
     }
 }
@@ -79,7 +91,7 @@ impl App {
         if !reminders_on() || held() {
             return false;
         }
-        let rang = self.reminders.list.ring(unix_now());
+        let rang = self.reminders.list.ring(unix_now(), &shifted);
         if rang.is_empty() {
             return false;
         }
@@ -125,28 +137,35 @@ impl App {
         let now = shifted(unix_now(), false);
         let typed = &self.reminders.field.text;
         let (hint, ready) = if typed.trim().is_empty() {
-            ("Say what and when: at 5, in 20 min, tomorrow at 9".to_string(), false)
+            ("Say what and when: at 5, on 5 jan, every day at 9".to_string(), false)
         } else {
-            match parse(typed, now) {
+            match parse(typed, now, region()) {
                 Ok(p) => {
                     let at = match p.when {
                         When::In(s) => now + s,
                         When::At(t) => t,
                     };
-                    (format!("{} · {}", when_text(at, now), p.text), true)
+                    let when = match p.repeat {
+                        // Its label has the time of day already, except for "every 2 hours".
+                        Some(r) if matches!(r.every, Every::Minutes(_)) => format!("{}, first {}", r.label(), when_text(at, now)),
+                        Some(r) => format!("{}, first {}", r.label(), day_text(at, now)),
+                        None => when_text(at, now),
+                    };
+                    (format!("{when} · {}", p.text), true)
                 }
-                Err(Problem::NoTime) => ("Add when: at 5, in 20 min, tomorrow at 9".to_string(), false),
+                Err(Problem::NoTime) => ("Add when: at 5, on 5 jan, every day at 9".to_string(), false),
                 Err(Problem::Past) => ("That time has already passed".to_string(), false),
-                Err(Problem::Repeats) => ("Repeating reminders aren't supported, only one time".to_string(), false),
+                Err(Problem::Until) => ("An end date isn't supported: stop it with its × here".to_string(), false),
             }
         };
         let items = self.reminders.list.items();
+        let when = |r: &Reminder| r.repeat.map_or_else(|| when_text(shifted(r.due_utc(), false), now), |rep| rep.label());
         RemindCard {
             typed: typed.clone(),
             caret: self.question_caret,
             hint,
             ready,
-            rows: items.iter().take(REMIND_ROWS).map(|r| RemindRow { id: r.id, text: r.text.clone(), when: when_text(shifted(r.at_utc, false), now) }).collect(),
+            rows: items.iter().take(REMIND_ROWS).map(|r| RemindRow { id: r.id, text: r.text.clone(), when: when(r) }).collect(),
             more: items.len().saturating_sub(REMIND_ROWS),
         }
     }
@@ -159,12 +178,12 @@ impl App {
             FieldEdit::Changed => {}
             FieldEdit::Submit => {
                 let now = unix_now();
-                let Ok(p) = parse(&self.reminders.field.text, shifted(now, false)) else { return Ok(()) };
+                let Ok(p) = parse(&self.reminders.field.text, shifted(now, false), region()) else { return Ok(()) };
                 let at = match p.when {
                     When::In(s) => now + s,
                     When::At(t) => shifted(t, true),
                 };
-                self.reminders.list.add(p.text, at);
+                self.reminders.list.add(p.text, at, p.repeat);
                 self.reminders.save();
                 self.reminders.field.clear();
                 log("reminders: one added");
@@ -187,8 +206,14 @@ impl App {
         self.refresh()
     }
 
-    /// Done, or a waiting one's ×.
-    pub(super) fn drop_reminder(&mut self, id: u64) {
+    /// Done: a repeating one waits for its next time.
+    pub(super) fn reminder_done(&mut self, id: u64) {
+        self.reminders.list.done(id, unix_now(), &shifted);
+        self.reminders.save();
+    }
+
+    /// A waiting one's ×: a repeating one never comes again.
+    pub(super) fn remove_reminder(&mut self, id: u64) {
         self.reminders.list.remove(id);
         self.reminders.save();
     }

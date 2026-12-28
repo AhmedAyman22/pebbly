@@ -38,6 +38,7 @@ pub mod lyrics;
 pub mod lyrics_worker;
 pub mod power;
 pub mod reminder;
+pub mod reminder_parse;
 pub mod sakinah;
 pub mod sakinah_adhkar;
 pub mod sakinah_text;

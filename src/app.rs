@@ -3127,7 +3127,8 @@ impl App {
             CardAction::TimerPause | CardAction::TimerResume => self.toggle_pause(ActivityKind::Timer),
             CardAction::StopwatchPause | CardAction::StopwatchResume => self.toggle_pause(ActivityKind::Stopwatch),
             CardAction::TimerClose => self.timer = None,
-            CardAction::ReminderDone(id) => self.drop_reminder(id),
+            CardAction::ReminderDone(id) => self.reminder_done(id),
+            CardAction::ReminderRemove(id) => self.remove_reminder(id),
             CardAction::ReminderSnooze(id) => self.snooze_reminder(id),
             CardAction::BriefMatch(i) => {
                 let picked = pick_matches(&self.matches, unix_now(), now, tz_offset_s(), &self.hidden_matches);
