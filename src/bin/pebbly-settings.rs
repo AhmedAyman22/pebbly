@@ -499,6 +499,7 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_weather_in_stack(s.weather_in_stack);
     st.set_weather_effects(s.weather_effects);
     st.set_brief_morning(s.brief_morning);
+    st.set_spotify_id(s.spotify_client_id.as_str().into());
     st.set_brief_name(s.brief_name.clone().into());
     st.set_away_summary(s.away_summary);
     st.set_transfer_on(s.transfer_on);
@@ -609,6 +610,8 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         weather_effects: st.get_weather_effects(),
         brief_morning: st.get_brief_morning(),
         brief_name: st.get_brief_name().to_string(),
+        // Half typed: the one it had, so Pebbly doesn't drop its login meanwhile.
+        spotify_client_id: settings::parse_spotify_id(&st.get_spotify_id()).unwrap_or_else(|| base.spotify_client_id.clone()),
         away_summary: st.get_away_summary(),
         transfer_on: st.get_transfer_on(),
         weather_city: picked_city(&st.get_city()),
@@ -1234,6 +1237,8 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     st.on_search_count(|query, page| search(&query).iter().filter(|h| h.page as i32 == page).count() as i32);
+    st.set_spotify_redirect(pebbly::activities::spotify::redirect().into());
+    st.on_spotify_id_ok(|text| settings::parse_spotify_id(&text).is_some());
     st.on_hex_ok(|text| text.starts_with('#') && text.chars().count() == 7 && settings::parse_hex(&text).is_some());
     {
         let bridge = bridge.clone();
@@ -1300,6 +1305,12 @@ fn main() -> Result<(), slint::PlatformError> {
             "update" => {
                 if let Some(ui) = ui_weak.upgrade() {
                     update_clicked(&ui);
+                }
+            }
+            "spotify-dashboard" => open_path(std::path::Path::new("https://developer.spotify.com/dashboard")),
+            "spotify-redirect" => {
+                if let Some(hwnd) = ui_weak.upgrade().and_then(|ui| hwnd_of(&ui)) {
+                    let _ = pebbly::platform::clipboard::set_text(hwnd, &pebbly::activities::spotify::redirect());
                 }
             }
             "file" => {

@@ -22,8 +22,9 @@ use crate::platform::http::request;
 use crate::platform::log::log;
 
 /// The client ID of Pebbly's Spotify app (developer.spotify.com/dashboard). It isn't a secret: PKCE
-/// needs no client secret, so this may sit in the code. `PEBBLY_SPOTIFY_CLIENT_ID` overrides it.
-/// The app's redirect URI there must be exactly `http://127.0.0.1:20035/callback`.
+/// needs no client secret, so this may sit in the code. Spotify lets only its owner and five people
+/// they add use it, so anyone can put their own in the settings; `PEBBLY_SPOTIFY_CLIENT_ID`
+/// overrides both. The app's redirect URI there must be exactly `http://127.0.0.1:20035/callback`.
 const CLIENT_ID: &str = "6814067747154022a12fc5d49f080b5b";
 const PORT: u16 = 20035;
 const SCOPE: &str = "user-read-playback-state user-modify-playback-state user-read-currently-playing user-library-read user-library-modify";
@@ -34,11 +35,43 @@ const QUEUE_SCOPE: &str = "user-read-playback-state user-read-currently-playing"
 /// How long the login waits for the user in the browser.
 const CONNECT_WAIT: Duration = Duration::from_secs(180);
 
+/// How an account Spotify won't serve (HTTP 403) reads in the log; `refused` looks for it.
+const REFUSED: &str = "Spotify refuses this account";
+/// The same on the card, with what to do about it.
+pub const REFUSED_HELP: &str = "Spotify refused this account. It needs Premium, and perhaps your own ID: Settings, Media, Spotify.";
+
 fn client_id() -> String {
-    std::env::var("PEBBLY_SPOTIFY_CLIENT_ID").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| CLIENT_ID.to_string())
+    client_id_of(&crate::settings::current())
 }
 
-fn redirect() -> String {
+/// The client ID in use with these settings: the environment's, the user's own, else Pebbly's.
+pub fn client_id_of(s: &crate::settings::Settings) -> String {
+    pick_id(std::env::var("PEBBLY_SPOTIFY_CLIENT_ID").ok().as_deref(), &s.spotify_client_id)
+}
+
+fn pick_id(env: Option<&str>, own: &str) -> String {
+    [env.unwrap_or_default(), own, CLIENT_ID].into_iter().map(str::trim).find(|id| !id.is_empty()).unwrap_or_default().to_string()
+}
+
+/// Drops the login and what it showed: a login belongs to the client ID it was made with.
+pub fn forget_login() {
+    if let Ok(mut t) = TOKEN.lock() {
+        *t = None;
+    }
+    let _ = std::fs::remove_file(token_path());
+    if let Ok(mut p) = PLAYER.lock() {
+        *p = None;
+    }
+    clear_search();
+    edit_queue(|q| *q = Queue::default());
+    log("spotify: another client ID, the login is forgotten");
+}
+
+fn refused(error: &str) -> bool {
+    error.starts_with(REFUSED)
+}
+
+pub fn redirect() -> String {
     format!("http://127.0.0.1:{PORT}/callback")
 }
 
@@ -109,20 +142,23 @@ pub struct Queue {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QueueNote {
-    /// Spotify didn't answer (or said no); the log says why.
+    /// Spotify didn't answer; the log says why.
     Failed,
+    /// Spotify won't serve this account (no Premium, or not on the app's list).
+    Refused,
     /// "Add link" found no Spotify song link on the clipboard.
     NoLink,
 }
 
 /// The queue page's search: what was asked, the songs found, whether it's looking, and whether
-/// Spotify failed to answer.
+/// Spotify failed to answer or refused the account.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Search {
     pub query: String,
     pub items: Vec<Track>,
     pub loading: bool,
     pub failed: bool,
+    pub refused: bool,
 }
 
 /// The last state seen or set, for the card's two buttons (the media session doesn't tell).
@@ -164,7 +200,7 @@ fn remember_volume(percent: u8) {
     }
 }
 static QUEUE: Mutex<Queue> = Mutex::new(Queue { items: Vec::new(), loading: false, note: None });
-static SEARCH: Mutex<Search> = Mutex::new(Search { query: String::new(), items: Vec::new(), loading: false, failed: false });
+static SEARCH: Mutex<Search> = Mutex::new(Search { query: String::new(), items: Vec::new(), loading: false, failed: false, refused: false });
 /// The access token, when it runs out, and the scopes it was given.
 static TOKEN: Mutex<Option<(String, Instant, String)>> = Mutex::new(None);
 static CONNECTING: AtomicBool = AtomicBool::new(false);
@@ -252,7 +288,7 @@ pub fn load_queue() -> Result<(), String> {
         q.loading = false;
         match &got {
             Ok(items) => q.items = items.clone(),
-            Err(_) => q.note = Some(QueueNote::Failed),
+            Err(e) => q.note = Some(if refused(e) { QueueNote::Refused } else { QueueNote::Failed }),
         }
     });
     got.map(|_| ())
@@ -316,7 +352,10 @@ pub fn search(query: String) -> Result<(), String> {
             s.loading = false;
             match &got {
                 Ok(items) => s.items = items.clone(),
-                Err(_) => s.failed = true,
+                Err(e) => {
+                    s.failed = true;
+                    s.refused = refused(e);
+                }
             }
         }
     });
@@ -525,7 +564,7 @@ fn api_error(status: u32, body: &[u8]) -> String {
     let said = v["error"]["message"].as_str().unwrap_or_default();
     let reason = v["error"]["reason"].as_str().unwrap_or_default();
     match status {
-        403 => format!("Spotify says no (HTTP 403 {reason}: {said}). Premium is needed, and this account on the app's allow-list"),
+        403 => format!("{REFUSED} (HTTP 403 {reason}: {said}). Premium is needed, and this account on the app's allow-list"),
         404 => format!("Spotify has no device to run it on (HTTP 404 {reason}: {said}). Play something in the Spotify app"),
         s => format!("HTTP {s} {reason} {said}"),
     }
@@ -632,13 +671,14 @@ fn connect_in_browser() -> Result<String, String> {
     done
 }
 
-/// The page the browser lands on after Spotify's login: a card saying how it went. Its script
-/// takes the one-time code out of the address bar.
-fn callback_page(ok: bool) -> String {
-    let (mark, colour, title, text) = if ok {
-        ("M7 12.5l3.2 3.2L17 9", "#1ED760", "Connected to Spotify", "Pebbly can now like songs and change your queue. You can close this tab.")
-    } else {
-        ("M8 8l8 8M16 8l-8 8", "#F15E5E", "Couldn't connect to Spotify", "Close this tab and try again from Pebbly.")
+/// The page the browser lands on after Spotify's login: a card saying how it went (the login's
+/// error, if any). Its script takes the one-time code out of the address bar.
+fn callback_page(error: Option<&str>) -> String {
+    const CROSS: &str = "M8 8l8 8M16 8l-8 8";
+    let (mark, colour, title, text) = match error {
+        None => ("M7 12.5l3.2 3.2L17 9", "#1ED760", "Connected to Spotify", "Pebbly can now like songs and change your queue. You can close this tab."),
+        Some(e) if refused(e) => (CROSS, "#F15E5E", "Spotify refused this account", "A Spotify app like Pebbly's works only for its owner and up to five people they add, and the owner needs Premium. To use your own, open Pebbly's settings, then Media, and fill in Your own Spotify ID."),
+        Some(_) => (CROSS, "#F15E5E", "Couldn't connect to Spotify", "Close this tab and try again from Pebbly."),
     };
     format!(
         r##"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pebbly · Spotify</title>
@@ -674,7 +714,11 @@ fn login(id: &str) -> Result<String, String> {
     open_browser(&authorize_url(id, &challenge, &state));
     log("spotify: waiting for the browser login");
     let deadline = Instant::now() + CONNECT_WAIT;
-    let code = loop {
+    loop {
+        // Another ID in the settings meanwhile: this login is no use, and the next needs the port.
+        if client_id() != id {
+            return Err("the client ID changed during the login".into());
+        }
         match listener.accept() {
             Ok((mut stream, _)) => {
                 let _ = stream.set_nonblocking(false);
@@ -687,10 +731,10 @@ fn login(id: &str) -> Result<String, String> {
                     let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                     continue;
                 }
-                let got = code_from_request(&head, &state);
-                let html = callback_page(got.is_ok());
+                let got = code_from_request(&head, &state).and_then(|code| finish_login(id, &code, &verifier));
+                let html = callback_page(got.as_ref().err().map(String::as_str));
                 let _ = stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}", html.len()).as_bytes());
-                break got?;
+                return got;
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 if Instant::now() > deadline {
@@ -700,9 +744,17 @@ fn login(id: &str) -> Result<String, String> {
             }
             Err(e) => return Err(format!("login listener: {e}")),
         }
-    };
-    let body = form(&[("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", &redirect()), ("client_id", id), ("code_verifier", &verifier)]);
+    }
+}
+
+/// Trades the login's code for the tokens and keeps them, unless Spotify won't serve the account:
+/// it lets anyone log in and refuses only the calls after it.
+fn finish_login(id: &str, code: &str, verifier: &str) -> Result<String, String> {
+    let body = form(&[("grant_type", "authorization_code"), ("code", code), ("redirect_uri", &redirect()), ("client_id", id), ("code_verifier", verifier)]);
     let (access, refresh, life, scope) = token_call(&body)?;
+    if let Ok((403, body)) = get(&access, "/v1/me/player") {
+        return Err(api_error(403, &body));
+    }
     remember(&access, refresh, life, &scope);
     log("spotify: connected");
     Ok(access)
@@ -879,6 +931,14 @@ mod tests {
     }
 
     #[test]
+    fn the_environments_id_comes_first_then_the_users_own() {
+        assert_eq!(pick_id(Some("env"), "own"), "env");
+        assert_eq!(pick_id(Some("  "), "own"), "own");
+        assert_eq!(pick_id(None, "own"), "own");
+        assert_eq!(pick_id(None, ""), CLIENT_ID);
+    }
+
+    #[test]
     fn base64url_has_no_padding() {
         assert_eq!(b64url(b""), "");
         assert_eq!(b64url(b"f"), "Zg");
@@ -956,9 +1016,12 @@ mod tests {
 
     #[test]
     fn the_callback_page_says_how_it_went() {
-        let ok = callback_page(true);
+        let ok = callback_page(None);
         assert!(ok.starts_with("<!doctype html>") && ok.contains("<h1>Connected to Spotify</h1>") && ok.contains("#1ED760"));
-        assert!(callback_page(false).contains("<h1>Couldn't connect to Spotify</h1>"));
+        assert!(callback_page(Some("HTTP 400")).contains("<h1>Couldn't connect to Spotify</h1>"));
+        let no = callback_page(Some(&api_error(403, b"the user may not be registered")));
+        assert!(no.contains("<h1>Spotify refused this account</h1>") && no.contains("Your own Spotify ID"));
+        assert!(!refused(&api_error(500, b"")));
         assert!(ok.contains("history.replaceState"), "the one-time code leaves the address bar");
     }
 

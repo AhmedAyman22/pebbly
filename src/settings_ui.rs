@@ -58,6 +58,7 @@ pub const INDEX: &[Entry] = &[
     e(2, "middle-click", "Behavior", "Middle-click to play/pause", "The middle mouse button over the media pill", "middle click mouse pause"),
     e(2, "paused-keep", "Behavior", "How long it stays in the pill when paused", "Then the pill goes; it comes back when it plays", "pause stay time linger"),
     e(2, "apps", "Apps", "Apps", "Media apps to show in the pill", "spotify brave chrome hide app"),
+    e(2, "spotify-id", "Spotify", "Your own Spotify ID", "For the heart, queue, search, shuffle, repeat and volume when Pebbly's shared Spotify app has no room for you", "spotify client id developer app connect login premium account"),
     e(2, "devices", "Sound output picker", "Sound output picker", "Devices shown on the media card's output page", "speakers headphones output device sound"),
     e(3, "timer-on", "Timer", "Timer", "Counts down; an alarm when time's up", "countdown timer"),
     e(3, "stopwatch-on", "Timer", "Stopwatch", "Counts up, with laps", "stopwatch laps"),

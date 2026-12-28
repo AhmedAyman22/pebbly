@@ -577,6 +577,7 @@ fn queue_page_content(m: &MediaSnapshot, scroll: usize, search: Option<(String, 
         let s = spotify::search_results();
         let status = s.items.is_empty().then(|| {
             match (s.query.is_empty(), s.loading, s.failed) {
+                _ if s.refused => spotify::REFUSED_HELP,
                 (true, ..) => "Type a song or an artist, then press Enter.",
                 (_, true, _) => "Searching…",
                 (_, _, true) => "Couldn't search Spotify.",
@@ -591,11 +592,14 @@ fn queue_page_content(m: &MediaSnapshot, scroll: usize, search: Option<(String, 
     let subtitle = match q.note {
         Some(spotify::QueueNote::NoLink) => "No Spotify link copied".to_string(),
         Some(spotify::QueueNote::Failed) => "Couldn't read the queue".to_string(),
+        Some(spotify::QueueNote::Refused) => "Spotify refused this account".to_string(),
         None => format!("{} · {}", m.app_name, m.title),
     };
     let status = q.items.is_empty().then(|| {
         if q.loading {
             "Reading the queue…"
+        } else if q.note == Some(spotify::QueueNote::Refused) {
+            spotify::REFUSED_HELP
         } else if q.note == Some(spotify::QueueNote::Failed) {
             "Couldn't read Spotify's queue. Is something playing in Spotify?"
         } else {
@@ -3495,6 +3499,9 @@ impl App {
         }
         if new.buds_device != old.buds_device {
             self.buds_worker.reselect();
+        }
+        if spotify::client_id_of(&new) != spotify::client_id_of(&old) {
+            spotify::forget_login();
         }
         if new.weather_city != old.weather_city || new.weather_locate != old.weather_locate {
             self.weather_worker.set_place(crate::activities::weather_worker::Place::of(&new));
