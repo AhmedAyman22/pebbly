@@ -2050,8 +2050,8 @@ impl App {
             }),
             OpenCard::Activity(ActivityKind::Buds) => self.buds.map(|(b, _)| CardContent::Buds(self.buds_card(b, self.buds_page, now))).or_else(|| self.offer_card(now)),
             OpenCard::Activity(ActivityKind::Match(key)) => self.match_of(key).map(|m| CardContent::Match(Box::new(self.match_card(m, now)))),
+            OpenCard::Activity(ActivityKind::Prayer) => self.sakinah_card(),
             OpenCard::Activity(ActivityKind::Mail) => self.mail_card().map(|c| CardContent::Mail(Box::new(c))),
-            OpenCard::Activity(ActivityKind::Prayer) => self.prayer_card().map(|c| CardContent::Prayer(Box::new(c))),
             // A moment has no card.
             OpenCard::Activity(
                 ActivityKind::Volume
@@ -3086,6 +3086,12 @@ impl App {
             CardAction::PrayerClose => return self.close_card(),
             CardAction::MailStep(by) => self.step_mail(by),
             CardAction::MailOpen => return self.open_in_gmail(),
+            CardAction::AdhkarOpen => self.open_adhkar(),
+            CardAction::AdhkarSay | CardAction::AdhkarSkip | CardAction::AdhkarBack => {
+                if self.step_adhkar(action) {
+                    self.close_card()?;
+                }
+            }
             CardAction::PrayerPrayed(day, prayer) => {
                 self.pray(day, prayer);
                 // The reminder is answered; the day's card marks it and stays.

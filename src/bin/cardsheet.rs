@@ -3,7 +3,7 @@
 
 use pebbly::activities::buds::{BudsSnapshot, Charging, Fit, FitTest, NoiseControl, Place, Touch, Worn};
 use pebbly::activities::buds_controls::{AmbientCustom, Buds2Settings, Equalizer, Health};
-use pebbly::activities::sakinah::{Prayer, PRAYERS};
+use pebbly::activities::sakinah::{AdhkarSet, Prayer, PRAYERS};
 use pebbly::activities::sakinah_text;
 use pebbly::render::card::{MailCard, PrayerCard, PrayerTime};
 use pebbly::settings::{BudsPcAction, PrayerText, SakinahLanguage};
@@ -44,6 +44,7 @@ fn prayer_card(l: SakinahLanguage, reminder: bool) -> CardContent {
         times: if reminder { Vec::new() } else { times },
         close: reminder.then(|| sakinah_text::close(l).into()),
         prayed: Some((if reminder { sakinah_text::prayed(l).into() } else { sakinah_text::prayed_one(Prayer::Asr, l) }, 0, Prayer::Asr)),
+        adhkar: (!reminder).then(|| sakinah_text::adhkar(AdhkarSet::Evening, l).into()),
     }))
 }
 

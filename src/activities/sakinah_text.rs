@@ -3,7 +3,7 @@
 //! 1930 (public domain); both are quoted exactly, whole or to a full sentence, with their place.
 //! The two hadiths' Arabic is quoted from their books; their English is Pebbly's own.
 
-use super::sakinah::Prayer;
+use super::sakinah::{AdhkarSet, Prayer};
 use crate::settings::{PrayerText, SakinahLanguage as Language};
 
 const NAMES: [(&str, &str); 5] = [("Fajr", "الفجر"), ("Dhuhr", "الظهر"), ("Asr", "العصر"), ("Maghrib", "المغرب"), ("Isha", "العشاء")];
@@ -101,6 +101,50 @@ pub fn prayed_one(p: Prayer, l: Language) -> String {
 
 pub fn close(l: Language) -> &'static str {
     pick(l, ("Close", "إغلاق"))
+}
+
+pub fn adhkar(set: AdhkarSet, l: Language) -> &'static str {
+    match set {
+        AdhkarSet::Morning => pick(l, ("Morning adhkar", "أذكار الصباح")),
+        AdhkarSet::Evening => pick(l, ("Evening adhkar", "أذكار المساء")),
+    }
+}
+
+/// Beside the adhkar's name in the pill.
+pub fn their_time(l: Language) -> &'static str {
+    pick(l, ("it's their time", "حان وقتها"))
+}
+
+/// Over a short dhikr's card.
+pub fn dhikr(l: Language) -> &'static str {
+    pick(l, ("Dhikr", "ذِكر"))
+}
+
+/// "3 of 15 · 3 times".
+pub fn place_in(at: usize, len: usize, times: u32, l: Language) -> String {
+    let place = digits(&format!("{} {} {len}", at + 1, pick(l, ("of", "من"))), l);
+    match (times, l) {
+        (1, _) => place,
+        (_, Language::English) => format!("{place} · {times} times"),
+        (_, Language::Arabic) => format!("{place} · {}", counted(times as i64, ["مرة", "مرتين", "مرات", "مرة"])),
+    }
+}
+
+/// The chip that counts: "1 / 3", or the way on for what is said once.
+pub fn say(said: u32, times: u32, last: bool, l: Language) -> String {
+    match (times, last) {
+        (1, true) => pick(l, ("Done", "تم")).into(),
+        (1, false) => pick(l, ("Next", "التالي")).into(),
+        _ => format!("{} {}", pick(l, ("Said", "قلتها")), digits(&format!("{said}/{times}"), l)),
+    }
+}
+
+pub fn skip(l: Language) -> &'static str {
+    pick(l, ("Skip", "تخطي"))
+}
+
+pub fn back(l: Language) -> &'static str {
+    pick(l, ("Back", "السابق"))
 }
 
 /// What the card quotes: who says it (if it isn't in the text), the words, and where they are from.

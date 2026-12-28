@@ -199,6 +199,8 @@ pub enum PillContent {
     Prayer { rtl: bool, head: String, detail: String },
     /// Gmail: who wrote and the subject, or "3 new emails" and the newest one's sender.
     Mail { head: String, detail: String },
+    /// A short dhikr, in Arabic whichever language Sakinah speaks.
+    Dhikr { text: &'static str },
     /// A screenshot just saved: its wide preview and "1920×1080".
     Capture { thumb: Option<Crest>, size: String },
     /// Something another program sent: its title and "4:12" / "40%" / "Asking permission" / "Bitti".
@@ -328,6 +330,8 @@ impl PillContent {
             // "Maghrib Prayer · began 40 min ago" whole.
             PillContent::Prayer { .. } => 270.0,
             PillContent::Mail { .. } => 280.0,
+            // The longest one whole.
+            PillContent::Dhikr { .. } => 300.0,
             // "While you were away · 12 things" whole.
             PillContent::Away { .. } => 240.0,
             PillContent::Transfer { .. } => 260.0,
@@ -354,7 +358,7 @@ impl PillContent {
             PillContent::WeatherAlert { kind, .. } => alert_style(*kind).0,
             PillContent::Game { store, .. } => store_accent(*store),
             PillContent::Usage { .. } => WELLBEING_ACCENT,
-            PillContent::Prayer { .. } => SAKINAH_ACCENT,
+            PillContent::Prayer { .. } | PillContent::Dhikr { .. } => SAKINAH_ACCENT,
             PillContent::Mail { .. } => MAIL_ACCENT,
             PillContent::Live { claude: true, .. } => CLAUDE_ACCENT,
             PillContent::Live { .. } => timer_accent(),
@@ -1083,6 +1087,7 @@ fn paint_layer(
         | PillContent::Usage { .. }
         | PillContent::Prayer { .. }
         | PillContent::Mail { .. }
+        | PillContent::Dhikr { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1137,6 +1142,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
         | PillContent::Usage { .. }
         | PillContent::Prayer { .. }
         | PillContent::Mail { .. }
+        | PillContent::Dhikr { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1185,6 +1191,7 @@ pub fn paint_pill_content(ink: &Ink, c: &PillContent, w: f32, h: f32, s: &Scale)
         PillContent::Usage { app, text } => paint_usage(ink, app, text, w, h, s),
         PillContent::Prayer { rtl, head, detail } => paint_prayer(ink, *rtl, head, detail, w, h, s),
         PillContent::Mail { head, detail } => paint_mail(ink, head, detail, w, h, s),
+        PillContent::Dhikr { text } => paint_dhikr(ink, text, w, h, s),
         PillContent::Away { count } => paint_away(ink, c, count, w, h, s),
         PillContent::Transfer { kind, pct, detail, done } => paint_transfer(ink, *kind, *pct, detail, *done, w, h, s),
         PillContent::Capture { thumb, size } => paint_capture(ink, c, thumb.as_ref(), size, w, h, s),
@@ -1641,6 +1648,20 @@ fn head_and_detail(ink: &Ink, rtl: bool, (head, share): (&str, f32), detail: &st
     ink.text(head, rect(head_x, 0.0, head_w, h), &title)?;
     ink.text("·", rect(dot_x, 0.0, dot_w, h), &TextStyle { ellipsis: false, ..rest }.centered())?;
     ink.text(detail, rect(detail_x, 0.0, detail_w, h), &rest)
+}
+
+/// The mosque in its circle, then the dhikr from the right, smaller if it wouldn't fit whole.
+fn paint_dhikr(ink: &Ink, text: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
+    let d = |v: f32| v * s.0;
+    let (r, g, b) = SAKINAH_ACCENT;
+    let circle = d(24.0);
+    let dot = rect(d(4.0), ((h - circle) / 2.0).round(), circle, circle);
+    ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
+    ink.svg(SAKINAH_ICON, dot, white(1.0))?;
+    let (x, room) = (d(36.0), w - d(36.0) - d(14.0));
+    let style = |size: f32| TextStyle::new(Face::Quran, Weight::Regular, size, white(1.0)).rtl(true);
+    let size = d(15.0) * (room / ink.measure(text, &style(d(15.0)))?.max(1.0)).min(1.0);
+    ink.text(text, rect(x, 0.0, room, h), &style(size))
 }
 
 /// The clock turning back in the accent circle, then "While you were away · 4 things" in the media pill's type.

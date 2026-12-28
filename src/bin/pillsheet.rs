@@ -121,6 +121,7 @@ fn main() -> Result<()> {
         ("Mail, Arabic subject", PillContent::Mail { head: "Omar Adel".into(), detail: "موعد الاجتماع غدًا".into() }),
         ("Mail waiting", PillContent::Mail { head: "3 new emails".into(), detail: "Omar Adel".into() }),
         ("Mail, private", PillContent::Mail { head: "New email".into(), detail: String::new() }),
+        ("Dhikr", PillContent::Dhikr { text: pebbly::activities::sakinah_adhkar::short(0).arabic }),
         ("Heat", PillContent::WeatherAlert { kind: AlertKind::Heat, head: "Extreme heat".into(), detail: "37° today".into() }),
         ("Frost", PillContent::WeatherAlert { kind: AlertKind::Frost, head: "Frost".into(), detail: "gece -3°".into() }),
         ("Hava kalitesi", PillContent::WeatherAlert { kind: AlertKind::Air, head: "Very poor air quality".into(), detail: "AQI 88".into() }),
