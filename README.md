@@ -4,7 +4,7 @@
 
 # Pebbly
 
-**Live activities in the taskbar.**<br>
+**Live activities at the top of your screen.**<br>
 A small pill for Windows 11 and 10, inspired by Samsung One UI's Now Bar.
 
 [![Latest release](https://img.shields.io/github/v/release/AhmedAyman22/pebbly?style=flat-square&label=release&labelColor=201E1C&color=F4A301)](https://github.com/AhmedAyman22/pebbly/releases/latest)
@@ -27,19 +27,38 @@ A small pill for Windows 11 and 10, inspired by Samsung One UI's Now Bar.
 > original author. Please report bugs in this version here, not upstream.
 >
 > Changes in this fork (since November 2026):
+>
+> **0.7.1**
+> - Liked songs keep their filled heart and the volume button stays while Spotify is paused or idle
+> - The heart, volume and queue refresh when Spotify starts playing under an open card
+> - Settings asks GitHub for updates again when its last answer is over an hour old
+>
+> **0.7.0**
+> - Like and unlike the playing Spotify song from the media card
+> - Spotify's queue on the card: see what plays next, jump to a song, add one from a copied link, or search Spotify and add from the results
+> - A volume button for Spotify's own volume
+> - A cleaner page after connecting to Spotify
+> - The app is in English only
+>
+> **0.6.0**
 > - The pill floats at the top centre of the screen, like a Dynamic Island, and drops down when the cursor rests at the top edge
 > - Clicking a media or Claude Code card brings that app's window to the front
 > - Spotify's shuffle and repeat buttons work, through Spotify's Web API (repeat one included)
 > - A wider, shorter media card
+> - A touchpad swipe over the pill or card moves one step, and sideways swipes count too
+>
+> The Spotify buttons work with Spotify's desktop app and ask you to connect your account the first
+> time; controlling playback needs Spotify Premium.
 >
 > Updates for this version come from [this fork's releases](https://github.com/AhmedAyman22/pebbly/releases).
 
 
 <br>
 
-A small pill sits in the taskbar and shows what's going on right now: the song that's playing, a
-timer, a match's score, what Claude Code is doing. Click the pill and a card opens above it; move
-the mouse away and it goes back into the pill.
+A small pill shows what's going on right now: the song that's playing, a timer, a match's score,
+what Claude Code is doing. Rest the cursor at the top centre of the screen and the pill drops down;
+click it and a card opens below it. Move the mouse away and it goes back into the pill. (The
+pictures on this page still show the original's pill in the taskbar.)
 
 ## What it shows
 
@@ -200,12 +219,13 @@ if Pebbly moves to another folder, the hooks follow it the next time it starts.
 
 A minute after it starts, and then once a day, Pebbly asks GitHub for the latest release
 (`api.github.com`; nothing is sent but the request). **Check** in Settings → About asks without
-waiting. When there's a newer one, **Update: x.y.z** shows in the tray menu and the About row turns
+waiting, and the settings window asks by itself when it opens and the last answer is over an hour
+old. When there's a newer one, **Update: x.y.z** shows in the tray menu and the About row turns
 into **Update**. A click downloads the two exes, checks them against `SHA256SUMS.txt`, puts them in
 place of the old ones and restarts Pebbly; an open settings window reopens in place with the new
 version too. The About row says what is happening and, if it fails, why; if a step fails, the old
 exes stay. If Pebbly is installed in a folder it can't write to (such as Program Files), the
-release page opens instead. Settings → About → Check for updates turns the daily check off.
+release page opens instead. Settings → About → Check for updates turns these automatic checks off.
 
 ## Files
 
@@ -215,15 +235,18 @@ release page opens instead. Settings → About → Check for updates turns the d
 | Log | `%LOCALAPPDATA%\Pebbly\log.txt`: when and why the pill hid is here too (`pill: hidden (nothing active)` and the like) |
 | Team crests | `%LOCALAPPDATA%\Pebbly\crests\` |
 | The week's music | `%LOCALAPPDATA%\Pebbly\music.json` (the last seven days only) |
+| Spotify login | `%LOCALAPPDATA%\Pebbly\spotify.bin` (encrypted for your Windows account) |
+| Spotify hearts and volume | `%LOCALAPPDATA%\Pebbly\spotify-state.json` |
 | What the shelf makes | Shrunk pictures and zips go next to their originals; when that folder can't be written to, into `%LOCALAPPDATA%\Pebbly\Raf\` |
 
 ## Privacy and network
 
-Where Pebbly connects; none of them needs an API key:
+Where Pebbly connects; none of them needs an API key, and only Spotify asks you to sign in:
 
 | What | Where | What goes there |
 |---|---|---|
 | Lyrics | `lrclib.net`, then NetEase Cloud Music (`music.163.com`) and Kugou (`lyrics.kugou.com`) | The playing song's artist, title and length (Settings → Media → Lyrics turns it off) |
+| Spotify | `accounts.spotify.com`, `api.spotify.com` | Nothing until you connect. Then your login, what you do on the card (like, shuffle, repeat, skip, volume, songs you queue) and what you type in its search. Opening the card or a new song under it also asks Spotify what's playing, the volume, and whether the song is liked |
 | Weather | Open-Meteo (`api.open-meteo.com`, `geocoding-api.open-meteo.com`) | The chosen city's coordinates |
 | The place's name | OpenStreetMap (`nominatim.openstreetmap.org`) | With **Use my location**, coordinates rounded to about 1 km (the location comes from Windows, which asks first) |
 | Matches | ESPN (`site.api.espn.com`), EuroLeague/EuroCup (`feeds.incrowdsports.com`, `live.euroleague.net`) | Score requests for the teams you follow; crests come from these sources too |
@@ -235,12 +258,21 @@ recognition; **Share** only opens Windows' share window. While the paired Buds a
 this PC, Pebbly listens to nearby Bluetooth LE adverts to see the case open (it only listens and
 sends nothing); Settings → Galaxy Buds → **Offer to connect when the case opens** turns this off.
 
+**Spotify:** the first time you use one of its controls, Spotify's sign-in page opens in your
+browser; Pebbly never sees your password. You allow it to read and control playback, and to read and change
+your liked songs. While it waits for the sign-in (three minutes at most) it listens on
+`127.0.0.1:20035`, which only this PC can reach. It keeps two files on this PC, both in
+`%LOCALAPPDATA%\Pebbly`: `spotify.bin`, the login, encrypted for your Windows account, and
+`spotify-state.json`, unencrypted, with the last volume and the title of each song whose heart it
+has read, liked or not. The log can hold the name of the Spotify device it used. To disconnect,
+quit Pebbly and delete `spotify.bin`; you can also remove Pebbly's access in your Spotify account.
+
 With **app notifications** on, Pebbly listens only on `127.0.0.1:20034` and `[::1]`, which only
 this PC can reach (if the port is taken, it writes the one Windows gives to
-`%LOCALAPPDATA%\Pebbly\api.json`); with them off, no port is opened. Requests from web pages, the
+`%LOCALAPPDATA%\Pebbly\api.json`); with them off, this port isn't opened. Requests from web pages, the
 network and other Windows users on this PC are refused. ShareX's screenshot folder and Windows'
 `Pictures\Screenshots` are watched (Settings → System → Screenshots). Claude Code's steps and
-permission requests show in the taskbar; keep that in mind while sharing your screen.
+permission requests show on the pill; keep that in mind while sharing your screen.
 
 ## Known limits
 
@@ -253,7 +285,7 @@ permission requests show in the taskbar; keep that in mind while sharing your sc
   can't read the earbuds.
 - Paused media leaves the pill after 10 minutes (Settings → Media → Stay when paused).
 - The settings window shows a sample of each activity's pill, not live data.
-- It works only in the main display's taskbar. When Explorer restarts, the pill comes back by
+- It works only on the main display. When Explorer restarts, the pill comes back by
   itself; an open card closes.
 - Idle use (with media paused, 2026-10-21): 5–10 ms of CPU time every 10 seconds, a 39–66 MB
   working set (25 MB private).
