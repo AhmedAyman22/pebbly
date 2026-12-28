@@ -112,7 +112,7 @@ fn draw_news(out: &str, dark: bool) {
     for at in 0..slint::Model::row_count(&ui.get_slides()) {
         ui.set_at(at as i32);
         let path = format!("{out}/news-{at}.png");
-        pebbly::slint_shot::shot(&window, 720.0, 580.0, SCALE, Duration::from_millis(500), &path).expect("shot");
+        pebbly::slint_shot::shot(&window, 720.0, 640.0, SCALE, Duration::from_millis(500), &path).expect("shot");
         println!("{path}");
     }
 }

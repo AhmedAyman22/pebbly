@@ -3,11 +3,7 @@
 use pebbly::news::{slides, Slide};
 use pebbly::update::Version;
 use pebbly_ui::{NewsSlide, NewsWindow};
-use slint::{ModelRc, SharedString, VecModel};
-
-fn texts(all: &[&'static str]) -> ModelRc<SharedString> {
-    ModelRc::new(VecModel::from(all.iter().map(|t| SharedString::from(*t)).collect::<Vec<_>>()))
-}
+use slint::{ModelRc, VecModel};
 
 fn slide(s: &Slide) -> NewsSlide {
     NewsSlide {
@@ -15,12 +11,7 @@ fn slide(s: &Slide) -> NewsSlide {
         text: s.text.into(),
         page: s.page as i32,
         tint: slint::Color::from_rgb_u8(s.tint.0, s.tint.1, s.tint.2),
-        icon: s.icon.into(),
-        pill_head: s.pill.0.into(),
-        pill_sub: s.pill.1.into(),
-        card: s.card.into(),
-        rows: texts(s.rows),
-        chips: texts(s.chips),
+        art: s.art.into(),
     }
 }
 
