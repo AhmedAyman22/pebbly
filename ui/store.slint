@@ -68,6 +68,13 @@ export struct Hit {
     mark-len: int,
 }
 
+/// A line of the pill's order.
+export struct OrderRow {
+    title: string,
+    sub: string,
+    glyph: string,
+}
+
 export global Store {
     in-out property <bool> enabled: true;
     // Appearance
@@ -75,6 +82,9 @@ export global Store {
     in-out property <float> pill-offset: 0;
     in-out property <float> pill-opacity: 92;
     in-out property <bool> pill-slivers: true;
+    /// The user's own order of what leads the pill (else the automatic one), first to last.
+    in-out property <bool> pill-order-on;
+    in-out property <[OrderRow]> pill-order;
     in-out property <string> accent: "#5D57D2";
     /// The accent the pills use, as a colour (kept in sync by the Rust side): the wallpaper's
     /// while `wallpaper-accent` is on and it has one, else `accent`.
@@ -127,6 +137,8 @@ export global Store {
     in-out property <bool> card-wave: true;
     /// The heart, the queue, the volume, shuffle and repeat, through Spotify's Web API.
     in-out property <bool> spotify-on: true;
+    /// A Spotify login is kept on this PC.
+    in-out property <bool> spotify-signed-in;
     in-out property <bool> middle-click: true;
     /// 0 1 min, 1 5 min, 2 10 min, 3 30 min, 4 forever.
     in-out property <int> paused-keep: 2;
@@ -259,6 +271,15 @@ export global Store {
     /// Windows' own mode (the preview taskbar follows it).
     in-out property <bool> system-dark: true;
 
+    // Profiles and quiet hours (the Features page)
+    in-out property <[string]> profiles;
+    in-out property <int> profile: 0;
+    in-out property <bool> quiet-on;
+    /// Minutes of the day.
+    in-out property <float> quiet-from: 1320;
+    in-out property <float> quiet-to: 420;
+    in-out property <bool> quiet-timer: true;
+
     /// Any value above changed (the Rust side saves after a short pause).
     callback changed();
     /// A list row's switch: list is "apps" or "devices".
@@ -266,6 +287,10 @@ export global Store {
     /// An app's answer flipped (its key, allowed now), or the app forgotten (asked again).
     callback api-app-toggled(string, bool);
     callback api-app-forget(string);
+    /// A profile picked (its place in `profiles`): its switches come in.
+    callback profile-picked(int);
+    /// The line at an index of the pill's order, up (-1) or down (1).
+    callback order-moved(int, int);
     /// Adds an exception as typed; returns the error to show ("" when it was added).
     callback exception-added(string) -> string;
     callback exception-removed(int);

@@ -45,6 +45,8 @@ pub mod zip;
 
 use std::cmp::Reverse;
 
+use crate::settings::PillGroup;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ActivityKind {
     /// One media session (the media worker's stable id for it): each is its own stack item.
@@ -267,13 +269,49 @@ pub fn add_idle(p: &mut Vec<Presence>, now_ms: u64, idle_clock: bool, weather_be
     }
 }
 
+/// The quiet hours: a moment doesn't show, and an app waiting for an answer or done doesn't come
+/// to the front.
+pub fn quieten(p: &mut Vec<Presence>) {
+    p.retain(|x| x.state != PresenceState::Moment && !matches!((x.kind, x.state), (ActivityKind::Live(_), PresenceState::Done)));
+    for x in p.iter_mut().filter(|x| matches!(x.kind, ActivityKind::Live(_))) {
+        x.state = PresenceState::Running;
+    }
+}
+
+/// The group an activity is in, in the user's own order (none for the clock and the weather).
+fn group(kind: ActivityKind) -> Option<PillGroup> {
+    Some(match kind {
+        ActivityKind::Timer | ActivityKind::Stopwatch | ActivityKind::Reminder => PillGroup::Timer,
+        ActivityKind::Match(_) => PillGroup::Match,
+        ActivityKind::Media(_) => PillGroup::Music,
+        ActivityKind::Live(_) => PillGroup::Live,
+        ActivityKind::Game(_) => PillGroup::Games,
+        ActivityKind::Shelf | ActivityKind::Transfer => PillGroup::Files,
+        ActivityKind::Buds | ActivityKind::Headset(_) => PillGroup::Headphones,
+        ActivityKind::Privacy => PillGroup::Privacy,
+        _ => return None,
+    })
+}
+
 /// Front first. Paused media older than 10 min is dropped. `user_front` = (kind, picked_ms)
 /// holds until any presence changes after picked_ms.
 pub fn stack_order(p: &[Presence], now_ms: u64, user_front: Option<(ActivityKind, u64)>) -> Vec<ActivityKind> {
+    let s = crate::settings::current();
+    stack_order_by(p, now_ms, user_front, s.pill_order_on.then_some(s.pill_order.as_slice()))
+}
+
+/// `stack_order` with the user's own order of the groups (`None`: the automatic one). What's
+/// urgent stays ahead of it, and paused media waits behind it.
+fn stack_order_by(p: &[Presence], now_ms: u64, user_front: Option<(ActivityKind, u64)>, groups: Option<&[PillGroup]>) -> Vec<ActivityKind> {
     let (keep, buds_front) = (media_paused_keep_ms(), buds_front_ms());
     let mut ranked: Vec<(u8, Reverse<u64>, ActivityKind)> =
         p.iter().filter_map(|x| rank(x, now_ms, keep, buds_front).map(|r| (r, Reverse(x.changed_ms), x.kind))).collect();
-    ranked.sort_by_key(|(r, changed, _)| (*r, *changed));
+    let paused = |kind: ActivityKind| p.iter().any(|x| x.kind == kind && matches!((x.kind, x.state), (ActivityKind::Media(_), PresenceState::Paused)));
+    let place = |r: u8, kind: ActivityKind| match groups {
+        Some(groups) if r > 1 => group(kind).filter(|_| !paused(kind)).and_then(|g| groups.iter().position(|x| *x == g)).unwrap_or(groups.len()),
+        _ => 0,
+    };
+    ranked.sort_by_key(|(r, changed, kind)| (*r > 1, place(*r, *kind), *r, *changed));
     let rank_of: Vec<(ActivityKind, u8)> = ranked.iter().map(|(r, _, k)| (*k, *r)).collect();
     let mut order: Vec<ActivityKind> = ranked.into_iter().map(|(_, _, k)| k).collect();
     if let Some((kind, picked_ms)) = user_front {
@@ -298,6 +336,31 @@ mod tests {
 
     fn p(kind: ActivityKind, state: PresenceState, changed_ms: u64) -> Presence {
         Presence { kind, state, changed_ms }
+    }
+
+    #[test]
+    fn the_users_order_leads_but_urgent_things_stay_ahead() {
+        let live = [p(Timer, Running, 0), p(Media(1), Playing, 100), p(Match(7), MatchLive, 0), p(Shelf, Running, 0), p(Clock, Running, 0)];
+        let order = [PillGroup::Files, PillGroup::Music, PillGroup::Match, PillGroup::Timer];
+        let by = |live: &[Presence], pick| stack_order_by(live, 1_000, pick, Some(&order));
+        assert_eq!(by(&live, None), [Shelf, Media(1), Match(7), Timer, Clock]);
+        assert_eq!(by(&live, Some((Timer, 500))).first(), Some(&Timer), "the user's pick still comes to the front");
+        let mut loud = live.to_vec();
+        loud[0].state = Done;
+        loud.push(p(Volume, Moment, 900));
+        assert_eq!(by(&loud, None)[..3], [Timer, Volume, Shelf]);
+        let mut paused = live.to_vec();
+        paused[1].state = Paused;
+        assert_eq!(by(&paused, None), [Shelf, Match(7), Timer, Media(1), Clock], "paused media waits behind");
+        assert_eq!(stack_order_by(&live, 1_000, None, None)[..3], [Timer, Match(7), Media(1)], "automatic, as ever");
+    }
+
+    #[test]
+    fn quiet_hours_bring_nothing_forward() {
+        let mut live = vec![p(Media(1), Playing, 0), p(Volume, Moment, 900), p(WeatherAlert, Moment, 900), p(Live(1), Waiting, 900), p(Live(2), Done, 900), p(Timer, Done, 900)];
+        quieten(&mut live);
+        assert!(live.iter().filter(|x| x.kind != Timer).all(|x| !urgent(x, 1_000)));
+        assert_eq!(stack_order_by(&live, 1_000, None, None), [Timer, Media(1), Live(1)], "Claude's ask waits in the stack");
     }
 
     #[test]

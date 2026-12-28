@@ -32,10 +32,15 @@ fn shifted(unix: i64, to_utc: bool) -> i64 {
     }
 }
 
-/// Pebbly and its reminders are on. Off, one that is overdue must not ask for ticks either.
-fn rings() -> bool {
+/// Pebbly and its reminders are on.
+fn reminders_on() -> bool {
     let s = settings::current();
     s.enabled && s.reminders_on
+}
+
+/// The quiet hours hold them back (the timers' switch): what comes due rings when they end.
+fn held() -> bool {
+    quiet_now() && !settings::current().quiet_timer
 }
 
 pub(super) struct ReminderSlot {
@@ -60,7 +65,9 @@ impl ReminderSlot {
     }
 
     pub(super) fn next_in_ms(&self) -> Option<u64> {
-        self.list.next_in_ms(unix_now()).filter(|_| rings())
+        // Off, an overdue one asks for no ticks; held, a look a minute finds the quiet hours' end.
+        let next = self.list.next_in_ms(unix_now()).filter(|_| reminders_on())?;
+        Some(if held() { next.max(60_000) } else { next })
     }
 }
 
@@ -69,7 +76,7 @@ impl App {
     /// end's settings, and its wait for the end of fullscreen).
     pub(super) fn check_reminders(&mut self, now: u64) -> bool {
         let s = settings::current();
-        if !rings() {
+        if !reminders_on() || held() {
             return false;
         }
         let rang = self.reminders.list.ring(unix_now());
@@ -89,7 +96,7 @@ impl App {
     }
 
     pub(super) fn reminder_presence(&self) -> Option<Presence> {
-        let shown = settings::current().reminders_on && self.reminders.list.due().is_some();
+        let shown = reminders_on() && !held() && self.reminders.list.due().is_some();
         shown.then_some(Presence { kind: ActivityKind::Reminder, state: PresenceState::Done, changed_ms: self.reminders.changed_ms })
     }
 
