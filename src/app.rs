@@ -75,6 +75,7 @@ use crate::activities::claude::{done_status, step_label, task_progress};
 use crate::platform::captures::{Capture, CaptureMailbox};
 use crate::activities::github;
 use crate::activities::github_worker::GithubMailbox;
+use crate::activities::gitlab;
 use crate::activities::live::{live_key, pill_status, push_id_ok, AppIcon, AppMeta, LiveItem, LiveSet, LiveState};
 use crate::activities::api::ApiMailbox;
 use crate::activities::api_desk::Desk;
@@ -1006,6 +1007,7 @@ pub struct App {
     transfer_done: Option<(TransferKind, u64)>,
     transfer_box: TransferMailbox,
     github_box: GithubMailbox,
+    gitlab_box: GithubMailbox,
     /// The week's music: what played, the track being followed, when the file was last written.
     music: MusicLog,
     listening: Listening,
@@ -1098,6 +1100,8 @@ impl App {
         crate::activities::games_worker::start(game_box.clone(), crate::platform::windows::post_games);
         let github_box: GithubMailbox = Default::default();
         crate::activities::github_worker::start(github_box.clone(), crate::platform::windows::post_api);
+        let gitlab_box: GithubMailbox = Default::default();
+        crate::activities::gitlab_worker::start(gitlab_box.clone(), crate::platform::windows::post_api);
         let transfer_box: TransferMailbox = Default::default();
         crate::activities::transfer_worker::start(transfer_box.clone(), crate::platform::windows::post_transfer);
         let weather_mailbox: WeatherMailbox = Default::default();
@@ -1276,6 +1280,7 @@ impl App {
             transfer_done: None,
             transfer_box,
             github_box,
+            gitlab_box,
             music: music::load(&music::path()),
             listening: Listening::default(),
             music_saved_ms: 0,
@@ -1594,9 +1599,10 @@ impl App {
         if let Some((_, at)) = self.capture.as_ref().filter(|_| s.capture_moment) {
             p.push(Presence { kind: ActivityKind::Capture, state: PresenceState::Moment, changed_ms: *at });
         }
-        // An app's items follow the API's switch, GitHub's its own; the rest, the live activities'.
+        // An app's items follow the API's switch, GitHub's and GitLab's their own; the rest, the live activities'.
         let on = |i: &LiveItem| match &i.app {
             Some(app) if app.owner == github::OWNER => s.github_on,
+            Some(app) if app.owner == gitlab::OWNER => s.gitlab_on,
             Some(_) => s.api_enabled,
             None => s.live_enabled,
         };
@@ -3251,13 +3257,14 @@ impl App {
             }
             CardAction::AppMute(painted) => {
                 let answer = self.open_live(painted).and_then(|key| {
-                    let github = self.live.get(key)?.app.as_ref()?.owner == github::OWNER;
-                    Some((github, self.api.mute(key, &mut self.live)?))
+                    let owner = self.live.get(key)?.app.as_ref()?.owner.clone();
+                    Some((owner, self.api.mute(key, &mut self.live)?))
                 });
                 match answer {
                     // Pebbly's own alerts have a switch, not an app's answer.
-                    Some((true, _)) => self.turn_off_github(),
-                    Some((false, answer)) => self.remember_app(answer),
+                    Some((owner, _)) if owner == github::OWNER => self.turn_off(|s| s.github_on = false),
+                    Some((owner, _)) if owner == gitlab::OWNER => self.turn_off(|s| s.gitlab_on = false),
+                    Some((_, answer)) => self.remember_app(answer),
                     None => {}
                 }
             }
@@ -3503,7 +3510,7 @@ impl App {
         }
     }
 
-    /// Requests from apps, through the API, and GitHub's alerts, which show as an app's do.
+    /// Requests from apps, through the API, and GitHub's and GitLab's alerts, which show as an app's do.
     fn take_api(&mut self) -> Result<()> {
         use crate::activities::api::ApiWhat;
         let calls = self.api_mailbox.lock().map(|mut m| std::mem::take(&mut *m)).unwrap_or_default();
@@ -3521,13 +3528,17 @@ impl App {
         for alert in self.github_box.lock().map(|mut m| std::mem::take(&mut *m)).unwrap_or_default() {
             self.live.apply(github::message(&alert), now);
         }
+        for alert in self.gitlab_box.lock().map(|mut m| std::mem::take(&mut *m)).unwrap_or_default() {
+            self.live.apply(gitlab::message(&alert), now);
+        }
         self.note_live(&before);
         self.refresh()
     }
 
-    /// "Mute" on a GitHub alert.
-    fn turn_off_github(&mut self) {
-        let s = Settings { github_on: false, ..settings::try_load().unwrap_or_else(|| (*settings::current()).clone()) };
+    /// "Mute" on a GitHub or GitLab alert.
+    fn turn_off(&mut self, off: fn(&mut Settings)) {
+        let mut s = settings::try_load().unwrap_or_else(|| (*settings::current()).clone());
+        off(&mut s);
         if let Err(e) = settings::save(&s) {
             log(&format!("settings save: {e:?}"));
         }
@@ -5024,6 +5035,7 @@ impl App {
                 let page = self.front_kind().map(|kind| match kind {
                     ActivityKind::Live(key) => match self.live.get(key).and_then(|i| i.app.as_ref()) {
                         Some(a) if a.owner == github::OWNER => github::SETTINGS_PAGE,
+                        Some(a) if a.owner == gitlab::OWNER => gitlab::SETTINGS_PAGE,
                         Some(_) => API_PAGE,
                         None => settings_page_for(kind),
                     },

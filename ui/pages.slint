@@ -2516,7 +2516,7 @@ export component FeaturesBody inherits VerticalLayout {
     }
     H4 {
         title: "Claude and other apps";
-        count: "6 features";
+        count: "7 features";
     }
     FeatureRow {
         title: "Jira";
@@ -2559,6 +2559,13 @@ export component FeaturesBody inherits VerticalLayout {
         sub: "reviews and builds; asks you to sign in";
         glyph: "\u{E943}";
         on <=> Store.github-on;
+    }
+    FeatureRow {
+        title: "GitLab alerts";
+        to: 25;
+        sub: "reviews and pipelines; asks you to sign in";
+        glyph: "\u{E9F5}";
+        on <=> Store.gitlab-on;
     }
     H4 {
         title: "This PC";
@@ -2633,6 +2640,7 @@ export component FeaturesInspector inherits VerticalLayout {
         Store.question-on = on;
         Store.live-on = on;
         Store.github-on = on;
+        Store.gitlab-on = on;
         Store.volume-moment = on;
         Store.power-moment = on;
         Store.privacy-on = on;
@@ -4194,6 +4202,144 @@ export component RemindersInspector inherits VerticalLayout {
                 options: ["Win + Alt + Q", "Ctrl + Alt + Q", "Off"];
                 selected <=> Store.reminder-hotkey;
                 picked(i) => { Ui.changed(); }
+            }
+        }
+    }
+}
+
+// ================================================================== 25 GitLab
+/// The account: signing in with a code typed on GitLab's page, or the one signed in.
+export component GitlabBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "Account";
+        count: Store.gitlab-state == 3 ? "signed in" : Store.gitlab-state == 2 ? "waiting for you on GitLab" : "not signed in";
+    }
+    if Store.gitlab-state == 0: Say { text: Store.gitlab-line; }
+    if Store.gitlab-state == 1: VerticalLayout {
+        alignment: start;
+        Say { text: "Pebbly tells you when someone requests your review, and when the pipelines you started fail or pass. It works with gitlab.com and can only read, never change anything."; }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-bottom: 12px;
+            WideButton {
+                text: "Sign in to GitLab";
+                clicked => { Store.action("gitlab-in"); }
+            }
+        }
+        if Store.gitlab-line != "": Say {
+            text: Store.gitlab-line;
+            color: Theme.strong;
+        }
+    }
+    if Store.gitlab-state == 2: VerticalLayout {
+        alignment: start;
+        Say { text: Store.gitlab-code == "" ? "Asking GitLab for a code…" : "Paste this code on GitLab's page, then allow Pebbly there:"; }
+        if Store.gitlab-code != "": HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-bottom: 12px;
+            Rectangle {
+                height: 64px;
+                border-radius: 12px;
+                background: Theme.field;
+                border-width: 1px;
+                border-color: Theme.field-edge;
+                // Read-only, not a Text: it can be selected and copied by hand too.
+                TextInput {
+                    text: Store.gitlab-code;
+                    read-only: true;
+                    single-line: true;
+                    font-size: 26px;
+                    font-weight: 600;
+                    letter-spacing: 3px;
+                    color: Theme.strong;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        if Store.gitlab-code != "": HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-bottom: 8px;
+            spacing: 8px;
+            WideButton {
+                text: Store.gitlab-copied ? "Copied" : "Copy code";
+                clicked => { Store.action("gitlab-copy"); }
+            }
+            WideButton {
+                text: "Copy and open GitLab";
+                clicked => { Store.action("gitlab-open"); }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-bottom: 12px;
+            WideButton {
+                text: "Cancel";
+                clicked => { Store.action("gitlab-cancel"); }
+            }
+        }
+    }
+    if Store.gitlab-state == 3: VerticalLayout {
+        alignment: start;
+        LRow {
+            title: Store.gitlab-line;
+            sub: "";
+            lead: 1;
+            glyph: "\u{E9F5}";
+            IconButton {
+                glyph: "\u{E711}";
+                tip: "Sign out";
+                clicked => { Store.action("gitlab-out"); }
+            }
+        }
+        Say { text: "Pipelines are followed in the ten projects you pushed to last. To take Pebbly's access away on GitLab's side too, revoke it under Applications in your GitLab preferences."; }
+    }
+    Tail { }
+}
+
+export component GitlabInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "GitLab";
+        first: true;
+        IRow {
+            label: "GitLab alerts";
+            note: Store.gitlab-state == 3 ? "In the pill as they come" : "Sign in first";
+            Toggle {
+                checked <=> Store.gitlab-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.gitlab-on ? 1 : 0.4;
+            label: "Review requests";
+            note: "When someone asks for yours";
+            Toggle {
+                checked <=> Store.gitlab-reviews;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.gitlab-on ? 1 : 0.4;
+            label: "Failed pipelines";
+            note: "The ones you started";
+            Toggle {
+                checked <=> Store.gitlab-builds;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.gitlab-on && Store.gitlab-builds ? 1 : 0.4;
+            label: "Passed pipelines too";
+            note: "When all of a commit's pipelines pass";
+            Toggle {
+                checked <=> Store.gitlab-passed;
+                toggled => { Ui.changed(); }
             }
         }
     }

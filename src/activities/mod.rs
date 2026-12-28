@@ -29,6 +29,8 @@ pub mod games;
 pub mod games_worker;
 pub mod github;
 pub mod github_worker;
+pub mod gitlab;
+pub mod gitlab_worker;
 pub mod imap;
 pub mod island;
 pub mod jira;

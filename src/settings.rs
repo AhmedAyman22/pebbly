@@ -75,9 +75,9 @@ impl Profile {
         match self {
             Profile::Mine => &[],
             Profile::Work => &["match", "games_downloads", "games_playtime", "island", "lyrics"],
-            Profile::Gaming => &["brief", "away", "weather", "shelf", "transfer", "question", "github", "jira"],
+            Profile::Gaming => &["brief", "away", "weather", "shelf", "transfer", "question", "github", "gitlab", "jira"],
             Profile::Minimal => &[
-                "spotify", "lyrics", "weather", "brief", "away", "match", "games_downloads", "games_playtime", "island", "shelf", "capture", "transfer", "question", "live", "github",
+                "spotify", "lyrics", "weather", "brief", "away", "match", "games_downloads", "games_playtime", "island", "shelf", "capture", "transfer", "question", "live", "github", "gitlab",
                 "power", "buds", "headsets", "jira", "mail",
             ],
         }
@@ -108,7 +108,7 @@ impl PillGroup {
 /// The features' main switches by name, as a profile keeps them. App notifications aren't here:
 /// only the user turns those on. A profile saved before a feature came leaves it as it is.
 type Switch = (&'static str, fn(&mut Settings) -> &mut bool);
-const SWITCHES: [Switch; 31] = [
+const SWITCHES: [Switch; 32] = [
     ("media", |s| &mut s.media_enabled),
     ("spotify", |s| &mut s.spotify_on),
     ("lyrics", |s| &mut s.media_lyrics),
@@ -130,6 +130,7 @@ const SWITCHES: [Switch; 31] = [
     ("question", |s| &mut s.question_on),
     ("live", |s| &mut s.live_enabled),
     ("github", |s| &mut s.github_on),
+    ("gitlab", |s| &mut s.gitlab_on),
     ("volume", |s| &mut s.volume_moment),
     ("power", |s| &mut s.power_moment),
     ("privacy", |s| &mut s.privacy_on),
@@ -483,6 +484,12 @@ pub struct Settings {
     pub github_builds: bool,
     /// ...and those that passed.
     pub github_passed: bool,
+    /// GitLab alerts, the same way: a review requested, the user's pipelines that failed, and
+    /// those that passed.
+    pub gitlab_on: bool,
+    pub gitlab_reviews: bool,
+    pub gitlab_builds: bool,
+    pub gitlab_passed: bool,
     // Oyunlar
     /// Steam's games (downloads, play) from its registry key and files.
     pub games_steam: bool,
@@ -710,6 +717,10 @@ impl Default for Settings {
             github_reviews: true,
             github_builds: true,
             github_passed: true,
+            gitlab_on: true,
+            gitlab_reviews: true,
+            gitlab_builds: true,
+            gitlab_passed: true,
             api_apps: Vec::new(),
             claude_ask_wait_s: 60,
             games_steam: true,

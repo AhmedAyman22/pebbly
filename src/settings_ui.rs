@@ -6,7 +6,7 @@ use crate::activities::buds::Paired;
 use crate::settings::BudsDevice;
 
 /// Every page, by its number (the sidebar groups them its own way): `SearchHit::page` and the window's `Store.page` index this.
-pub const PAGES: [&str; 25] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah", "Jira", "Gmail", "GitHub", "Calendar", "Weather", "Now Brief", "Claude Code", "Files", "App notifications", "Headphones", "Spotify", "Reminders"];
+pub const PAGES: [&str; 26] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah", "Jira", "Gmail", "GitHub", "Calendar", "Weather", "Now Brief", "Claude Code", "Files", "App notifications", "Headphones", "Spotify", "Reminders", "GitLab"];
 
 /// One searchable row: page, row key (the window scrolls to it), section, title, description,
 /// extra words people might type.
@@ -167,6 +167,10 @@ pub const INDEX: &[Entry] = &[
     e(15, "github-account", "GitHub", "GitHub account", "Sign in with a code on GitHub's page, and choose the repositories Pebbly may see", "github sign in login account code repositories sign out"),
     e(15, "github-reviews", "GitHub", "Review requests", "When someone asks for your review", "github review pull request pr"),
     e(15, "github-builds", "GitHub", "Failed builds", "The GitHub Actions you started; the ones that pass too, if you like", "github build ci actions workflow failed passed finished"),
+    e(25, "gitlab-on", "GitLab", "GitLab alerts", "Reviews requested from you, and your pipelines that fail or pass", "gitlab review merge request mr build ci pipeline failed passed"),
+    e(25, "gitlab-account", "GitLab", "GitLab account", "Sign in with a code on GitLab's page", "gitlab sign in login account code sign out"),
+    e(25, "gitlab-reviews", "GitLab", "Review requests", "When someone asks for your review", "gitlab review merge request mr"),
+    e(25, "gitlab-builds", "GitLab", "Failed pipelines", "The pipelines you started; the ones that pass too, if you like", "gitlab build ci pipeline failed passed finished"),
 ];
 
 /// Lower case, one character for one (so match positions carry over).
@@ -424,7 +428,7 @@ mod tests {
         assert!(rows("full screen", 9).contains(&"island-on"), "{:?}", rows("full screen", 9));
         assert!(rows("screen time", 10).contains(&"wellbeing-on"), "{:?}", rows("screen time", 10));
         assert!(rows("limit", 10).contains(&"wellbeing-limits"), "{:?}", rows("limit", 10));
-        assert_eq!(LAST_PAGE, 24);
+        assert_eq!(LAST_PAGE, 25);
     }
 
     #[test]
@@ -466,6 +470,14 @@ mod tests {
             assert!(search(q).iter().any(|h| h.row == row && h.page == 15), "{q}");
         }
         assert_eq!(PAGES[15], "GitHub");
+    }
+
+    #[test]
+    fn search_finds_gitlab() {
+        for (q, row) in [("gitlab", "gitlab-on"), ("merge request", "gitlab-reviews"), ("pipeline", "gitlab-builds"), ("gitlab account", "gitlab-account")] {
+            assert!(search(q).iter().any(|h| h.row == row && h.page == 25), "{q}");
+        }
+        assert_eq!(PAGES[crate::activities::gitlab::SETTINGS_PAGE as usize], "GitLab");
     }
 
     #[test]
