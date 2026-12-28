@@ -13,6 +13,12 @@ global Fmt {
     public pure function offset(v: float) -> string {
         return abs(v) < 1 ? "Centered" : (v > 0 ? "+" : "−") + round(abs(v));
     }
+    /// A minute of the day as "07:30".
+    public pure function clock(v: float) -> string {
+        let h = floor(round(v) / 60);
+        let m = Math.mod(round(v), 60);
+        return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+    }
     public pure function seconds(v: float) -> string {
         let s = round(v);
         return s < 60 ? "\{s} s" : Math.mod(s, 60) == 0 ? "\{s / 60} min" : "\{floor(s / 60)} min \{Math.mod(s, 60)} s";
@@ -259,6 +265,42 @@ export component AppearanceBody inherits VerticalLayout {
                 Ui.changed();
             }
             MiniCard { k: 0.92; }
+        }
+    }
+    H4 {
+        title: "Order in the pill";
+        count: Store.pill-order-on ? "yours, first to last" : "automatic";
+    }
+    LRow {
+        title: "Use my own order";
+        sub: "urgent things still come first";
+        lead: 4;
+        clickable: true;
+        clicked => {
+            Store.pill-order-on = !Store.pill-order-on;
+            Ui.changed();
+        }
+        Toggle {
+            checked <=> Store.pill-order-on;
+            toggled => { Ui.changed(); }
+        }
+    }
+    if Store.pill-order-on: VerticalLayout {
+        for o[i] in Store.pill-order: LRow {
+            title: o.title;
+            sub: o.sub;
+            glyph: o.glyph;
+            lead: 1;
+            IconButton {
+                glyph: "\u{E70E}";
+                enabled: i > 0;
+                clicked => { Store.order-moved(i, -1); }
+            }
+            IconButton {
+                glyph: "\u{E70D}";
+                enabled: i < Store.pill-order.length - 1;
+                clicked => { Store.order-moved(i, 1); }
+            }
         }
     }
     Tail { }
@@ -666,6 +708,14 @@ export component MediaInspector inherits VerticalLayout {
             Toggle {
                 checked <=> Store.spotify-on;
                 toggled => { Ui.changed(); }
+            }
+        }
+        if Store.spotify-signed-in: IRow {
+            label: "Spotify account";
+            note: "Signed in on this PC";
+            Small {
+                text: "Sign out";
+                clicked => { Store.action("spotify-sign-out"); }
             }
         }
     }
@@ -2821,8 +2871,78 @@ export component FeaturesInspector inherits VerticalLayout {
         Ui.changed();
     }
     ISection {
-        title: "All at once";
+        title: "Profile";
         first: true;
+        IRow {
+            label: "In use";
+            note: "Also in the tray menu";
+            Select {
+                options: Store.profiles;
+                selected <=> Store.profile;
+                box-width: 120px;
+                picked(i) => { Store.profile-picked(i); }
+            }
+        }
+        Text {
+            text: "Each profile keeps its own switches: what you change here stays with the one in use.";
+            font-size: 12.5px;
+            color: Theme.text2;
+            wrap: word-wrap;
+        }
+    }
+    ISection {
+        title: "Quiet hours";
+        IRow {
+            label: "Quiet hours";
+            note: "No pop-ups or sounds";
+            Toggle {
+                checked <=> Store.quiet-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            label: "From";
+            MiniSlider {
+                value <=> Store.quiet-from;
+                maximum: 1425;
+                step: 15;
+                enabled: Store.quiet-on;
+                text: Fmt.clock(Store.quiet-from);
+                moved => { Ui.changed(); }
+            }
+        }
+        IRow {
+            label: "To";
+            MiniSlider {
+                value <=> Store.quiet-to;
+                maximum: 1425;
+                step: 15;
+                enabled: Store.quiet-on;
+                text: Fmt.clock(Store.quiet-to);
+                moved => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.quiet-on ? 1 : 0.4;
+            label: "Timers still ring";
+            note: "You started them yourself";
+            Toggle {
+                checked <=> Store.quiet-timer;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.quiet-on && Store.sakinah-on ? 1 : 0.4;
+            label: "Prayer reminders still come";
+            note: Store.sakinah-on ? "Fajr is often in these hours" : "Sakinah is off";
+            Toggle {
+                checked <=> Store.quiet-prayer;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
+        title: "All at once";
         Text {
             text: "Turn everything off, then turn on only what you want. Each feature's own options stay as they are.";
             font-size: 13px;

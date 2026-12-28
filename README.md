@@ -130,6 +130,15 @@ The **Features** page lists every feature with its on/off switch, so Pebbly show
 want; **Turn everything off** is a quick way to start from nothing. With **Spotify controls** off,
 Spotify is a player like any other: no heart, queue or volume, and nothing asks you to sign in.
 
+- **Profiles**: My setup, Work, Gaming and Minimal, from the tray menu or the Features page. Each
+  keeps its own switches; the first time, it starts from yours with a few features off.
+- **Quiet hours** (Features): no pop-ups or sounds between the times you choose. A timer you start
+  still rings, unless you turn that off too.
+- **Order in the pill** (Appearance): your own order of what comes to the front first. Urgent
+  things, such as a finished timer, stay ahead.
+- **Sign out** of Spotify (Media): deletes the login kept on this PC. To take Pebbly's access away
+  on Spotify's side as well, remove it at [spotify.com/account/apps](https://www.spotify.com/account/apps/).
+
 ## Install
 
 <img src="assets/readme/setup.png" width="440" align="right" alt="The setup window">
@@ -140,6 +149,7 @@ Spotify is a player like any other: no heart, queue or volume, and nothing asks 
 3. The options: **Start with Windows**, **Connect to Claude Code** (shown when Claude Code is on
    the PC), **Turn on app notifications** (off by default), **Desktop shortcut**, **Open settings
    when done**.
+4. On a first install, **Next** leads to a list of features: turn off the ones you don't want.
 
 A Start menu shortcut is always added. Running the setup again updates or repairs Pebbly. Pebbly
 is uninstalled from Windows' Settings → Apps; the shortcuts, start with Windows and the Claude Code
