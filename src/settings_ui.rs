@@ -91,6 +91,7 @@ pub const INDEX: &[Entry] = &[
     e(6, "exceptions", "Exceptions", "Exceptions", "Pebbly stays visible even when these apps are full screen", "exception app exe"),
     e(7, "update", "Updates", "Update", "Downloads a new version if there is one, checks it and restarts Pebbly", "update version new download github"),
     e(7, "update-check", "Updates", "Check for updates", "Asks GitHub once a day whether there's a new version", "update check automatic github internet"),
+    e(7, "whats-new", "Updates", "What's new", "The latest features, one by one", "whats new news features changes release notes changelog tour"),
     e(7, "log", "Files", "Log", "Pebbly's log file", "log record debug"),
     e(7, "file", "Files", "Settings file", "settings.json", "json file"),
     e(7, "reset", "Reset", "Reset to defaults", "Teams and lists are reset too", "reset defaults restore"),
@@ -424,6 +425,13 @@ mod tests {
         assert!(rows("screen time", 10).contains(&"wellbeing-on"), "{:?}", rows("screen time", 10));
         assert!(rows("limit", 10).contains(&"wellbeing-limits"), "{:?}", rows("limit", 10));
         assert_eq!(LAST_PAGE, 24);
+    }
+
+    #[test]
+    fn search_finds_whats_new() {
+        for q in ["what's new", "whats new", "changelog"] {
+            assert!(search(q).iter().any(|h| h.row == "whats-new" && PAGES[h.page as usize] == "About"), "{q}");
+        }
     }
 
     #[test]

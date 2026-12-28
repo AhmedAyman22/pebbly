@@ -1,13 +1,17 @@
 //! Dev tool: draws the settings window off-screen (software renderer, no window opens) with
 //! sample lists, one PNG per page and one scrolled to each page's last section.
 //! Usage: `settingsheet [out-dir] [dark|light] [width] [height] [--win10]`; `--win10`
-//! shows what Windows 10 lacks (with `PEBBLY_FONTS=win10` for its fonts).
+//! shows what Windows 10 lacks (with `PEBBLY_FONTS=win10` for its fonts). `settingsheet --news
+//! [out-dir] [dark|light]` draws What's new instead, one PNG per slide.
 
 use std::time::Duration;
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use pebbly_ui::*;
+
+#[path = "pebbly-settings/news_slides.rs"]
+mod news_slides;
 
 const SCALE: f32 = 1.25;
 
@@ -98,7 +102,27 @@ fn search_hits(q: &str) -> Vec<Hit> {
         .collect()
 }
 
+fn draw_news(out: &str, dark: bool) {
+    std::fs::create_dir_all(out).expect("out dir");
+    let window = pebbly::slint_shot::install(SCALE);
+    let ui = NewsWindow::new().expect("news window");
+    ui.global::<Theme>().set_dark(dark);
+    news_slides::fill(&ui, None);
+    ui.show().expect("show");
+    for at in 0..slint::Model::row_count(&ui.get_slides()) {
+        ui.set_at(at as i32);
+        let path = format!("{out}/news-{at}.png");
+        pebbly::slint_shot::shot(&window, 720.0, 580.0, SCALE, Duration::from_millis(500), &path).expect("shot");
+        println!("{path}");
+    }
+}
+
 fn main() {
+    let news: Vec<String> = std::env::args().skip_while(|a| a != "--news").skip(1).collect();
+    if std::env::args().any(|a| a == "--news") {
+        let out = news.first().cloned().unwrap_or_else(|| std::env::temp_dir().join("sheet").to_string_lossy().into_owned());
+        return draw_news(&out, news.get(1).map(String::as_str) != Some("light"));
+    }
     let win10 = std::env::args().any(|a| a == "--win10");
     let mut args = std::env::args().skip(1).filter(|a| a != "--win10");
     let out = args.next().unwrap_or_else(|| std::env::temp_dir().join("sheet").to_string_lossy().into_owned());

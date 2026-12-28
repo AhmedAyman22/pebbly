@@ -5,6 +5,7 @@ pub mod app;
 pub mod claude_hooks;
 pub mod text;
 pub mod legacy;
+pub mod news;
 pub mod platform;
 pub mod render;
 pub mod settings;

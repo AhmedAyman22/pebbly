@@ -191,6 +191,8 @@ const CARET_BLINK_MS: u32 = 530;
 /// short, so the area is rather too tall than cut).
 const ANSWER_LINE_CHARS: usize = 46;
 const BAR_CHECK_MS: u32 = 2000;
+/// What's new lets the start settle first.
+const NEWS_AFTER_MS: u64 = 5000;
 const METER_MS: u32 = 50;
 /// A goal moment plays this long; a red card or a disallowed goal shorter.
 const GOAL_MOMENT_MS: u64 = 6000;
@@ -688,7 +690,8 @@ fn open_settings_at(page: Option<u8>) {
     }
 }
 
-/// `pebbly-settings.exe` with a command line: the settings, or the adhkar's window (`--adhkar`).
+/// `pebbly-settings.exe` with a command line: the settings, the adhkar's window (`--adhkar`) or
+/// what's new (`--whats-new`).
 fn open_settings_with(args: &[&str]) {
     let exe = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("pebbly-settings.exe")));
     match exe {
@@ -837,6 +840,9 @@ pub struct App {
     picker: PickerState,
     reminders: reminders_ui::ReminderSlot,
     fullscreen: bool,
+    /// The version to show the news since, until What's new has opened, and when it may.
+    news: Option<String>,
+    news_at: u64,
     done_pending: bool,
     move_hook: ForegroundMoveHook,
     /// Live media sessions, front first.
@@ -1165,6 +1171,9 @@ impl App {
             picker: PickerState::default(),
             reminders: reminders_ui::ReminderSlot::load(),
             fullscreen: false,
+            // Not over the demo or a replayed match.
+            news: if std::env::args().any(|a| a == "--demo" || a == "--match-replay") { None } else { crate::news::due() },
+            news_at: now_ms() + NEWS_AFTER_MS,
             done_pending: false,
             move_hook: ForegroundMoveHook::default(),
             media: Vec::new(),
@@ -1418,6 +1427,20 @@ impl App {
             self.open_card(OpenCard::Activity(ActivityKind::Reminder), false)?;
         }
         Ok(())
+    }
+
+    /// Opens What's new once after an update, when it's in nobody's way; until then it waits.
+    fn offer_news(&mut self) {
+        if self.news.is_none() || now_ms() < self.news_at {
+            return;
+        }
+        if self.fullscreen || self.away_log.locked() || quiet_now() || self.card_state != CardState::Closed {
+            return;
+        }
+        if let Some(since) = self.news.take() {
+            log(&format!("what's new: since {since}"));
+            open_settings_with(&["--whats-new", &since]);
+        }
     }
 
     /// Reads the wallpaper's accent again (on a thread) if the setting wants it and the desktop
@@ -5053,7 +5076,10 @@ impl App {
                 log("taskbar: a new one");
                 self.rebuild_or_retry()
             }
-            UiEvent::Timer(TIMER_BAR_CHECK) => Ok(()),
+            UiEvent::Timer(TIMER_BAR_CHECK) => {
+                self.offer_news();
+                Ok(())
+            }
             UiEvent::Environment if !self.ui.still_valid() => {
                 let rebuilt = self.rebuild_or_retry();
                 // The taskbar may be on another monitor now.

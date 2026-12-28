@@ -55,6 +55,7 @@ fn run() -> Result<()> {
         })?
     };
     pebbly::settings::install(pebbly::settings::load());
+    pebbly::news::on_start();
     autostart_on_start();
     let compositor = Compositor::new()?;
     // Explorer restarting at logon or after an update, or a GPU driver mid-update: try for two

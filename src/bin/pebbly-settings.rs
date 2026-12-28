@@ -50,6 +50,10 @@ use pebbly_ui::*;
 
 #[path = "pebbly-settings/adhkar_window.rs"]
 mod adhkar_window;
+#[path = "pebbly-settings/news_slides.rs"]
+mod news_slides;
+#[path = "pebbly-settings/news_window.rs"]
+mod news_window;
 #[path = "pebbly-settings/wrap.rs"]
 mod wrap;
 
@@ -1175,6 +1179,9 @@ fn main() -> Result<(), slint::PlatformError> {
     if let Some((set, day)) = adhkar_window::asked(&std::env::args().collect::<Vec<_>>()) {
         return adhkar_window::run(set, day);
     }
+    if let Some(since) = news_window::asked(&std::env::args().collect::<Vec<_>>()) {
+        return news_window::run(since);
+    }
     // Dev: PEBBLY_SETTINGS_SHOTS=<dir> draws every page with the real renderer, off-screen, into
     // <dir>, and quits without saving (and without touching a settings window that is open).
     let shots_dir = std::env::var("PEBBLY_SETTINGS_SHOTS").ok();
@@ -1836,6 +1843,11 @@ fn main() -> Result<(), slint::PlatformError> {
             "adhkar-morning" | "adhkar-evening" => {
                 if let Ok(exe) = std::env::current_exe() {
                     let _ = std::process::Command::new(exe).args(["--adhkar", what.trim_start_matches("adhkar-")]).spawn();
+                }
+            }
+            "whats-new" => {
+                if let Ok(exe) = std::env::current_exe() {
+                    let _ = std::process::Command::new(exe).arg("--whats-new").spawn();
                 }
             }
             "sakinah-sound-file" => {

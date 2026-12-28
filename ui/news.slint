@@ -1,0 +1,286 @@
+// What's new: one slide for each new feature, with a sample of its card and pill, once after an
+// update and from About (src/bin/pebbly-settings/news_window.rs).
+
+import "fonts/Inter-Regular.ttf";
+import "fonts/Inter-Medium.ttf";
+import "fonts/Inter-SemiBold.ttf";
+import "fonts/Inter-Bold.ttf";
+import { Theme } from "theme.slint";
+
+export struct NewsSlide {
+    title: string,
+    text: string,
+    page: int,
+    tint: color,
+    /// Strokes in a 24 × 24 box.
+    icon: string,
+    pill-head: string,
+    pill-sub: string,
+    card: string,
+    rows: [string],
+    chips: [string],
+}
+
+component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> strong;
+    callback clicked;
+    height: 42px;
+    border-radius: 21px;
+    background: root.strong ? (t.has-hover ? Theme.acc.brighter(12%) : Theme.acc) : t.has-hover ? Theme.sel : Theme.field;
+    border-width: root.strong ? 0 : 1px;
+    border-color: Theme.field-edge;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 22px;
+        padding-right: 22px;
+        Text {
+            text: root.text;
+            font-size: 15px;
+            font-weight: 600;
+            color: root.strong ? Theme.knob-on : Theme.strong;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    t := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Badge inherits Rectangle {
+    in property <string> icon;
+    in property <color> tint;
+    in property <length> size;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: root.tint.with-alpha(0.22);
+    Path {
+        width: root.size * 0.58;
+        height: root.size * 0.58;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        stroke: root.tint;
+        stroke-width: root.size * 0.05;
+    }
+}
+
+/// A card over its pill in the taskbar. Dark in both themes, as they are on the desktop.
+component Picture inherits Rectangle {
+    in property <NewsSlide> slide;
+    border-radius: 18px;
+    clip: true;
+    background: @linear-gradient(150deg, root.slide.tint.with-alpha(Theme.dark ? 0.42 : 0.55) 0%, root.slide.tint.with-alpha(Theme.dark ? 0.08 : 0.18) 100%);
+
+    // The card.
+    Rectangle {
+        y: (parent.height - bar.height - self.height) / 2;
+        width: 380px;
+        height: 172px;
+        border-radius: 22px;
+        background: #141416;
+        border-width: 1px;
+        border-color: #FFFFFF1F;
+        HorizontalLayout {
+            padding: 20px;
+            spacing: 16px;
+            VerticalLayout {
+                alignment: start;
+                Badge { size: 48px; icon: root.slide.icon; tint: root.slide.tint; }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 7px;
+                horizontal-stretch: 1;
+                Text {
+                    text: root.slide.card;
+                    font-size: 19px;
+                    font-weight: 600;
+                    color: white;
+                    overflow: elide;
+                }
+                for row in root.slide.rows: Text {
+                    text: row;
+                    font-size: 14px;
+                    color: #B9B5AE;
+                    overflow: elide;
+                }
+                if root.slide.chips.length > 0: HorizontalLayout {
+                    padding-top: 7px;
+                    spacing: 8px;
+                    alignment: start;
+                    for chip[i] in root.slide.chips: Rectangle {
+                        height: 30px;
+                        border-radius: 15px;
+                        background: i == 0 ? root.slide.tint : #FFFFFF1F;
+                        HorizontalLayout {
+                            padding-left: 15px;
+                            padding-right: 15px;
+                            Text {
+                                text: chip;
+                                font-size: 13px;
+                                font-weight: 600;
+                                color: i == 0 ? #101010 : white;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // The taskbar with the pill.
+    bar := Rectangle {
+        y: parent.height - self.height;
+        height: 58px;
+        background: Theme.dark ? #00000066 : #FFFFFF80;
+        Rectangle {
+            width: pill.preferred-width;
+            height: 40px;
+            border-radius: 20px;
+            background: #050505;
+            pill := HorizontalLayout {
+                padding-left: 7px;
+                padding-right: 18px;
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    Badge { size: 27px; icon: root.slide.icon; tint: root.slide.tint; }
+                }
+                Text {
+                    text: root.slide.pill-head;
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: white;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.slide.pill-sub;
+                    font-size: 14px;
+                    color: #B9B5AE;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+export component NewsWindow inherits Window {
+    in property <[NewsSlide]> slides;
+    in-out property <int> at;
+    /// The slide's settings page.
+    callback open(int);
+    callback leave;
+    property <bool> last: root.at >= root.slides.length - 1;
+
+    function next() {
+        if root.last {
+            root.leave();
+        } else {
+            root.at += 1;
+        }
+    }
+    function back() {
+        root.at = max(0, root.at - 1);
+    }
+
+    title: "What's new in Pebbly";
+    icon: @image-url("../assets/pebbly-256.png");
+    preferred-width: 720px;
+    preferred-height: 580px;
+    min-width: 620px;
+    min-height: 540px;
+    default-font-family: "Inter";
+    background: Theme.ground;
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape {
+                root.leave();
+                return accept;
+            }
+            if e.text == Key.RightArrow {
+                // Not past the end: only Done, Enter or Escape close the window.
+                if !root.last {
+                    root.next();
+                }
+                return accept;
+            }
+            if e.text == Key.LeftArrow {
+                root.back();
+                return accept;
+            }
+            if e.text == Key.Return || e.text == " " {
+                root.next();
+                return accept;
+            }
+            reject
+        }
+        VerticalLayout {
+            padding: 24px;
+            spacing: 18px;
+            // The slides side by side; the one at `at` is in view.
+            strip := Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+                for slide[i] in root.slides: Rectangle {
+                    x: (i - root.at) * (strip.width + 24px);
+                    width: strip.width;
+                    animate x { duration: 260ms; easing: ease-out; }
+                    VerticalLayout {
+                        spacing: 10px;
+                        Picture {
+                            slide: slide;
+                            vertical-stretch: 1;
+                        }
+                        Rectangle { height: 6px; }
+                        Text {
+                            text: slide.title;
+                            font-size: 25px;
+                            font-weight: 700;
+                            color: Theme.strong;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: slide.text;
+                            font-size: 15px;
+                            color: Theme.text2;
+                            wrap: word-wrap;
+                            // Two lines on every slide, so the pictures are as tall.
+                            min-height: 40px;
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 7px;
+                for slide[i] in root.slides: Rectangle {
+                    width: i == root.at ? 22px : 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: i == root.at ? Theme.loader : Theme.track;
+                    animate width { duration: 180ms; easing: ease-out; }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.at = i; }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                if !root.last: Button { text: "Skip"; clicked => { root.leave(); } }
+                Rectangle { horizontal-stretch: 1; }
+                if root.at > 0: Button { text: "Back"; clicked => { root.back(); } }
+                Button { text: "Open its settings"; clicked => { root.open(root.slides[root.at].page); } }
+                Button { text: root.last ? "Done" : "Next"; strong: true; min-width: 110px; clicked => { root.next(); } }
+            }
+        }
+    }
+}

@@ -329,6 +329,7 @@ place of the old ones and restarts Pebbly; an open settings window reopens in pl
 version too. The About row says what is happening and, if it fails, why; if a step fails, the old
 exes stay. If Pebbly is installed in a folder it can't write to (such as Program Files), the
 release page opens instead. Settings → About → Check for updates turns the daily check off.
+After an update **What's new** opens once, with a slide for each new feature; Settings → About opens it again.
 
 ## Files
 

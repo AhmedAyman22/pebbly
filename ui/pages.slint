@@ -1410,6 +1410,15 @@ export component AboutBody inherits VerticalLayout {
         clicked => { Store.action("update"); }
         if !Store.update-busy: Keycap { key: "↵"; }
     }
+    LRow {
+        title: "What's new";
+        sub: "The latest features, one by one";
+        clickable: true;
+        lead: 1;
+        glyph: "\u{E735}";
+        clicked => { Store.action("whats-new"); }
+        Keycap { key: "↵"; }
+    }
     H4 {
         title: "Files";
         count: "handy when reporting a problem";
