@@ -268,7 +268,7 @@ Silent uninstall: `"%LOCALAPPDATA%\Programs\Pebbly\pebbly-setup.exe" --uninstall
 | Switch between activities | Mouse wheel over the pill or the card |
 | Timer picker | Win+Alt+N (can be changed in Settings → General) |
 | New reminder | Win+Alt+Q (can be changed in Settings → Reminders) |
-| Ask Claude | Win+Alt+C or Ctrl-click the pill (can be changed in Settings → General) |
+| Ask Claude | Win+Alt+C or Ctrl-click the pill (can be changed in Settings → Claude Code) |
 | Select files on the shelf | Click a file on the card; click again to deselect it |
 | Tray menu | Now Brief, Digital Wellbeing, The week's music, Ask Claude, New reminder, Start a timer or the stopwatch, Start with Windows, Settings…, Quit; **Update: x.y.z** at the top when there's a new version, **Open the match page** and **Hide the match** during a match |
 
