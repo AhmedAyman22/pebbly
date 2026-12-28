@@ -2,7 +2,18 @@
 //! on a transparent background, off-screen; `tools/readme-images.py` lays them out into
 //! `assets/readme/`. The samples are made up: a drawn cover, no club crests, no box art.
 //! Usage: `readmesheet [dir]`.
+//!
+//! `readmesheet --news <settings>\page-11.png [dir]` draws What's new's cards and pills into
+//! `assets/news` (or `dir`), from the repository's root. The settings page is one of
+//! pebbly-settings.exe's PEBBLY_SETTINGS_SHOTS, taken with SLINT_SCALE_FACTOR=2. Run both with
+//! APPDATA and LOCALAPPDATA set to a scratch folder, so nothing of this PC gets in; its
+//! `Pebbly\settings.json` is `{"profile":"work","quiet_on":true}`.
 
+use pebbly::activities::brief::{DayKind, DayRow};
+use pebbly::activities::github::{message, Alert, Review};
+use pebbly::activities::question::lines_estimate;
+use pebbly::activities::sakinah::{Prayer, PRAYERS};
+use pebbly::activities::sakinah_text;
 use pebbly::activities::buds::{BudsSnapshot, NoiseControl, Worn};
 use pebbly::activities::claude::StepKind;
 use pebbly::activities::football::{centre_text, parse_event, Fixture, MatchSnapshot, MatchStatus, Team};
@@ -15,13 +26,15 @@ use pebbly::activities::weather_alert::AlertKind;
 use pebbly::activities::wellbeing::limit_text;
 use pebbly::text::percent;
 use pebbly::render::card::{card_radius_dip, card_size_dip, card_tint, paint_card, BudsCard, BriefCard, BriefMatchRow, BriefMusic, BriefWeather, CardContent, CardTeam, ClaudeAsk, ClaudeCard, LyricsView, MatchCard, MediaCard, ShelfCard, ShelfTile, TimerCard, WeatherCard, WellbeingApp, WellbeingCard};
+use pebbly::render::card::{AppCard, BriefPrayers, JiraAction, JiraBody, JiraCard, MailCard, MeetingCard, PrayerCard, PrayerTime, RemindCard, RemindRow};
+use pebbly::settings::{PrayerText, SakinahLanguage};
 use pebbly::render::color::{accent_from_rgba, team_palette};
 use pebbly::render::crest::Crest;
 use pebbly::render::gfx::{rect, rgba, Ink, TextKit};
 use pebbly::render::layout::Scale;
 use pebbly::render::pill::{paint_media_still, paint_pill_content, MatchPill, PillContent, PillTeam, PillThumb};
 use windows::core::{Interface, Result, HSTRING};
-use windows::Win32::Foundation::GENERIC_WRITE;
+use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT};
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -165,6 +178,23 @@ impl Sheet {
         Ok(())
     }
 
+    /// The Profile and Quiet hours panel of the Features page, cut out of its picture as a card.
+    fn settings_panel(&self, name: &str, page: &str, s: &Scale) -> Result<()> {
+        const PANEL: (u32, u32, u32, u32) = (1834, 122, 628, 622);
+        let (x, y, w, h) = PANEL;
+        let mut px = vec![0u8; (w * h * 4) as usize];
+        unsafe {
+            let decoder = self.wic.CreateDecoderFromFilename(&HSTRING::from(page), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
+            let from = WICConvertBitmapSource(&GUID_WICPixelFormat32bppPBGRA, &decoder.GetFrame(0)?)?;
+            let (mut pw, mut ph) = (0, 0);
+            from.GetSize(&mut pw, &mut ph)?;
+            assert_eq!((pw, ph), (2462, 1511), "the page's picture is taken with SLINT_SCALE_FACTOR=2");
+            from.CopyPixels(&WICRect { X: x as i32, Y: y as i32, Width: w as i32, Height: h as i32 }, w * 4, &mut px)?;
+        }
+        let (px, all) = (std::sync::Arc::new(px), rect(0.0, 0.0, w as f32, h as f32));
+        self.shoot(name, w as f32, h as f32, |ink| ink.image_rounded(&px, (w, h), all, all, s.px(14.0)))
+    }
+
     /// A card on the cardsheet's stand-in for the blurred material.
     fn card(&self, name: &str, card: &CardContent, s: &Scale) -> Result<()> {
         let (w, h) = card_size_dip(card);
@@ -200,8 +230,139 @@ impl Sheet {
     }
 }
 
+/// What's new's pictures (news.rs `SLIDES`' `art`): the pill and the card of each new feature.
+fn news(sheet: &Sheet, page: &str, s: &Scale) -> Result<()> {
+    let en = SakinahLanguage::English;
+    let clock = |min: i64| sakinah_text::clock(min * 60, false, en);
+
+    let asr = 15 * 60 + 25;
+    sheet.pill("sakinah-pill", &PillContent::Prayer { rtl: false, head: sakinah_text::heading(Prayer::Asr, en), detail: sakinah_text::time_left(600, en) }, s)?;
+    let prayer = PrayerCard {
+        rtl: false,
+        title: sakinah_text::heading(Prayer::Asr, en),
+        sub: format!("{} · Istanbul", sakinah_text::time_left(600, en)),
+        quote: sakinah_text::quote(0, Prayer::Asr, PrayerText::Quran),
+        times: Vec::new(),
+        close: Some(sakinah_text::close(en).into()),
+        adhkar: None,
+    };
+    sheet.card("sakinah-card", &CardContent::Prayer(Box::new(prayer)), s)?;
+
+    sheet.pill("calendar-pill", &PillContent::Meeting { title: "Design review".into(), when: "in 12 min".into() }, s)?;
+    let meeting = MeetingCard {
+        id: 1,
+        title: "Design review".into(),
+        when: format!("in 12 min · {} – {}", clock(630), clock(660)),
+        place: "Room 4 · Google Meet".into(),
+        later: vec![(clock(780), "Lunch with the team".into()), (clock(900), "Weekly planning".into())],
+        more: 0,
+        join: true,
+    };
+    sheet.card("calendar-card", &CardContent::Meeting(Box::new(meeting)), s)?;
+
+    let (from, subject) = ("Book Club", "Next month's pick");
+    let body = "Hi everyone,\n\nWe meet on the 4th at seven. Three books are on the list this time, and the vote is open until Friday.\n\nSee you there!";
+    sheet.pill("gmail-pill", &PillContent::Mail { head: from.into(), detail: subject.into() }, s)?;
+    let mail = MailCard {
+        from: from.into(),
+        address: "hello@bookclub.example".into(),
+        when: clock(885),
+        subject: subject.into(),
+        subject_lines: 1,
+        body: body.into(),
+        lines: lines_estimate(body, 50),
+        rtl: false,
+        scroll: 0.0,
+        place: (0, 2),
+    };
+    sheet.card("gmail-card", &CardContent::Mail(Box::new(mail)), s)?;
+
+    let task = "Tidy the start page";
+    sheet.pill("jira-pill", &PillContent::Jira { head: "APP-12".into(), detail: task.into() }, s)?;
+    let rows = [
+        ("Focus", "Start 25 min", JiraAction::Focus),
+        ("Title", task, JiraAction::Title),
+        ("Status", "In Progress", JiraAction::Status),
+        ("Priority", "High", JiraAction::Priority),
+    ];
+    let rows = rows.map(|(label, value, action)| (label, value.to_string(), Some(action))).to_vec();
+    let jira = JiraCard { title: "APP-12".into(), sub: task.into(), wrong: false, back: true, body: JiraBody::Task { rows } };
+    sheet.card("jira-card", &CardContent::Jira(Box::new(jira)), s)?;
+
+    // The card Win+Alt+Q opens, as the slide tells.
+    sheet.pill("reminders-pill", &PillContent::Reminder { text: "call the dentist".into(), when: "17:00".into() }, s)?;
+    let waiting = [("water the plants", "Today 18:30"), ("return the library books", "Tomorrow 09:00"), ("pay rent", "Every month on the 1st 09:00")];
+    let rows = waiting.iter().zip(1..).map(|((text, when), id)| RemindRow { id, text: (*text).into(), when: (*when).into() }).collect();
+    let remind = RemindCard { typed: "call the dentist at 5".into(), caret: true, hint: "Today 17:00 · call the dentist".into(), ready: true, rows, more: 0 };
+    sheet.card("reminders-card", &CardContent::Remind(Box::new(remind)), s)?;
+
+    // GitHub's own alert, as the app words it.
+    let review = Review { id: 1, number: 12, title: "Add dark mode".into(), author: "sam".into(), repo: "sample/website".into(), url: "https://github.com/sample/website/pull/12".into() };
+    let alert = message(&Alert::Review(review));
+    let app = alert.app.expect("an app's notification");
+    let (icon, accent) = (app.icon, app.accent.expect("its colour"));
+    sheet.pill("github-pill", &PillContent::App { key: 1, title: alert.title.clone(), text: alert.text.clone(), status: String::new(), icon: icon.clone(), accent, ring: false }, s)?;
+    let github = AppCard {
+        key: 1,
+        title: alert.title,
+        name: app.name,
+        exe: app.exe.rsplit('/').next().unwrap_or_default().into(),
+        text: alert.text,
+        status: String::new(),
+        progress: None,
+        icon,
+        accent,
+        buttons: app.buttons.into_iter().map(|b| b.label).collect(),
+        prompt: false,
+    };
+    sheet.card("github-card", &CardContent::App(Box::new(github)), s)?;
+
+    sheet.pill("brief-pill", &PillContent::Clock { time: "09:00".into(), date: "Mon 12 Jan".into(), weather: Some(("⛅".into(), "17°".into())), fx: Some(WeatherFx::Clouds) }, s)?;
+    let row = |kind, head: &str, sub: &str| DayRow { kind, head: head.into(), sub: sub.into(), url: None };
+    let mut times: Vec<PrayerTime> = PRAYERS
+        .iter()
+        .zip([410, 798, asr, 1086, 1176])
+        .map(|(p, min)| PrayerTime { name: sakinah_text::name(*p, en).into(), time: clock(min), next: *p == Prayer::Dhuhr })
+        .collect();
+    times.insert(1, PrayerTime { name: sakinah_text::sunrise(en).into(), time: clock(509), next: false });
+    let brief = BriefCard {
+        greeting: "Good morning".into(),
+        date: "Monday, January 12".into(),
+        weather: None,
+        day: vec![row(DayKind::Meetings, "2 meetings today", &format!("{} · Design review", clock(630))), row(DayKind::Tasks, "3 open tasks", "APP-12 Tidy the start page"), row(DayKind::Mail, "4 unread emails", "Book Club, Sam")],
+        prayers: Some(BriefPrayers { rtl: false, times }),
+        matches: vec![],
+        music: None,
+        screen: None,
+        away: None,
+    };
+    sheet.card("brief-card", &CardContent::Brief(Box::new(brief)), s)?;
+
+    // No card of its own: the pill at rest, and the settings.
+    sheet.pill("features-pill", &PillContent::Clock { time: "22:30".into(), date: "Mon 12 Jan".into(), weather: None, fx: None }, s)?;
+    sheet.settings_panel("features-card", page, s)?;
+
+    let song = |side: u32| {
+        let art = cover(side);
+        let mut m = song(&art, side);
+        (m.title, m.artist) = ("Midnight Train".into(), "Dana Kay".into());
+        m
+    };
+    let m = song(640);
+    let mut small = song(s.px(24.0).round() as u32);
+    small.accent = m.accent;
+    sheet.pill("spotify-pill", &PillContent::media(small), s)?;
+    let mut player = MediaCard::new(m, 0, Some("Headphones".into()), None, (0, 1), None);
+    (player.spotify, player.liked, player.app_volume) = (true, true, Some(0.64));
+    player.lyrics = Some(LyricsView { before: None, prev: None, current: None, next: None, progress: 1.0 });
+    sheet.card("spotify-card", &CardContent::Media(Box::new(player)), s)
+}
+
 fn main() -> Result<()> {
-    let dir = std::env::args().nth(1).unwrap_or_else(|| std::env::temp_dir().join("readmesheet").to_string_lossy().into_owned());
+    let mut args = std::env::args().skip(1).peekable();
+    let page = args.next_if(|a| a == "--news").map(|_| args.next().expect("the Features page's picture"));
+    let other = if page.is_some() { "assets/news".into() } else { std::env::temp_dir().join("readmesheet") };
+    let dir = args.next().unwrap_or_else(|| other.to_string_lossy().into_owned());
     let _ = std::fs::create_dir_all(&dir);
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
     let s = Scale(2.0);
@@ -214,6 +375,10 @@ fn main() -> Result<()> {
             dir: dir.into(),
         }
     };
+
+    if let Some(page) = page {
+        return news(&sheet, &page, &s);
+    }
 
     // Music: the player, its lyrics, the pill.
     let side = 640;

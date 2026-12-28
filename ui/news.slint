@@ -12,13 +12,8 @@ export struct NewsSlide {
     text: string,
     page: int,
     tint: color,
-    /// Strokes in a 24 × 24 box.
-    icon: string,
-    pill-head: string,
-    pill-sub: string,
-    card: string,
-    rows: [string],
-    chips: [string],
+    /// Names its pictures in `Art`.
+    art: string,
 }
 
 component Button inherits Rectangle {
@@ -51,121 +46,57 @@ component Button inherits Rectangle {
     }
 }
 
-component Badge inherits Rectangle {
-    in property <string> icon;
-    in property <color> tint;
-    in property <length> size;
-    width: root.size;
-    height: root.size;
-    border-radius: root.size / 2;
-    background: root.tint.with-alpha(0.22);
-    Path {
-        width: root.size * 0.58;
-        height: root.size * 0.58;
-        viewbox-width: 24;
-        viewbox-height: 24;
-        commands: root.icon;
-        stroke: root.tint;
-        stroke-width: root.size * 0.05;
+/// The pictures, at twice their size on the desktop (src/bin/readmesheet.rs draws them).
+global Art {
+    public pure function pill(art: string) -> image {
+        art == "sakinah" ? @image-url("../assets/news/sakinah-pill.png")
+            : art == "calendar" ? @image-url("../assets/news/calendar-pill.png")
+            : art == "gmail" ? @image-url("../assets/news/gmail-pill.png")
+            : art == "jira" ? @image-url("../assets/news/jira-pill.png")
+            : art == "reminders" ? @image-url("../assets/news/reminders-pill.png")
+            : art == "github" ? @image-url("../assets/news/github-pill.png")
+            : art == "brief" ? @image-url("../assets/news/brief-pill.png")
+            : art == "features" ? @image-url("../assets/news/features-pill.png")
+            : art == "spotify" ? @image-url("../assets/news/spotify-pill.png")
+            : @image-url("")
+    }
+    public pure function card(art: string) -> image {
+        art == "sakinah" ? @image-url("../assets/news/sakinah-card.png")
+            : art == "calendar" ? @image-url("../assets/news/calendar-card.png")
+            : art == "gmail" ? @image-url("../assets/news/gmail-card.png")
+            : art == "jira" ? @image-url("../assets/news/jira-card.png")
+            : art == "reminders" ? @image-url("../assets/news/reminders-card.png")
+            : art == "github" ? @image-url("../assets/news/github-card.png")
+            : art == "brief" ? @image-url("../assets/news/brief-card.png")
+            : art == "features" ? @image-url("../assets/news/features-card.png")
+            : art == "spotify" ? @image-url("../assets/news/spotify-card.png")
+            : @image-url("")
     }
 }
 
-/// A card under its pill at the top of the screen. Dark in both themes, as they are on the desktop.
+/// The pill at the top of the screen and its card under it, as on the desktop. Both whole: a
+/// card too tall for the room is scaled down, and nothing is larger than on the desktop.
 component Picture inherits Rectangle {
     in property <NewsSlide> slide;
+    private property <image> pill-art: Art.pill(root.slide.art);
+    private property <image> card-art: Art.card(root.slide.art);
+    private property <length> room: root.height - card.y - 18px;
+    private property <float> fit: max(0, min(0.5, root.room / 1px / max(1, root.card-art.height)));
     border-radius: 18px;
     clip: true;
     background: @linear-gradient(150deg, root.slide.tint.with-alpha(Theme.dark ? 0.42 : 0.55) 0%, root.slide.tint.with-alpha(Theme.dark ? 0.08 : 0.18) 100%);
 
-    // The card.
-    Rectangle {
-        y: bar.height + (parent.height - bar.height - self.height) / 2;
-        width: 380px;
-        height: 172px;
-        border-radius: 22px;
-        background: #141416;
-        border-width: 1px;
-        border-color: #FFFFFF1F;
-        HorizontalLayout {
-            padding: 20px;
-            spacing: 16px;
-            VerticalLayout {
-                alignment: start;
-                Badge { size: 48px; icon: root.slide.icon; tint: root.slide.tint; }
-            }
-            VerticalLayout {
-                alignment: center;
-                spacing: 7px;
-                horizontal-stretch: 1;
-                Text {
-                    text: root.slide.card;
-                    font-size: 19px;
-                    font-weight: 600;
-                    color: white;
-                    overflow: elide;
-                }
-                for row in root.slide.rows: Text {
-                    text: row;
-                    font-size: 14px;
-                    color: #B9B5AE;
-                    overflow: elide;
-                }
-                if root.slide.chips.length > 0: HorizontalLayout {
-                    padding-top: 7px;
-                    spacing: 8px;
-                    alignment: start;
-                    for chip[i] in root.slide.chips: Rectangle {
-                        height: 30px;
-                        border-radius: 15px;
-                        background: i == 0 ? root.slide.tint : #FFFFFF1F;
-                        HorizontalLayout {
-                            padding-left: 15px;
-                            padding-right: 15px;
-                            Text {
-                                text: chip;
-                                font-size: 13px;
-                                font-weight: 600;
-                                color: i == 0 ? #101010 : white;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    Image {
+        source: root.pill-art;
+        y: 14px;
+        width: root.pill-art.width * 0.5px;
+        height: root.pill-art.height * 0.5px;
     }
-    // The screen's top edge with the pill.
-    bar := Rectangle {
-        y: 0;
-        height: 72px;
-        Rectangle {
-            width: pill.preferred-width;
-            height: 40px;
-            border-radius: 20px;
-            background: #050505;
-            pill := HorizontalLayout {
-                padding-left: 7px;
-                padding-right: 18px;
-                spacing: 10px;
-                VerticalLayout {
-                    alignment: center;
-                    Badge { size: 27px; icon: root.slide.icon; tint: root.slide.tint; }
-                }
-                Text {
-                    text: root.slide.pill-head;
-                    font-size: 14px;
-                    font-weight: 600;
-                    color: white;
-                    vertical-alignment: center;
-                }
-                Text {
-                    text: root.slide.pill-sub;
-                    font-size: 14px;
-                    color: #B9B5AE;
-                    vertical-alignment: center;
-                }
-            }
-        }
+    card := Image {
+        source: root.card-art;
+        y: 60px;
+        width: root.card-art.width * root.fit * 1px;
+        height: root.card-art.height * root.fit * 1px;
     }
 }
 
@@ -191,7 +122,7 @@ export component NewsWindow inherits Window {
     title: "What's new in Pebbly";
     icon: @image-url("../assets/pebbly-256.png");
     preferred-width: 720px;
-    preferred-height: 580px;
+    preferred-height: 640px;
     min-width: 620px;
     min-height: 540px;
     default-font-family: "Inter";
