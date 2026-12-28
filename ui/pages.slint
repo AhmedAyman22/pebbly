@@ -3411,6 +3411,67 @@ component FormRow inherits LRow {
     }
 }
 
+/// A numbered step, with a link under it.
+component Step inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> text;
+    /// "" for none.
+    in property <string> link;
+    callback opened;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-bottom: 10px;
+    spacing: 12px;
+    VerticalLayout {
+        alignment: start;
+        horizontal-stretch: 0;
+        Rectangle {
+            width: 22px;
+            height: 22px;
+            border-radius: 11px;
+            background: Theme.field;
+            border-width: 1px;
+            border-color: Theme.field-edge;
+            Text {
+                text: root.number;
+                font-size: 12.5px;
+                font-weight: 600;
+                color: Theme.strong;
+            }
+        }
+    }
+    VerticalLayout {
+        alignment: start;
+        horizontal-stretch: 1;
+        padding-top: 2px;
+        spacing: 3px;
+        Text {
+            text: root.text;
+            font-size: 13.5px;
+            color: Theme.strong;
+            wrap: word-wrap;
+        }
+        if root.link != "": HorizontalLayout {
+            alignment: start;
+            address := Text {
+                text: root.link;
+                font-size: 13.5px;
+                font-weight: 500;
+                color: Theme.acc;
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: over.has-hover ? Theme.acc : transparent;
+                }
+                over := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.opened(); }
+                }
+            }
+        }
+    }
+}
+
 export component JiraBody inherits VerticalLayout {
     alignment: start;
     H4 {
@@ -3433,6 +3494,22 @@ export component JiraBody inherits VerticalLayout {
             if Store.jira-state == 0 {
                 Store.jira-sign-in(site.value, email.value, token.value);
             }
+        }
+        Step {
+            number: "1";
+            text: "Open Atlassian's token page and sign in with the account you use for Jira:";
+            link: "id.atlassian.com/manage-profile/security/api-tokens";
+            opened => { Store.jira-token-page(); }
+        }
+        Step {
+            number: "2";
+            text: "Choose Create API token, name it Pebbly, pick how long it lasts (a year at most), then Create and Copy to clipboard. Atlassian may first email you a code.";
+            link: "Atlassian's guide to API tokens";
+            opened => { Store.jira-token-help(); }
+        }
+        Step {
+            number: "3";
+            text: "Fill in the boxes and choose Sign in. For Your Jira, a link to any of your Jira pages will do.";
         }
         site := FormRow {
             title: "Your Jira";
@@ -3458,7 +3535,7 @@ export component JiraBody inherits VerticalLayout {
             spacing: 10px;
             WideButton {
                 horizontal-stretch: 1;
-                text: "Get a token…";
+                text: "Open the token page";
                 clicked => { Store.jira-token-page(); }
             }
             WideButton {
@@ -3487,7 +3564,6 @@ export component JiraBody inherits VerticalLayout {
         padding-right: 10px;
         spacing: 8px;
         for line in [
-            "Get a token opens Atlassian's page. Choose Create API token, give it a name such as Pebbly, then copy it. It lasts up to a year.",
             "If you choose a token with scopes, give it read:jira-work, write:jira-work and read:jira-user.",
             "The token is encrypted for your Windows account and is sent only to Atlassian. Signing out deletes it from this PC; to end it for good, revoke it on the same page.",
             "It works with Jira Cloud (addresses ending in atlassian.net), not with a Jira your company hosts itself.",
