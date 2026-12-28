@@ -2,6 +2,7 @@
 //! it starts, and Join.
 
 use super::*;
+use crate::activities::brief::meetings_row;
 use crate::activities::calendar::{later_today, next, on_day, when_text, Meeting, MEETING_MOMENT_MS, NEAR_S, OPEN_BEFORE_S};
 use crate::activities::calendar_worker::{links_of, CalendarMailbox, CalendarWorker};
 use crate::activities::sakinah_text::clock;
@@ -177,6 +178,14 @@ impl App {
     pub fn todays_meetings(&self) -> Option<Vec<&Meeting>> {
         let list = self.meetings.list.as_ref().filter(|_| settings::current().calendar_on)?;
         Some(on_day(list, unix_now(), tz_offset_s()))
+    }
+
+    /// Now Brief's row of today's meetings; a click opens the day in Google Calendar.
+    pub(super) fn brief_meetings(&self) -> Option<DayRow> {
+        let list = self.todays_meetings().filter(|_| settings::current().calendar_in_brief)?;
+        let list: Vec<_> = list.iter().map(|m| (m.start, m.end, m.title.clone())).collect();
+        let time = |t: i64| clock(t + tz_offset_s(), clock_24h(), SakinahLanguage::English);
+        Some(meetings_row(&list, unix_now(), tz_offset_s(), time, Some("https://calendar.google.com/calendar/r/day".into())))
     }
 
     pub(super) fn meeting_pill(&self) -> Option<PillContent> {

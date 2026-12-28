@@ -3,16 +3,32 @@
 //! prayer's time, and the pill's and the card's contents.
 
 use super::*;
-use crate::activities::sakinah::{around, current, next, solar_day, Calc, DayTimes, Ledger, Prayer, Slot, Stage, Wants, PRAYERS, PRAYER_MOMENT_MS};
+use crate::activities::sakinah::{
+    adhkar_slots, around, current, dhikr_in, next, solar_day, AdhkarSet, AdhkarSlot, AdhkarWants, Calc, DayTimes, Ledger, Prayer, Round, Slot, Stage, Wants, PRAYERS, PRAYER_MOMENT_MS,
+};
+use crate::activities::sakinah_adhkar::{adhkar, short, Dhikr};
 use crate::activities::sakinah_text as words;
 use crate::activities::sakinah_worker::{read_ledger, write_ledger, PlaceMailbox, SakinahWorker};
 use crate::activities::weather_worker::UNNAMED;
+use crate::activities::wellbeing_worker::idle_ms;
 use crate::platform::os::clock_24h;
-use crate::render::card::{PrayerCard, PrayerTime};
+use crate::render::card::{AdhkarCard, BriefPrayers, PrayerCard, PrayerTime};
 use crate::settings::{SakinahLanguage, WeatherCity};
 
 /// The times around now, after the day, place and rules they were worked out for.
 type Times = (i64, WeatherCity, Calc, [DayTimes; 3], Vec<Slot>);
+
+/// The adhkar come up only for someone at the PC: a key or the mouse within this long.
+const AT_THE_PC_MS: u64 = 2 * 60_000;
+
+/// What Sakinah says now; without anything its card shows the day.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum View {
+    Reminder(Stage, Slot),
+    Adhkar(i64, AdhkarSet),
+    /// The `n`th short dhikr.
+    Dhikr(usize),
+}
 
 /// What played when a prayer's time came in, until it plays again.
 struct Paused {
@@ -27,11 +43,13 @@ pub(super) struct Sakinah {
     times: Option<Times>,
     ledger: Ledger,
     /// The pill's moment, and since when.
-    moment: Option<(Stage, Slot, u64)>,
-    /// The reminder the card shows; without one it shows the day.
-    reminder: Option<(Stage, Slot)>,
-    /// The reminder's card still has to open: a fullscreen app or another card was in the way.
+    moment: Option<(View, u64)>,
+    /// What the card shows; without one it shows the day.
+    view: Option<View>,
+    /// The view's card still has to open: a fullscreen app or another card was in the way.
     pending: bool,
+    /// When the last short dhikr showed (or Pebbly started).
+    dhikr_ms: u64,
     paused: Option<Paused>,
 }
 
@@ -40,7 +58,7 @@ impl Sakinah {
         let mailbox = PlaceMailbox::default();
         let place = crate::activities::sakinah_worker::place_of(&settings::current());
         let worker = SakinahWorker::start(place, mailbox.clone(), crate::platform::windows::post_sakinah);
-        Sakinah { worker, mailbox, place: None, times: None, ledger: read_ledger(), moment: None, reminder: None, pending: false, paused: None }
+        Sakinah { worker, mailbox, place: None, times: None, ledger: read_ledger(), moment: None, view: None, pending: false, dhikr_ms: now_ms(), paused: None }
     }
 
     /// The worker's place, new or gone.
@@ -53,13 +71,23 @@ impl Sakinah {
     }
 
     /// The moment while it lasts.
-    fn moment_on(&self, now: u64) -> Option<(Stage, Slot, u64)> {
-        self.moment.filter(|(_, _, at)| now.saturating_sub(*at) < PRAYER_MOMENT_MS)
+    fn moment_on(&self, now: u64) -> Option<(View, u64)> {
+        self.moment.filter(|(_, at)| now.saturating_sub(*at) < PRAYER_MOMENT_MS)
     }
 
-    /// When the moment on the island began.
+    /// When a prayer's moment on the island began (the adhkar never come over a full screen).
     pub(super) fn moment_since(&self) -> Option<u64> {
-        self.moment.map(|(_, _, at)| at)
+        self.moment.filter(|(v, _)| matches!(v, View::Reminder(..))).map(|(_, at)| at)
+    }
+
+    /// The adhkar's times around now.
+    fn adhkar_slots(&self) -> Vec<AdhkarSlot> {
+        self.times.as_ref().map(|t| adhkar_slots(&t.3)).unwrap_or_default()
+    }
+
+    /// Puts `v` in the pill, and in the card it opens.
+    fn say(&mut self, v: View, now: u64) {
+        (self.moment, self.view) = (Some((v, now)), Some(v));
     }
 
     /// Works the times out again when the day, the place or the rules changed.
@@ -84,8 +112,8 @@ impl App {
         let (s, utc) = (settings::current(), unix_now());
         self.sakinah.follow_times(utc, &s);
         self.resume_after_prayer(now, s.sakinah_resume_min);
-        if self.sakinah.times.is_none() {
-            (self.sakinah.moment, self.sakinah.reminder, self.sakinah.pending) = (None, None, false);
+        if !s.enabled || !s.sakinah_on {
+            (self.sakinah.moment, self.sakinah.view, self.sakinah.pending) = (None, None, false);
             return;
         }
         // Held back by the quiet hours, a reminder waits as it does for a locked PC.
@@ -101,11 +129,11 @@ impl App {
                         self.pause_for_prayer(now);
                     }
                 }
-                Stage::Before => self.sakinah.moment = Some((*stage, *slot, now)),
+                Stage::Before => self.sakinah.moment = Some((View::Reminder(*stage, *slot), now)),
                 Stage::Due | Stage::Follow => {
-                    self.sakinah.moment = Some((*stage, *slot, now));
-                    self.sakinah.reminder = Some((*stage, *slot));
-                    self.sakinah.pending = true;
+                    self.sakinah.say(View::Reminder(*stage, *slot), now);
+                    // Sakinah's card, already open, goes over to it by itself.
+                    self.sakinah.pending = self.open != Some(OpenCard::Activity(ActivityKind::Prayer));
                     if s.sakinah_sound != "none" && (s.sakinah_fullscreen || !self.fullscreen) {
                         play_windows_sound(&s.sakinah_sound);
                     }
@@ -115,14 +143,71 @@ impl App {
         if !said.is_empty() {
             write_ledger(&self.sakinah.ledger);
         }
+        self.tick_adhkar(now, utc, &s);
         // Prayed, or its time over: nothing left to remind of. Its card closed: the day again.
-        if let Some((_, slot)) = self.sakinah.reminder {
-            let over = utc >= slot.end || self.sakinah.ledger.prayed(slot.day, slot.prayer);
+        if let Some(view) = self.sakinah.view {
+            let over = matches!(view, View::Reminder(_, slot) if utc >= slot.end || self.sakinah.ledger.prayed(slot.day, slot.prayer));
             let shown = self.open == Some(OpenCard::Activity(ActivityKind::Prayer));
             if (over || (!self.sakinah.pending && self.sakinah.moment_on(now).is_none())) && !shown {
-                (self.sakinah.reminder, self.sakinah.pending) = (None, false);
+                (self.sakinah.view, self.sakinah.pending) = (None, false);
             }
         }
+    }
+
+    /// Brings up the morning's or the evening's adhkar once in their time, and a short dhikr at
+    /// its pace: only to someone at the PC, never over a full screen, a card or a prayer's
+    /// reminder, and not in the quiet hours.
+    fn tick_adhkar(&mut self, now: u64, utc: i64, s: &Settings) {
+        let busy = self.sakinah.view.is_some() || self.sakinah.moment_on(now).is_some() || self.open.is_some() || self.card_state != CardState::Closed;
+        if busy || self.fullscreen || self.away_log.locked() || quiet_now() {
+            return;
+        }
+        let due = self.sakinah.ledger.adhkar_due(&self.sakinah.adhkar_slots(), utc, &AdhkarWants::of(s));
+        let short_due = s.sakinah_dhikr && dhikr_in(self.sakinah.dhikr_ms, now, s.sakinah_dhikr_pace.minutes()) == 0;
+        if (due.is_none() && !short_due) || idle_ms() > AT_THE_PC_MS {
+            return;
+        }
+        // Either way the next short one is a whole pace away.
+        self.sakinah.dhikr_ms = now;
+        if let Some(slot) = due {
+            log(&format!("sakinah: {:?} adhkar", slot.set));
+            self.sakinah.ledger.keep_round(Round::new(slot.day, slot.set));
+            write_ledger(&self.sakinah.ledger);
+            self.sakinah.say(View::Adhkar(slot.day, slot.set), now);
+            self.sakinah.pending = true;
+        } else {
+            // By the clock, so a restart doesn't begin with the same one.
+            let n = utc / (s.sakinah_dhikr_pace.minutes() as i64 * 60);
+            self.sakinah.say(View::Dhikr(n as usize), now);
+        }
+    }
+
+    /// The adhkar whose time it is, from the day's card.
+    pub(super) fn open_adhkar(&mut self) {
+        let slots = self.sakinah.adhkar_slots();
+        if let Some(slot) = self.sakinah.ledger.adhkar_open(&slots, unix_now(), &AdhkarWants::of(&settings::current())) {
+            self.sakinah.view = Some(View::Adhkar(slot.day, slot.set));
+        }
+    }
+
+    /// A chip of the adhkar's card. `true`: that was the last one.
+    pub(super) fn step_adhkar(&mut self, action: CardAction) -> bool {
+        let Some(View::Adhkar(day, set)) = self.sakinah.view else { return false };
+        // It is being said: no longer a card that closes by itself.
+        self.brief_auto = false;
+        unsafe {
+            let _ = KillTimer(Some(self.main.hwnd), TIMER_BRIEF_IDLE);
+        }
+        let times: Vec<u32> = adhkar(set).iter().map(|d| d.times).collect();
+        let mut round = self.sakinah.ledger.round(day, set).unwrap_or(Round::new(day, set));
+        match action {
+            CardAction::AdhkarSay => round.say(&times),
+            CardAction::AdhkarSkip => round.skip(times.len()),
+            _ => round.back(),
+        }
+        self.sakinah.ledger.keep_round(round);
+        write_ledger(&self.sakinah.ledger);
+        round.done
     }
 
     /// Whether the reminder's card opens now (and it won't be asked again).
@@ -163,7 +248,7 @@ impl App {
 
     /// Whether the card shows a reminder (else the day's times).
     pub(super) fn prayer_reminding(&self) -> bool {
-        self.sakinah.reminder.is_some()
+        matches!(self.sakinah.view, Some(View::Reminder(..)))
     }
 
     // ---- what plays -------------------------------------------------------------------------
@@ -204,7 +289,7 @@ impl App {
 
     /// The pill's moment as a presence, if one is on.
     pub(super) fn prayer_moment(&self, now: u64) -> Option<Presence> {
-        self.sakinah.moment_on(now).map(|(_, _, at)| Presence { kind: ActivityKind::Prayer, state: PresenceState::Moment, changed_ms: at })
+        self.sakinah.moment_on(now).map(|(_, at)| Presence { kind: ActivityKind::Prayer, state: PresenceState::Moment, changed_ms: at })
     }
 
     /// Whether the next prayer's countdown waits in the stack.
@@ -216,7 +301,7 @@ impl App {
     pub(super) fn sakinah_wake_in(&self, now: u64) -> Option<u64> {
         let (s, utc) = (settings::current(), unix_now());
         let mut wake: Vec<u64> = Vec::new();
-        if let Some((_, _, at)) = self.sakinah.moment_on(now) {
+        if let Some((_, at)) = self.sakinah.moment_on(now) {
             wake.push(at + PRAYER_MOMENT_MS - now + 5);
         }
         if let (Some(p), true) = (&self.sakinah.paused, s.sakinah_resume_min > 0) {
@@ -229,6 +314,11 @@ impl App {
             // The minutes turn while they show; each due time to its second.
             wake.push((60 - utc.rem_euclid(60)) as u64 * 1000 + 20);
             wake.extend(self.sakinah.ledger.wake_in(self.sakinah.slots(), utc, &Wants::of(&s)).map(|t| t as u64 * 1000 + 20));
+        }
+        if s.enabled && s.sakinah_on && s.sakinah_dhikr {
+            // Due but held back (nobody at the PC, a card open): looked at again in a minute.
+            let wait = dhikr_in(self.sakinah.dhikr_ms, now, s.sakinah_dhikr_pace.minutes());
+            wake.push(if wait == 0 { 60_000 } else { wait + 5 });
         }
         wake.into_iter().min()
     }
@@ -251,21 +341,47 @@ impl App {
     pub(super) fn prayer_pill(&self, now: u64) -> Option<PillContent> {
         let l = settings::current().sakinah_language;
         let rtl = l == SakinahLanguage::Arabic;
-        if let Some((stage, slot, _)) = self.sakinah.moment_on(now) {
-            return Some(PillContent::Prayer { rtl, head: words::heading(slot.prayer, l), detail: self.prayer_when(stage, &slot, l) });
+        if let Some((view, _)) = self.sakinah.moment_on(now) {
+            return Some(match view {
+                View::Reminder(stage, slot) => PillContent::Prayer { rtl, head: words::heading(slot.prayer, l), detail: self.prayer_when(stage, &slot, l) },
+                View::Adhkar(_, set) => PillContent::Prayer { rtl, head: words::adhkar(set, l).into(), detail: words::their_time(l).into() },
+                View::Dhikr(n) => PillContent::Dhikr { text: short(n).arabic },
+            });
         }
         let slot = next(self.sakinah.slots(), unix_now())?;
         Some(PillContent::Prayer { rtl, head: words::name(slot.prayer, l).to_string(), detail: words::time_left(slot.at - unix_now(), l) })
     }
 
-    pub(super) fn prayer_card(&self) -> Option<PrayerCard> {
+    pub(super) fn sakinah_card(&self) -> Option<CardContent> {
+        let l = settings::current().sakinah_language;
+        match self.sakinah.view {
+            Some(View::Adhkar(day, set)) => {
+                let all = adhkar(set);
+                let round = self.sakinah.ledger.round(day, set).unwrap_or(Round::new(day, set));
+                let at = round.at.min(all.len() - 1);
+                let d = all[at];
+                Some(CardContent::Adhkar(Box::new(AdhkarCard {
+                    title: words::adhkar(set, l).into(),
+                    sub: words::place_in(at, all.len(), d.times, l),
+                    back: (at > 0).then(|| words::back(l).into()),
+                    skip: (d.times > 1).then(|| words::skip(l).into()),
+                    say: Some(words::say(round.said, d.times, at + 1 == all.len(), l)),
+                    ..dhikr_card(d, l)
+                })))
+            }
+            Some(View::Dhikr(n)) => Some(CardContent::Adhkar(Box::new(AdhkarCard { close: Some(words::close(l).into()), ..dhikr_card(short(n), l) }))),
+            _ => self.prayer_card().map(|c| CardContent::Prayer(Box::new(c))),
+        }
+    }
+
+    fn prayer_card(&self) -> Option<PrayerCard> {
         let (s, utc) = (settings::current(), unix_now());
         let l = s.sakinah_language;
         let (_, place, _, days, slots) = self.sakinah.times.as_ref()?;
         // A place without a name goes unsaid.
         let at = |when: String| if place.name.is_empty() || place.name == UNNAMED { when } else { format!("{when} · {}", place.name) };
         let rtl = l == SakinahLanguage::Arabic;
-        if let Some((stage, slot)) = self.sakinah.reminder {
+        if let Some(View::Reminder(stage, slot)) = self.sakinah.view {
             return Some(PrayerCard {
                 rtl,
                 title: words::heading(slot.prayer, l),
@@ -274,10 +390,35 @@ impl App {
                 times: Vec::new(),
                 close: Some(words::close(l).to_string()),
                 prayed: s.sakinah_follow.then(|| (words::prayed(l).to_string(), slot.day, slot.prayer)),
+                adhkar: None,
             });
         }
         let coming = next(slots, utc)?;
-        // After Isha the day to come is the one that counts.
+        let on = current(slots, utc).filter(|c| s.sakinah_follow && !self.sakinah.ledger.prayed(c.day, c.prayer));
+        Some(PrayerCard {
+            rtl,
+            title: words::heading(coming.prayer, l),
+            sub: at(words::time_left(coming.at - utc, l)),
+            quote: None,
+            times: self.prayer_day(days, &coming, &s),
+            close: None,
+            prayed: on.map(|c| (words::prayed_one(c.prayer, l), c.day, c.prayer)),
+            adhkar: self.sakinah.ledger.adhkar_open(&adhkar_slots(days), utc, &AdhkarWants::of(&s)).map(|a| words::adhkar(a.set, l).into()),
+        })
+    }
+
+    /// Now Brief's prayer times: the ones the day's card shows.
+    pub(super) fn brief_prayers(&self) -> Option<BriefPrayers> {
+        let s = settings::current();
+        let (_, _, _, days, slots) = self.sakinah.times.as_ref().filter(|_| s.sakinah_in_brief)?;
+        let coming = next(slots, unix_now())?;
+        Some(BriefPrayers { rtl: s.sakinah_language == SakinahLanguage::Arabic, times: self.prayer_day(days, &coming, &s) })
+    }
+
+    /// The times of the day `coming` is in, sunrise among them: after Isha the day to come is the
+    /// one that counts.
+    fn prayer_day(&self, days: &[DayTimes; 3], coming: &Slot, s: &Settings) -> Vec<PrayerTime> {
+        let l = s.sakinah_language;
         let day = days.iter().find(|d| d.day == coming.day).unwrap_or(&days[1]);
         let mut times: Vec<PrayerTime> = PRAYERS
             .iter()
@@ -289,15 +430,23 @@ impl App {
             })
             .collect();
         times.insert(1, PrayerTime { name: words::sunrise(l).to_string(), time: self.prayer_clock(day.sunrise, l), next: false, prayed: false });
-        let on = current(slots, utc).filter(|c| s.sakinah_follow && !self.sakinah.ledger.prayed(c.day, c.prayer));
-        Some(PrayerCard {
-            rtl,
-            title: words::heading(coming.prayer, l),
-            sub: at(words::time_left(coming.at - utc, l)),
-            quote: None,
-            times,
-            close: None,
-            prayed: on.map(|c| (words::prayed_one(c.prayer, l), c.day, c.prayer)),
-        })
+        times
+    }
+}
+
+/// A dhikr's words, for its card.
+fn dhikr_card(d: &Dhikr, l: SakinahLanguage) -> AdhkarCard {
+    let arabic = l == SakinahLanguage::Arabic;
+    AdhkarCard {
+        rtl: arabic,
+        title: words::dhikr(l).into(),
+        sub: String::new(),
+        arabic: d.arabic.into(),
+        english: (!arabic).then(|| d.english.into()),
+        source: if arabic { d.source.1 } else { d.source.0 }.into(),
+        back: None,
+        skip: None,
+        say: None,
+        close: None,
     }
 }

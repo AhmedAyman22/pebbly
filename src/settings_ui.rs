@@ -6,7 +6,7 @@ use crate::activities::buds::Paired;
 use crate::settings::BudsDevice;
 
 /// Sidebar order; `SearchHit::page` and the window's `Store.page` index this.
-pub const PAGES: [&str; 13] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah"];
+pub const PAGES: [&str; 15] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah", "Jira", "Gmail"];
 
 /// One searchable row: page, row key (the window scrolls to it), section, title, description,
 /// extra words people might type.
@@ -105,12 +105,14 @@ pub const INDEX: &[Entry] = &[
     e(8, "api-on", "App notifications", "App notifications", "Other apps can show notifications in the pill through 127.0.0.1:20034; you're asked first", "api notification app permission http localhost 20034 developer docs"),
     e(8, "api-apps", "App notifications", "Allowed apps", "Your answers when they asked; click: allow / block", "api app allow block mute list"),
     e(8, "headsets-on", "Other headphones", "Show other headphones", "Bluetooth headphones other than Galaxy Buds, with their battery", "headphones bluetooth battery sony airpods jbl"),
+    e(8, "brief-morning", "Now Brief", "Morning Now Brief", "A good-morning card at the day's first unlock: weather, your day, matches, music", "brief morning summary good morning card lock"),
     e(8, "brief-morning", "Now Brief", "Morning Now Brief", "A good-morning card at the day's first unlock: weather, matches, music", "brief morning summary good morning card lock"),
     e(8, "calendar-on", "Next meeting", "Next meeting", "A countdown to your next meeting from Google Calendar, with a Join button", "google calendar meeting meet zoom teams join countdown event agenda ical ics outlook"),
     e(8, "calendar-link", "Next meeting", "Calendar link", "Your calendar's secret address in iCal format; more than one can be added", "google calendar add connect secret address ical ics outlook icloud"),
     e(8, "calendar-before", "Next meeting", "Meeting heads-up", "A moment in the pill some minutes before a meeting", "meeting reminder before minutes early"),
     e(8, "calendar-open-card", "Next meeting", "Open the meeting's card", "A minute before it starts, with Join", "meeting card join open start"),
     e(8, "calendar-links-only", "Next meeting", "Only online meetings", "Passes over meetings without a link to join", "meeting online link zoom meet teams"),
+    e(8, "calendar-in-brief", "Next meeting", "Meetings in Now Brief", "How many meetings today, and the next one, on the morning card", "brief morning summary meetings today"),
     e(8, "brief-name", "Now Brief", "Your name in the greeting", "When empty, the name on your Windows account", "name greeting good morning brief"),
     e(8, "away-summary", "Now Brief", "While you were away", "On unlocking, what happened while it was locked: a moment in the pill and a list: Claude, goals, rain, downloads", "away lock missed summary what happened claude goal rain download"),
     e(8, "idle-clock", "Clock and weather", "Clock and weather when idle", "The pill stays when nothing's on, showing the time, date and weather", "clock time date weather idle"),
@@ -136,13 +138,28 @@ pub const INDEX: &[Entry] = &[
     e(12, "sakinah-on", "Sakinah", "Prayer companion", "Prayer times where you are, with a reminder as each comes in", "muslim islam islamic prayer salah salat azan adhan sakinah سكينة صلاة أذان مواقيت fajr dhuhr asr maghrib isha"),
     e(12, "sakinah-language", "Sakinah", "Sakinah's language", "English or Arabic, for its pill and cards", "arabic english language العربية عربي"),
     e(12, "sakinah-countdown", "Sakinah", "Next prayer countdown", "The next prayer and the time left, in the pill when it's idle", "next prayer countdown time left"),
+    e(12, "sakinah-in-brief", "Sakinah", "Prayer times in Now Brief", "The day's prayer times on the morning card", "brief morning summary prayer times"),
     e(12, "sakinah-locate", "Place and times", "Use my location for prayer times", "Without a picked city, the times where the PC is; the location from Windows, the place's name from OpenStreetMap", "location prayer place gps"),
     e(12, "sakinah-city", "Place and times", "City for prayer times", "Its own, apart from the weather's", "city location prayer place"),
     e(12, "sakinah-method", "Place and times", "Calculation method", "By your country, or one you pick; Hanafi Asr and a correction for each prayer too", "method angle egyptian umm al-qura makkah karachi diyanet isna hanafi shafi asr correct adjust minutes mosque"),
     e(12, "sakinah-reminders", "Reminder", "Remind at each prayer", "A card with a verse or a hadith on praying on time, for the prayers you choose", "reminder prayer verse quran hadith card sound"),
     e(12, "sakinah-before", "Before and after", "Heads-up before prayer", "A moment in the pill some minutes before", "before prayer minutes early heads-up"),
     e(12, "sakinah-follow", "Before and after", "Prayed button", "Without it, one more reminder later", "prayed follow-up again late delay reminder"),
+    e(12, "sakinah-adhkar", "Adhkar", "Morning and evening adhkar", "A card to go through, with how many times each is said", "adhkar azkar dhikr morning evening أذكار اذكار الصباح المساء ذكر"),
+    e(12, "sakinah-dhikr", "Adhkar", "Dhikr through the day", "A short dhikr in the pill: light, moderate or frequent", "adhkar azkar dhikr tasbih often frequency أذكار اذكار ذكر"),
     e(12, "sakinah-pause", "Media", "Pause media at the adhan", "Whatever plays pauses as the prayer's time comes in, for the prayers you choose", "pause music video spotify youtube adhan azan prayer"),
+    e(13, "jira-on", "Jira", "Jira tasks", "Your open tasks on a card: pick the one you're working on, change its status and details", "jira atlassian task issue ticket work status"),
+    e(13, "jira-pill", "Jira", "My task in the pill", "The task you're working on waits in the pill", "jira task pill current"),
+    e(13, "jira-in-brief", "Jira", "Tasks in Now Brief", "How many tasks are open, on the morning card", "brief morning summary tasks jira"),
+    e(13, "jira-focus", "Focus sessions", "Focus sessions", "A countdown on the task you're working on, in the pill", "jira focus pomodoro timer session work concentrate length"),
+    e(13, "jira-focus-log", "Focus sessions", "Log the time to the task", "A session's minutes go into the task's work log in Jira", "jira focus time tracking worklog log hours"),
+    e(13, "jira-sign-in", "Sign in", "Sign in to Jira", "With your site, your email and an API token", "jira atlassian login token account sign out"),
+    e(14, "mail-on", "Gmail", "New Gmail messages", "Who wrote and the subject in the pill as a message comes; its card shows the text", "gmail email e-mail mail inbox notification message google"),
+    e(14, "mail-account", "Gmail", "Gmail account", "Signs in with an app password, kept encrypted on this PC", "gmail sign in login account app password connect disconnect"),
+    e(14, "mail-in-brief", "Gmail", "Unread mail in Now Brief", "How many are unread and who wrote, on the morning card", "brief morning summary unread gmail"),
+    e(14, "mail-primary", "Gmail", "Primary tab only", "No promotions, social or updates", "gmail primary promotions social updates tab category newsletter"),
+    e(14, "mail-details", "Gmail", "Sender and subject in the pill", "Off, the pill only says there is new mail", "gmail privacy hide sender subject preview"),
+    e(14, "mail-sound", "Gmail", "New mail sound", "Windows' alarm and ring sounds", "gmail mail sound chime"),
 ];
 
 /// Lower case, one character for one (so match positions carry over).
@@ -399,12 +416,27 @@ mod tests {
         assert!(rows("full screen", 9).contains(&"island-on"), "{:?}", rows("full screen", 9));
         assert!(rows("screen time", 10).contains(&"wellbeing-on"), "{:?}", rows("screen time", 10));
         assert!(rows("limit", 10).contains(&"wellbeing-limits"), "{:?}", rows("limit", 10));
-        assert_eq!(LAST_PAGE, 12);
+        assert_eq!(LAST_PAGE, 14);
+    }
+
+    #[test]
+    fn search_finds_jira() {
+        for (q, row) in [("jira", "jira-on"), ("ticket", "jira-on"), ("token", "jira-sign-in"), ("pomodoro", "jira-focus"), ("worklog", "jira-focus-log")] {
+            assert!(search(q).iter().any(|h| h.row == row && PAGES[h.page as usize] == "Jira"), "{q}");
+        }
+    }
+
+    #[test]
+    fn search_finds_gmail() {
+        for (q, row) in [("gmail", "mail-on"), ("e-mail", "mail-on"), ("app password", "mail-account"), ("promotions", "mail-primary")] {
+            assert!(search(q).iter().any(|h| h.row == row && h.page == 14), "{q}");
+        }
+        assert_eq!(PAGES[14], "Gmail");
     }
 
     #[test]
     fn search_finds_sakinah() {
-        for (q, row) in [("prayer", "sakinah-on"), ("adhan", "sakinah-pause"), ("صلاة", "sakinah-on"), ("arabic", "sakinah-language"), ("hanafi", "sakinah-method"), ("hadith", "sakinah-reminders")] {
+        for (q, row) in [("prayer", "sakinah-on"), ("adhan", "sakinah-pause"), ("اذكار", "sakinah-adhkar"), ("dhikr", "sakinah-dhikr"), ("صلاة", "sakinah-on"), ("arabic", "sakinah-language"), ("hanafi", "sakinah-method"), ("hadith", "sakinah-reminders")] {
             assert!(search(q).iter().any(|h| h.row == row && h.page == 12), "{q}");
         }
         assert_eq!(PAGES[12], "Sakinah");

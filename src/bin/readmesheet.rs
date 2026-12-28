@@ -312,6 +312,8 @@ fn main() -> Result<()> {
             rain: Some("Rain around 14:00".to_string()),
             fx: WeatherFx::Clouds,
         }),
+        day: vec![],
+        prayers: None,
         matches: vec![BriefMatchRow { home: fb.clone(), away: gs.clone(), status: "20:00 · Süper Lig".into(), live: false }],
         music: Some(BriefMusic { title: m.title.clone(), artist: m.artist.clone(), art: Some(art.px.clone()), art_size: (side, side), playing: false }),
         screen: Some((pebbly::text::fill("Screen time · {}", &[&pebbly::text::fill("{} h {} min", &[&3, &40])]), pebbly::text::fill("Today · {}", &[&format!("VS Code {}", pebbly::text::fill("{} h {} min", &[&1, &50]))]))),

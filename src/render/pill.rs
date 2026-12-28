@@ -32,6 +32,7 @@ use crate::activities::games::Store;
 use crate::activities::transfer::{done_text, verb, TransferKind};
 use crate::activities::football::Side;
 use crate::activities::live::{AppIcon, LiveState};
+use crate::activities::mail::is_rtl;
 use crate::activities::media::MediaSnapshot;
 
 /// Timers, the stopwatch and the picker: the wallpaper's colour while "From wallpaper" is on
@@ -198,6 +199,14 @@ pub enum PillContent {
     Prayer { rtl: bool, head: String, detail: String },
     /// The next meeting: "Design review" and "in 12 min".
     Meeting { title: String, when: String },
+    /// Jira: "PB-12" and its title, or "Jira" and "pick a task".
+    Jira { head: String, detail: String },
+    /// A focus session: the time left and its task, "24:13 PB-12".
+    Focus { text: String, key: String, paused: bool },
+    /// Gmail: who wrote and the subject, or "3 new emails" and the newest one's sender.
+    Mail { head: String, detail: String },
+    /// A short dhikr, in Arabic whichever language Sakinah speaks.
+    Dhikr { text: &'static str },
     /// A screenshot just saved: its wide preview and "1920×1080".
     Capture { thumb: Option<Crest>, size: String },
     /// Something another program sent: its title and "4:12" / "40%" / "Asking permission" / "Bitti".
@@ -326,6 +335,11 @@ impl PillContent {
             PillContent::Usage { .. } => 260.0,
             // "Maghrib Prayer · began 40 min ago" whole.
             PillContent::Prayer { .. } | PillContent::Meeting { .. } => 270.0,
+            PillContent::Jira { .. } => 250.0,
+            PillContent::Focus { .. } => 190.0,
+            PillContent::Mail { .. } => 280.0,
+            // The longest one whole.
+            PillContent::Dhikr { .. } => 300.0,
             // "While you were away · 12 things" whole.
             PillContent::Away { .. } => 240.0,
             PillContent::Transfer { .. } => 260.0,
@@ -352,8 +366,10 @@ impl PillContent {
             PillContent::WeatherAlert { kind, .. } => alert_style(*kind).0,
             PillContent::Game { store, .. } => store_accent(*store),
             PillContent::Usage { .. } => WELLBEING_ACCENT,
-            PillContent::Prayer { .. } => SAKINAH_ACCENT,
+            PillContent::Prayer { .. } | PillContent::Dhikr { .. } => SAKINAH_ACCENT,
+            PillContent::Mail { .. } => MAIL_ACCENT,
             PillContent::Meeting { .. } => MEETING_ACCENT,
+            PillContent::Jira { .. } | PillContent::Focus { .. } => JIRA_ACCENT,
             PillContent::Live { claude: true, .. } => CLAUDE_ACCENT,
             PillContent::Live { .. } => timer_accent(),
             PillContent::App { accent, .. } => *accent,
@@ -1058,7 +1074,7 @@ fn paint_layer(
     layer.content.SetSize(Vector2 { X: w, Y: h })?;
     let mut buttons = Vec::new();
     match front {
-        PillContent::Timer { .. } | PillContent::Stopwatch { .. } => {
+        PillContent::Timer { .. } | PillContent::Stopwatch { .. } | PillContent::Focus { .. } => {
             layer.bars.SetOpacity(0.0)?;
             paint_surface(g, &layer.content_surface, l.content_w, l.pill_h, |ink| paint_timer(ink, front, w, h, s))?;
             buttons.push(((w - d(36.0)) as i32, l.content_w, PillButton::Toggle));
@@ -1081,6 +1097,9 @@ fn paint_layer(
         | PillContent::Usage { .. }
         | PillContent::Prayer { .. }
         | PillContent::Meeting { .. }
+        | PillContent::Jira { .. }
+        | PillContent::Mail { .. }
+        | PillContent::Dhikr { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1118,6 +1137,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
     let (icon, text, label, paused) = match front {
         PillContent::Timer { text, label, paused } => (Icon::Timer, text, *label, *paused),
         PillContent::Stopwatch { text, paused } => (Icon::Stopwatch, text, "Stopwatch", *paused),
+        PillContent::Focus { text, key, paused } => (Icon::Timer, text, key.as_str(), *paused),
         PillContent::Media(_)
         | PillContent::Buds(_)
         | PillContent::Match(_)
@@ -1135,6 +1155,9 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
         | PillContent::Usage { .. }
         | PillContent::Prayer { .. }
         | PillContent::Meeting { .. }
+        | PillContent::Jira { .. }
+        | PillContent::Mail { .. }
+        | PillContent::Dhikr { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1154,7 +1177,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
     let time = TextStyle::new(Face::Display, Weight::Bold, d(14.0), white(1.0)).tabular();
     ink.text(text, rect(d(36.0), 0.0, d(70.0), h), &time)?;
     let label_x = d(36.0) + ink.measure(text, &time)? + d(7.0);
-    let label_style = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.8));
+    let label_style = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.8)).ellipsis();
     ink.text(label, rect(label_x, 0.0, w - label_x - d(34.0), h), &label_style)?;
     let button = TextStyle::new(Face::Icons, Weight::Regular, d(16.0), white(1.0)).centered();
     let toggle = if paused { Icon::Play } else { Icon::Pause };
@@ -1165,7 +1188,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
 /// is a separate scrolling layer). Public for the cardsheet dev tool.
 pub fn paint_pill_content(ink: &Ink, c: &PillContent, w: f32, h: f32, s: &Scale) -> Result<()> {
     match c {
-        PillContent::Timer { .. } | PillContent::Stopwatch { .. } => paint_timer(ink, c, w, h, s),
+        PillContent::Timer { .. } | PillContent::Stopwatch { .. } | PillContent::Focus { .. } => paint_timer(ink, c, w, h, s),
         PillContent::Media(m) => paint_media(ink, m, w, h, s),
         PillContent::Buds(b) => paint_buds(ink, b, w, h, s),
         PillContent::Match(m) => paint_match(ink, m, w, h, s),
@@ -1183,6 +1206,9 @@ pub fn paint_pill_content(ink: &Ink, c: &PillContent, w: f32, h: f32, s: &Scale)
         PillContent::Usage { app, text } => paint_usage(ink, app, text, w, h, s),
         PillContent::Meeting { title, when } => paint_meeting(ink, title, when, w, h, s),
         PillContent::Prayer { rtl, head, detail } => paint_prayer(ink, *rtl, head, detail, w, h, s),
+        PillContent::Jira { head, detail } => paint_jira(ink, head, detail, w, h, s),
+        PillContent::Mail { head, detail } => paint_mail(ink, head, detail, w, h, s),
+        PillContent::Dhikr { text } => paint_dhikr(ink, text, w, h, s),
         PillContent::Away { count } => paint_away(ink, c, count, w, h, s),
         PillContent::Transfer { kind, pct, detail, done } => paint_transfer(ink, *kind, *pct, detail, *done, w, h, s),
         PillContent::Capture { thumb, size } => paint_capture(ink, c, thumb.as_ref(), size, w, h, s),
@@ -1613,6 +1639,27 @@ fn paint_meeting(ink: &Ink, title: &str, when: &str, w: f32, h: f32, s: &Scale) 
     ink.text(&tail, rect(x + head_w, 0.0, tail_w, h), &rest)
 }
 
+/// Jira's blue.
+pub const JIRA_ACCENT: (u8, u8, u8) = (0x18, 0x68, 0xDB);
+/// A ticked task (Jira's own logo is Atlassian's).
+pub const JIRA_ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M16.6 11.6v3.6a1.6 1.6 0 0 1-1.6 1.6H8.8a1.6 1.6 0 0 1-1.6-1.6V9a1.6 1.6 0 0 1 1.6-1.6h4.4M9.8 11.4l2.2 2.2 5-5.6"/></svg>"#;
+
+/// The task in the blue circle, then "PB-12 · Fix login" in the media pill's type.
+fn paint_jira(ink: &Ink, head: &str, detail: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
+    let d = |v: f32| v * s.0;
+    let (r, g, b) = JIRA_ACCENT;
+    let circle = d(24.0);
+    let dot = rect(d(4.0), ((h - circle) / 2.0).round(), circle, circle);
+    ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
+    ink.svg(JIRA_ICON, dot, white(1.0))?;
+    let title = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0)).tabular();
+    let head_w = ink.measure(head, &title)?;
+    ink.text(head, rect(d(36.0), 0.0, head_w + d(2.0), h), &title)?;
+    let x = d(36.0) + head_w;
+    let rest = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).ellipsis();
+    ink.text(&format!(" · {detail}"), rect(x, 0.0, (w - x - d(14.0)).max(0.0), h), &rest)
+}
+
 /// Sakinah's calm teal.
 pub const SAKINAH_ACCENT: (u8, u8, u8) = (0x1E, 0x8C, 0x8A);
 /// A mosque's dome over its door.
@@ -1628,16 +1675,54 @@ fn paint_prayer(ink: &Ink, rtl: bool, head: &str, detail: &str, w: f32, h: f32, 
     let dot = rect(d(4.0), ((h - circle) / 2.0).round(), circle, circle);
     ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
     ink.svg(SAKINAH_ICON, dot, white(1.0))?;
+    head_and_detail(ink, rtl, (head, 1.0), detail, w, h, s)
+}
+
+/// Gmail's red.
+pub const MAIL_ACCENT: (u8, u8, u8) = (0xEA, 0x43, 0x35);
+
+/// An envelope in its circle, then who wrote and what about. An Arabic sender puts the sender on
+/// the right.
+fn paint_mail(ink: &Ink, head: &str, detail: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
+    let d = |v: f32| v * s.0;
+    let (r, g, b) = MAIL_ACCENT;
+    let circle = d(24.0);
+    let dot = rect(d(4.0), ((h - circle) / 2.0).round(), circle, circle);
+    ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
+    ink.text(&glyph(Icon::Mail).to_string(), dot, &TextStyle::new(Face::Icons, Weight::Regular, d(13.0), white(1.0)).centered())?;
+    head_and_detail(ink, is_rtl(head), (head, if detail.is_empty() { 1.0 } else { 0.6 }), detail, w, h, s)
+}
+
+/// "Head · detail" beside the circle, the head at most its share of the room; `rtl`: from the right.
+fn head_and_detail(ink: &Ink, rtl: bool, (head, share): (&str, f32), detail: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
+    let d = |v: f32| v * s.0;
     let title = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0)).rtl(rtl).ellipsis();
-    let rest = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).rtl(rtl).ellipsis();
+    let rest = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).rtl(rtl || is_rtl(detail)).ellipsis();
     let (x, room) = (d(36.0), w - d(36.0) - d(14.0));
     // The dot stands in its own box: a bidi run would move it to the wrong end of the times.
-    let (head_w, dot_w) = (ink.measure(head, &title)?.min(room) + d(1.0), d(11.0));
+    let (head_w, dot_w) = (ink.measure(head, &title)?.min(room * share) + d(1.0), d(11.0));
+    if detail.is_empty() {
+        return ink.text(head, rect(x, 0.0, room, h), &title);
+    }
     let detail_w = (ink.measure(detail, &rest)? + d(1.0)).min((room - head_w - dot_w).max(0.0));
     let (head_x, dot_x, detail_x) = if rtl { (x + detail_w + dot_w, x + detail_w, x) } else { (x, x + head_w, x + head_w + dot_w) };
     ink.text(head, rect(head_x, 0.0, head_w, h), &title)?;
     ink.text("·", rect(dot_x, 0.0, dot_w, h), &TextStyle { ellipsis: false, ..rest }.centered())?;
     ink.text(detail, rect(detail_x, 0.0, detail_w, h), &rest)
+}
+
+/// The mosque in its circle, then the dhikr from the right, smaller if it wouldn't fit whole.
+fn paint_dhikr(ink: &Ink, text: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
+    let d = |v: f32| v * s.0;
+    let (r, g, b) = SAKINAH_ACCENT;
+    let circle = d(24.0);
+    let dot = rect(d(4.0), ((h - circle) / 2.0).round(), circle, circle);
+    ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
+    ink.svg(SAKINAH_ICON, dot, white(1.0))?;
+    let (x, room) = (d(36.0), w - d(36.0) - d(14.0));
+    let style = |size: f32| TextStyle::new(Face::Quran, Weight::Regular, size, white(1.0)).rtl(true);
+    let size = d(15.0) * (room / ink.measure(text, &style(d(15.0)))?.max(1.0)).min(1.0);
+    ink.text(text, rect(x, 0.0, room, h), &style(size))
 }
 
 /// The clock turning back in the accent circle, then "While you were away · 4 things" in the media pill's type.

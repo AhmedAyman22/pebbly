@@ -17,19 +17,26 @@ pub mod calendar;
 pub mod calendar_worker;
 pub mod capture;
 pub mod claude;
+pub mod mail;
+pub mod mail_worker;
 pub mod media;
 pub mod media_worker;
 pub mod music;
+pub mod focus;
 pub mod football;
 pub mod football_worker;
 pub mod games;
 pub mod games_worker;
+pub mod imap;
 pub mod island;
+pub mod jira;
+pub mod jira_worker;
 pub mod live;
 pub mod lyrics;
 pub mod lyrics_worker;
 pub mod power;
 pub mod sakinah;
+pub mod sakinah_adhkar;
 pub mod sakinah_text;
 pub mod sakinah_worker;
 pub mod shelf;
@@ -95,6 +102,10 @@ pub enum ActivityKind {
     Prayer,
     /// The next meeting on the calendar, from a while before it until it's joined.
     Meeting,
+    /// Jira: the task being worked on (or the wait for one to be picked), and a focus session on it.
+    Jira,
+    /// Gmail: a new message for a moment, then waiting to be read.
+    Mail,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +125,8 @@ pub enum PresenceState {
     Moment,
     /// A live activity waits for the user (Claude asks for a permission).
     Waiting,
+    /// There until put away, with nothing going on (the Jira task being worked on).
+    Resting,
 }
 
 /// One live activity. `changed_ms` is the `GetTickCount64` time of its last state change.
@@ -126,7 +139,7 @@ pub struct Presence {
 
 /// The settings window's page for an activity (a right-click on its pill opens it):
 /// 2 Media, 3 Timer, 4 Galaxy Buds, 5 Live match, 8 System, 9 Games, 10 Digital Wellbeing,
-/// 12 Sakinah.
+/// 12 Sakinah, 13 Jira, 14 Gmail.
 pub fn settings_page_for(kind: ActivityKind) -> u8 {
     match kind {
         ActivityKind::Media(_) => 2,
@@ -150,6 +163,8 @@ pub fn settings_page_for(kind: ActivityKind) -> u8 {
         ActivityKind::Game(_) => 9,
         ActivityKind::Usage => 10,
         ActivityKind::Prayer => 12,
+        ActivityKind::Jira => 13,
+        ActivityKind::Mail => 14,
     }
 }
 
@@ -234,6 +249,15 @@ fn rank(p: &Presence, now_ms: u64, keep_ms: u64, buds_front: u64) -> Option<u8> 
         (ActivityKind::Meeting, PresenceState::Moment) if age < calendar::MEETING_MOMENT_MS => Some(1),
         (ActivityKind::Meeting, PresenceState::Moment | PresenceState::Waiting) => Some(3),
         (ActivityKind::Meeting, _) => Some(6),
+        // A focus session ended; one that runs counts down as the timer does.
+        (ActivityKind::Jira, PresenceState::Moment) if age < focus::FOCUS_MOMENT_MS => Some(1),
+        (ActivityKind::Jira, PresenceState::Moment) => None,
+        (ActivityKind::Jira, PresenceState::Running | PresenceState::Paused) => Some(2),
+        (ActivityKind::Jira, _) => Some(9),
+        (ActivityKind::Mail, PresenceState::Moment) if age < mail::MAIL_MOMENT_MS => Some(1),
+        (ActivityKind::Mail, PresenceState::Moment) => None,
+        // Unread ones wait behind what is going on, with the shelf.
+        (ActivityKind::Mail, _) => Some(8),
         // Always on with a city: the last thing behind everything else.
         (ActivityKind::Weather, _) => Some(10),
         (ActivityKind::Rain, _) if age < RAIN_MOMENT_MS => Some(1),
@@ -301,7 +325,7 @@ pub fn quieten(p: &mut Vec<Presence>) {
 /// The group an activity is in, in the user's own order (none for the clock and the weather).
 fn group(kind: ActivityKind) -> Option<PillGroup> {
     Some(match kind {
-        ActivityKind::Timer | ActivityKind::Stopwatch => PillGroup::Timer,
+        ActivityKind::Timer | ActivityKind::Stopwatch | ActivityKind::Jira => PillGroup::Timer,
         ActivityKind::Match(_) => PillGroup::Match,
         ActivityKind::Meeting => PillGroup::Meeting,
         ActivityKind::Media(_) => PillGroup::Music,
@@ -327,9 +351,9 @@ fn stack_order_by(p: &[Presence], now_ms: u64, user_front: Option<(ActivityKind,
     let (keep, buds_front) = (media_paused_keep_ms(), buds_front_ms());
     let mut ranked: Vec<(u8, Reverse<u64>, ActivityKind)> =
         p.iter().filter_map(|x| rank(x, now_ms, keep, buds_front).map(|r| (r, Reverse(x.changed_ms), x.kind))).collect();
-    let paused = |kind: ActivityKind| p.iter().any(|x| x.kind == kind && matches!((x.kind, x.state), (ActivityKind::Media(_), PresenceState::Paused)));
+    let waits = |kind: ActivityKind| p.iter().any(|x| x.kind == kind && matches!((x.kind, x.state), (ActivityKind::Media(_), PresenceState::Paused) | (_, PresenceState::Resting)));
     let place = |r: u8, kind: ActivityKind| match groups {
-        Some(groups) if r > 1 => group(kind).filter(|_| !paused(kind)).and_then(|g| groups.iter().position(|x| *x == g)).unwrap_or(groups.len()),
+        Some(groups) if r > 1 => group(kind).filter(|_| !waits(kind)).and_then(|g| groups.iter().position(|x| *x == g)).unwrap_or(groups.len()),
         _ => 0,
     };
     ranked.sort_by_key(|(r, changed, kind)| (*r > 1, place(*r, *kind), *r, *changed));
@@ -373,6 +397,11 @@ mod tests {
         let mut paused = live.to_vec();
         paused[1].state = Paused;
         assert_eq!(by(&paused, None), [Shelf, Match(7), Timer, Media(1), Clock], "paused media waits behind");
+        let mut jira = live.to_vec();
+        jira.push(p(Jira, Resting, 0));
+        assert_eq!(by(&jira, None)[4..], [Jira, Clock], "a task at rest waits with what isn't in the order");
+        jira[5].state = Running;
+        assert_eq!(by(&jira, None)[3..5], [Timer, Jira], "a focus session goes with the timer");
         assert_eq!(stack_order_by(&live, 1_000, None, None)[..3], [Timer, Match(7), Media(1)], "automatic, as ever");
     }
 
@@ -621,6 +650,19 @@ mod tests {
         assert_eq!(stack_order(&with(Moment, 1_000), 1_000 + MEETING_MOMENT_MS, picked).first(), Some(&Media(1)));
         assert!(has_card(Meeting));
         assert_eq!(settings_page_for(Meeting), 8);
+    }
+
+    #[test]
+    fn new_mail_leads_for_eight_seconds_then_waits() {
+        use super::mail::MAIL_MOMENT_MS;
+        let picked = Some((Media(1), 2_000));
+        let new = [p(Media(1), Playing, 100), p(Mail, Moment, 1_000)];
+        assert_eq!(stack_order(&new, 8_900, picked).first(), Some(&Mail), "ahead of the pick while it lasts");
+        assert!(!stack_order(&new, 1_000 + MAIL_MOMENT_MS + 1, picked).contains(&Mail));
+        let waiting = [p(Media(1), Playing, 100), p(Mail, Running, 1_000)];
+        assert_eq!(stack_order(&waiting, 60_000, None), vec![Media(1), Mail], "behind the music");
+        assert!(has_card(Mail));
+        assert_eq!(settings_page_for(Mail), 14);
     }
 
     #[test]

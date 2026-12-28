@@ -51,8 +51,10 @@ the mouse away and it goes back into the pill.
 | **Timer and stopwatch** | Started from the picker (Win+Alt+N) or the tray menu; when time is up an alarm rings and the card opens. |
 | **Live match** | The score, minute and goals of the football and basketball teams you follow. |
 | **Weather** | The clock and the weather when nothing else is on; alerts for rain, snow, storms, strong wind, extreme heat, frost and poor air quality. |
-| **Sakinah** (سكينة) | Prayer times where you are, with a reminder as each prayer comes in. Off until you turn it on ([below](#sakinah)). |
+| **Sakinah** (سكينة) | Prayer times where you are, with a reminder as each prayer comes in, and the adhkar. Off until you turn it on ([below](#sakinah)). |
 | **Next meeting** | A countdown to the next meeting on your Google Calendar, with **Join** for Meet, Zoom, Teams and others. Off until you add a calendar ([below](#next-meeting)). |
+| **Jira** | The task you're working on: change its status and details, and time focus sessions that go into its work log. Off until you turn it on ([below](#jira)). |
+| **Gmail** | A new message's sender and subject in the pill, its text on the card. Off until you sign in ([below](#gmail)). |
 | **Galaxy Buds** | Both earbuds' and the case's charge, noise control; opening the case offers to connect them to the PC. |
 | **Claude Code** | What Claude is doing, its task list and its permission requests; **Ask Claude** asks a question right in the card. |
 | **Games** | Steam and Epic Games downloads, updates, pauses and play time. |
@@ -112,7 +114,14 @@ A prayer companion, off until you turn it on (Settings → Sakinah). Each part h
 - A **heads-up** some minutes before, and a **Prayed** button: without it, one more reminder.
 - **Pause at the adhan** pauses whatever plays, for the prayers you choose; it can play again after.
 - The next prayer and the time left in the pill when nothing else is on; a click shows the day's.
-- English or Arabic.
+- The day's prayer times on the morning card, **Now Brief**.
+- **Morning and evening adhkar**, once a day each in their time: a card to go through one by one,
+  counting how many times each is said. Closed halfway, it goes on from there (a click on the
+  next prayer, then **Morning adhkar** or **Evening adhkar**).
+- **Through the day**, a short dhikr in the pill: light (every 3 hours), moderate (every hour) or
+  frequent (every 30 minutes), only while you use the PC, never over a full screen or in the quiet
+  hours.
+- English or Arabic. The adhkar are always in Arabic, with their meaning under them in English.
 
 The times are worked out on the PC from your location or a city you pick, by your country's usual
 method or another one, and each prayer can be moved by up to 30 minutes to match your mosque. Far
@@ -129,10 +138,45 @@ format** into the box. Add as many as eight calendars. Some work accounts don't 
   minutes before. A minute before it starts the card opens with **Join**.
 - All-day events, meetings you declined and events marked as free are left out; **Only online
   meetings** also passes over those without a link.
+- The morning card, **Now Brief**, says how many meetings today has, and the next one.
 - Calendars are read every 10 minutes (very large ones every 30), so a meeting added at the last
   moment can be missed.
 - Whoever has the secret address can read that calendar. Pebbly keeps it encrypted for your Windows
   account. **Reset** in Google Calendar makes the old address useless.
+
+### Jira
+
+Your open Jira tasks, off until you turn it on and sign in (Settings → Jira). It works with Jira
+Cloud (`yourteam.atlassian.net`), not with a Jira your company hosts itself.
+
+- **Pick the task you're working on**; it waits in the pill when nothing else is on.
+- On its card, change the **status**, title, priority, due date and description, or write a
+  **comment**. Only what your Jira lets you change can be clicked. A description with formatting
+  opens in Jira, so nothing of it is lost.
+- The morning card, **Now Brief**, says how many tasks are open; a click lists them.
+- **Focus sessions** count down on the task (25 minutes unless you choose otherwise) and log the
+  time to its work log when they end. A session pauses by itself while the PC sleeps or is locked.
+  Time Jira couldn't take is kept and sent later.
+
+Signing in takes your Atlassian email and an **API token** you make on Atlassian's page (**Get a
+token…** opens it). Atlassian's browser sign-in needs a secret inside the app, which a program
+anyone can download can't keep. A token lasts up to a year; then make a new one.
+
+### Gmail
+
+Off until you sign in (Settings → Gmail). A new message leads the pill for a few seconds, then waits
+behind what else is on until you open it: a click shows the sender, the subject and the text (the
+wheel scrolls it), with **Open in Gmail** and arrows for the other new ones. It can also keep to the
+Primary tab, play a sound, or say only that there is new mail.
+
+The morning card, **Now Brief**, says how many are unread, and who wrote the newest.
+
+Sign in with an [app password](https://support.google.com/accounts/answer/185833), not your normal
+one: 16 letters made in your Google account, which needs 2-Step Verification. Google doesn't offer
+them for most work and school accounts, with Advanced Protection, or when 2-Step Verification uses
+only security keys; changing your Google password ends them. Pebbly opens the inbox read-only and
+never marks a message as read, but an app password itself opens the whole mailbox: delete it in your
+Google account when you stop using it.
 
 ## Settings
 
@@ -261,14 +305,16 @@ release page opens instead. Settings → About → Check for updates turns the d
 | Settings | `%APPDATA%\Pebbly\settings.json` |
 | Log | `%LOCALAPPDATA%\Pebbly\log.txt`: when and why the pill hid is here too (`pill: hidden (nothing active)` and the like) |
 | Team crests | `%LOCALAPPDATA%\Pebbly\crests\` |
-| Sakinah | `%LOCALAPPDATA%\Pebbly\sakinah.json` (which of the last prayers you marked), `sakinah-place.json` (the last place found) |
+| Sakinah | `%LOCALAPPDATA%\Pebbly\sakinah.json` (which of the last prayers you marked, and how far the day's adhkar are), `sakinah-place.json` (the last place found) |
 | Next meeting | The links, encrypted, in `settings.json`; `%LOCALAPPDATA%\Pebbly\calendar.json` (which of them no longer open) |
+| Jira | `%LOCALAPPDATA%\Pebbly\jira.bin` (the sign-in, encrypted for your Windows account), `jira.json` (the task you're working on, the focus session, time not logged yet) |
+| Gmail | `%LOCALAPPDATA%\Pebbly\mail.bin` (the address and app password, encrypted for your Windows account), `mail-state.json` (whether it is connected); the messages are not kept |
 | The week's music | `%LOCALAPPDATA%\Pebbly\music.json` (the last seven days only) |
 | What the shelf makes | Shrunk pictures and zips go next to their originals; when that folder can't be written to, into `%LOCALAPPDATA%\Pebbly\Raf\` |
 
 ## Privacy and network
 
-Where Pebbly connects; none of them needs an API key:
+Where Pebbly connects; none of them needs an API key, except Jira, which takes your own token:
 
 | What | Where | What goes there |
 |---|---|---|
@@ -277,7 +323,9 @@ Where Pebbly connects; none of them needs an API key:
 | The place's name | OpenStreetMap (`nominatim.openstreetmap.org`) | With **Use my location**, coordinates rounded to about 1 km (the location comes from Windows, which asks first) |
 | Sakinah | The two above, for its own city or **Use my location**; the prayer times need no network | The same |
 | Next meeting | The calendars you add (`calendar.google.com` for Google's) | A request for each calendar's private link |
+| Gmail | `imap.gmail.com` (port 993), once you sign in | Your address and app password; new messages are read from it |
 | Matches | ESPN (`site.api.espn.com`), EuroLeague/EuroCup (`feeds.incrowdsports.com`, `live.euroleague.net`) | Score requests for the teams you follow; crests come from these sources too |
+| Jira | Your own site (`….atlassian.net`), and `api.atlassian.com` for a token with scopes | Your email and token, the changes you make, and the focus time you log. Nothing while Jira is off |
 | Updates | GitHub (`api.github.com`) | Only the latest release request |
 | Ask Claude | Claude Code on the PC (`claude -p`, with no tools) | Your question; Claude Code sends it to Anthropic with your own session |
 
@@ -391,7 +439,9 @@ Not covered by this license:
   `ui\fonts\Inter-OFL.txt`).
 - Sakinah's Arabic verses are from the [Tanzil Project](https://tanzil.net)'s Quran text, unchanged
   (CC BY 3.0), in the Amiri font (SIL Open Font License, `assets/sakinah/Amiri-OFL.txt`). The
-  English is from Marmaduke Pickthall's 1930 translation.
+  English is from Marmaduke Pickthall's 1930 translation. Each hadith is named beside its words;
+  their English is Pebbly's own. The Arabic of the adhkar is after
+  [Morning-And-Evening-Adhkar-DB](https://github.com/Seen-Arabic/Morning-And-Evening-Adhkar-DB) (MIT).
 
 ---
 

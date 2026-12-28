@@ -11,12 +11,16 @@ use super::layout::Scale;
 
 mod buds;
 pub use buds::{bud_art, buds_pages, BudsCard, BudsPage};
+mod jira;
+pub use jira::{JiraAction, JiraBody, JiraCard, JiraRow};
 use super::color::media_gradient;
 use super::pill::{
-    alert_style, lighten, paint_app_icon, paint_live_mark, store_accent, timer_accent, BUDS_ACCENT, CLAUDE_ACCENT, CLAUDE_ICON, LOW_ACCENT, RAIN_ACCENT, RAIN_ICON, SNOW_ACCENT, SNOW_ICON,
+    alert_style, lighten, paint_app_icon, paint_live_mark, store_accent, timer_accent, BUDS_ACCENT, CLAUDE_ACCENT, CLAUDE_ICON, JIRA_ACCENT, LOW_ACCENT, MAIL_ACCENT, RAIN_ACCENT, RAIN_ICON, SNOW_ACCENT, SNOW_ICON,
     MEETING_ACCENT, MEETING_GLYPH, SAKINAH_ACCENT, SAKINAH_ICON, WELLBEING_ACCENT, WELLBEING_GLYPH,
 };
 use crate::activities::away::AwayKind;
+use crate::activities::brief::{DayKind, DayRow};
+use crate::activities::mail::is_rtl;
 use crate::activities::sakinah::Prayer;
 use crate::activities::sakinah_text::Quote;
 use crate::activities::live::AppIcon;
@@ -314,6 +318,9 @@ pub enum CardContent {
     Away(Box<AwayCard>),
     Prayer(Box<PrayerCard>),
     Meeting(Box<MeetingCard>),
+    Jira(Box<JiraCard>),
+    Mail(Box<MailCard>),
+    Adhkar(Box<AdhkarCard>),
     Music(Box<MusicCard>),
     Question(Box<QuestionCard>),
 }
@@ -390,6 +397,28 @@ pub struct PrayerCard {
     pub close: Option<String>,
     /// The "Prayed" chip: its label, the prayer's day and the prayer.
     pub prayed: Option<(String, i64, Prayer)>,
+    /// The chip to the adhkar whose time it is ("Morning adhkar"), on the day's times.
+    pub adhkar: Option<String>,
+}
+
+/// Sakinah's adhkar, one at a time, or a short one by itself.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdhkarCard {
+    pub rtl: bool,
+    /// "Morning adhkar"
+    pub title: String,
+    /// "3 of 15 · 3 times"
+    pub sub: String,
+    /// What is said, always in Arabic.
+    pub arabic: String,
+    /// What it means, in English.
+    pub english: Option<String>,
+    pub source: String,
+    pub back: Option<String>,
+    pub skip: Option<String>,
+    /// The chip that counts ("Said 1/3").
+    pub say: Option<String>,
+    pub close: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -413,8 +442,38 @@ const PRAYER_FOOTER: f32 = 46.0;
 /// About how many letters a line of the quote holds, a little short (its area is then rather too
 /// tall than cut); the Arabic marks stand over their letters and take no room.
 fn quote_lines(text: &str, rtl: bool) -> usize {
+    letters(text).div_ceil(if rtl { 46 } else { 44 }).max(1)
+}
+
+/// Characters that take room; a verse's end mark takes five's.
+fn letters(text: &str) -> usize {
     let mark = |c: &char| matches!(*c, '\u{610}'..='\u{61A}' | '\u{64B}'..='\u{65F}' | '\u{670}' | '\u{6D6}'..='\u{6DC}' | '\u{6DF}'..='\u{6E8}' | '\u{6EA}'..='\u{6ED}');
-    text.chars().filter(|c| !mark(c)).count().div_ceil(if rtl { 46 } else { 44 }).max(1)
+    text.chars().filter(|c| !mark(c)).map(|c| if c == '\u{6DD}' { 5 } else { 1 }).sum()
+}
+
+/// The type of a dhikr and of its meaning: letters to a line (as [`quote_lines`] counts them),
+/// text size and line height (DIP). A long one is set smaller, so its card stays on the screen.
+fn dhikr_type(text: &str, arabic: bool) -> (usize, f32, f32) {
+    let long = letters(text) > if arabic { 150 } else { 200 };
+    match (arabic, long) {
+        (true, false) => (42, 20.0, 38.0),
+        (true, true) => (52, 16.5, 31.0),
+        (false, false) => (46, 13.0, 18.0),
+        (false, true) => (50, 12.0, 16.0),
+    }
+}
+
+fn dhikr_height(text: &str, arabic: bool) -> f32 {
+    let (each, _, line) = dhikr_type(text, arabic);
+    text.lines().map(|l| letters(l).div_ceil(each).max(1)).sum::<usize>() as f32 * line
+}
+
+fn adhkar_panel_dip(c: &AdhkarCard) -> f32 {
+    24.0 + dhikr_height(&c.arabic, true) + c.english.as_ref().map_or(0.0, |e| 6.0 + dhikr_height(e, false)) + 4.0 + PRAYER_SOURCE
+}
+
+fn adhkar_height_dip(c: &AdhkarCard) -> f32 {
+    BRIEF_HEADER + BRIEF_GAP + adhkar_panel_dip(c) + PRAYER_FOOTER + 12.0
 }
 
 fn quote_panel_dip(q: &Quote, rtl: bool) -> f32 {
@@ -427,6 +486,37 @@ fn prayer_height_dip(c: &PrayerCard) -> f32 {
     let times = if c.times.is_empty() { 0.0 } else { BRIEF_GAP + PRAYER_TIMES };
     let footer = if c.close.is_some() || c.prayed.is_some() { PRAYER_FOOTER } else { 0.0 };
     BRIEF_HEADER + quote + times + footer + 12.0
+}
+
+/// One Gmail message: who, when, the subject, its text.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MailCard {
+    pub from: String,
+    pub address: String,
+    /// "2:45 pm"
+    pub when: String,
+    pub subject: String,
+    /// The subject's lines (1 or 2) and the body's area, in lines, both estimated.
+    pub subject_lines: usize,
+    pub body: String,
+    pub lines: usize,
+    /// The body reads from the right.
+    pub rtl: bool,
+    /// How far the body is scrolled (px).
+    pub scroll: f32,
+    /// Which of the waiting messages this is, and how many there are.
+    pub place: (usize, usize),
+}
+
+// The mail card's parts (DIP): the header, a line of the subject, of the body, the chips.
+const MAIL_HEADER: f32 = 66.0;
+const MAIL_SUBJECT: f32 = 21.0;
+pub const MAIL_LINE: f32 = 19.0;
+pub const MAIL_MAX_LINES: usize = 14;
+const MAIL_FOOTER: f32 = 10.0 + 28.0 + 14.0;
+
+fn mail_height_dip(c: &MailCard) -> f32 {
+    MAIL_HEADER + c.subject_lines as f32 * MAIL_SUBJECT + 8.0 + c.lines.max(1) as f32 * MAIL_LINE + 8.0 + MAIL_FOOTER
 }
 
 /// Dijital Denge: today's total, the week, the apps used longest.
@@ -714,6 +804,10 @@ pub struct BriefCard {
     /// "Thursday, October 22"
     pub date: String,
     pub weather: Option<BriefWeather>,
+    /// The day's meetings, tasks and mail, each only with its feature on.
+    pub day: Vec<DayRow>,
+    /// The day's prayer times, with Sakinah on.
+    pub prayers: Option<BriefPrayers>,
     /// At most three.
     pub matches: Vec<BriefMatchRow>,
     pub music: Option<BriefMusic>,
@@ -721,6 +815,13 @@ pub struct BriefCard {
     pub screen: Option<(String, String)>,
     /// Just back from a lock: ("While you were away · 4 things", "Claude bitti · pebbly").
     pub away: Option<(String, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BriefPrayers {
+    /// Arabic: laid out from the right.
+    pub rtl: bool,
+    pub times: Vec<PrayerTime>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -899,6 +1000,10 @@ pub enum CardAction {
     AppMute(u32),
     /// A match row of the brief (its index).
     BriefMatch(usize),
+    /// A row of the brief's day section (its index).
+    BriefDay(usize),
+    /// The brief's prayer times: Sakinah's card.
+    BriefPrayers,
     /// The brief's music play / pause.
     BriefPlay,
     /// The brief's screen time row: the Dijital Denge card.
@@ -915,6 +1020,16 @@ pub enum CardAction {
     /// The meeting with this id: open its link, or put it away.
     MeetingJoin(u64),
     MeetingDismiss(u64),
+    /// The Jira card's.
+    Jira(JiraAction),
+    /// Gmail: the message before (-1) or after; the one shown, in the browser.
+    MailStep(i32),
+    MailOpen,
+    /// The adhkar's card, from the day's times; one more said, over to the next, back.
+    AdhkarOpen,
+    AdhkarSay,
+    AdhkarSkip,
+    AdhkarBack,
 }
 
 /// Card size in DIP.
@@ -953,6 +1068,9 @@ pub fn card_size_dip(c: &CardContent) -> (f32, f32) {
         CardContent::Music(c) => (370.0, music_height_dip(c)),
         CardContent::Prayer(c) => (370.0, prayer_height_dip(c)),
         CardContent::Meeting(c) => (370.0, meeting_height_dip(c)),
+        CardContent::Jira(c) => (370.0, jira::jira_height_dip(c)),
+        CardContent::Mail(c) => (370.0, mail_height_dip(c)),
+        CardContent::Adhkar(c) => (370.0, adhkar_height_dip(c)),
         CardContent::Question(c) => (370.0, question_height_dip(c)),
     }
 }
@@ -974,19 +1092,34 @@ pub fn card_glow_at(c: &CardContent) -> (f32, f32) {
 /// The brief's height: the greeting, then each section it has.
 fn brief_height_dip(b: &BriefCard) -> f32 {
     let weather = b.weather.as_ref().map_or(0.0, |w| BRIEF_GAP + BRIEF_WEATHER_ROW + 4.0 + HOURS_PANEL + if w.rain.is_some() { BRIEF_RAIN } else { 0.0 });
+    let day = if b.day.is_empty() { 0.0 } else { BRIEF_GAP + 16.0 + b.day.len() as f32 * BRIEF_DAY_ROW };
+    let prayers = if b.prayers.is_some() { BRIEF_GAP + PRAYER_TIMES } else { 0.0 };
     let matches = if b.matches.is_empty() { 0.0 } else { BRIEF_GAP + 16.0 + b.matches.len() as f32 * BRIEF_MATCH_ROW };
     let music = if b.music.is_some() { BRIEF_GAP + BRIEF_MUSIC } else { 0.0 };
     let screen = if b.screen.is_some() { BRIEF_GAP + BRIEF_MUSIC } else { 0.0 };
     let away = if b.away.is_some() { BRIEF_GAP + BRIEF_MUSIC } else { 0.0 };
-    BRIEF_HEADER + weather + matches + music + screen + away + 12.0
+    BRIEF_HEADER + weather + day + prayers + matches + music + screen + away + 12.0
+}
+
+/// Leaves out what the brief can do without until it is at most `tall` (DIP): the screen time,
+/// the player, the matches from the last, then the away row. The weather and the day stay.
+pub fn fit_brief(mut b: BriefCard, tall: f32) -> BriefCard {
+    while brief_height_dip(&b) > tall {
+        let left_out = b.screen.take().is_some() || b.music.take().is_some() || b.matches.pop().is_some() || b.away.take().is_some();
+        if !left_out {
+            break;
+        }
+    }
+    b
 }
 
 // The brief's sections (DIP): the greeting to the date's bottom, the gap before each section,
-// the weather's now row, the rain line, a match row, the music panel.
+// the weather's now row, the rain line, a row of the day, a match row, the music panel.
 const BRIEF_HEADER: f32 = 72.0;
 const BRIEF_GAP: f32 = 8.0;
 const BRIEF_WEATHER_ROW: f32 = 56.0;
 const BRIEF_RAIN: f32 = 22.0;
+const BRIEF_DAY_ROW: f32 = 44.0;
 const BRIEF_MATCH_ROW: f32 = 44.0;
 const BRIEF_MUSIC: f32 = 60.0;
 /// The hours' panel, the weather card's and the brief's.
@@ -1013,6 +1146,9 @@ pub fn card_radius_dip(c: &CardContent) -> f32 {
         | CardContent::Away(_)
         | CardContent::Prayer(_)
         | CardContent::Meeting(_)
+        | CardContent::Jira(_)
+        | CardContent::Mail(_)
+        | CardContent::Adhkar(_)
         | CardContent::Music(_) => 36.0,
         CardContent::Media(_) | CardContent::Match(_) => 32.0,
     }
@@ -1059,8 +1195,10 @@ pub fn card_accent(c: &CardContent) -> (u8, u8, u8) {
         CardContent::Match(m) => (m.home.palette.tint[0], m.home.palette.tint[1], m.home.palette.tint[2]),
         CardContent::Game(g) => store_accent(g.store),
         CardContent::Wellbeing(_) => WELLBEING_ACCENT,
-        CardContent::Prayer(_) => SAKINAH_ACCENT,
+        CardContent::Prayer(_) | CardContent::Adhkar(_) => SAKINAH_ACCENT,
+        CardContent::Mail(_) => MAIL_ACCENT,
         CardContent::Meeting(_) => MEETING_ACCENT,
+        CardContent::Jira(_) => JIRA_ACCENT,
         CardContent::Music(c) => c.accent,
     }
 }
@@ -1182,6 +1320,9 @@ pub fn paint_card(ink: &Ink, c: &CardContent, s: &Scale, w: f32, h: f32) -> Resu
         CardContent::Music(c) => p.music(c),
         CardContent::Prayer(c) => p.prayer(c),
         CardContent::Meeting(c) => p.meeting(c),
+        CardContent::Jira(c) => p.jira(c),
+        CardContent::Mail(c) => p.mail(c, &mut out.answer),
+        CardContent::Adhkar(c) => p.adhkar(c),
         CardContent::Question(c) => p.question(c, &mut out.answer),
     }?;
     Ok(out)
@@ -1900,7 +2041,7 @@ impl Painter<'_, '_> {
         Ok(())
     }
 
-    /// Now Brief: the greeting and the date, then the weather, the matches and the music, each
+    /// Now Brief: the greeting and the date, then the weather, the day, the matches and the music, each
     /// only when there is one (stacked as `brief_height_dip` counts them; `y` in DIP).
     fn brief(&mut self, c: &BriefCard) -> Result<()> {
         let d = |v: f32| v * self.s.0;
@@ -1925,6 +2066,21 @@ impl Painter<'_, '_> {
                 self.ink.text(rain, rect(d(20.0), d(y), inner, d(BRIEF_RAIN)), &TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.85)))?;
                 y += BRIEF_RAIN;
             }
+        }
+        if !c.day.is_empty() {
+            y += BRIEF_GAP;
+            let tall = 16.0 + c.day.len() as f32 * BRIEF_DAY_ROW;
+            self.ink.rrect(rect(d(12.0), d(y), self.w - d(24.0), d(tall)), d(24.0), white(0.06))?;
+            for (i, row) in c.day.iter().enumerate() {
+                self.brief_day(y + 8.0 + i as f32 * BRIEF_DAY_ROW, row, i)?;
+            }
+            y += tall;
+        }
+        if let Some(p) = &c.prayers {
+            y += BRIEF_GAP;
+            let panel = self.prayer_times(y, &p.times, p.rtl)?;
+            self.hits.push((panel, CardAction::BriefPrayers));
+            y += PRAYER_TIMES;
         }
         if !c.matches.is_empty() {
             y += BRIEF_GAP;
@@ -1982,6 +2138,32 @@ impl Painter<'_, '_> {
         if let Some((head, sub)) = &c.away {
             y += BRIEF_GAP;
             self.brief_link(y, timer_accent(), &glyph(Icon::History).to_string(), (head, sub), CardAction::BriefAway)?;
+        }
+        Ok(())
+    }
+
+    /// A row of the brief's day: its kind's mark, how many, and the next or the newest (`y` in DIP).
+    fn brief_day(&mut self, y: f32, row: &DayRow, i: usize) -> Result<()> {
+        let d = |v: f32| v * self.s.0;
+        let ((r, g, b), mark_glyph) = match row.kind {
+            DayKind::Meetings => ((0x2F, 0x80, 0xED), "\u{E787}"),
+            DayKind::Tasks => ((0x7B, 0x61, 0xD9), "\u{E9D5}"),
+            DayKind::Mail => ((0xD9, 0x4F, 0x45), "\u{E715}"),
+        };
+        let side = d(28.0).round();
+        let mark = rect(d(24.0).round(), (d(y + BRIEF_DAY_ROW / 2.0) - side / 2.0).round(), side, side);
+        self.ink.rrect(mark, side / 2.0, rgba(r, g, b, 1.0))?;
+        self.ink.text(mark_glyph, mark, &TextStyle::new(Face::Icons, Weight::Regular, d(14.0), white(1.0)).centered())?;
+        let line = |top: f32, h: f32| rect(d(64.0), d(top), self.w - d(64.0) - d(28.0), d(h));
+        let head = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0)).ellipsis();
+        if row.sub.is_empty() {
+            self.ink.text(&row.head, line(y, BRIEF_DAY_ROW), &head)?;
+        } else {
+            self.ink.text(&row.head, line(y + 4.0, 18.0), &head)?;
+            self.ink.text(&row.sub, line(y + 22.0, 18.0), &TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).ellipsis())?;
+        }
+        if row.url.is_some() || row.kind == DayKind::Tasks {
+            self.hits.push((rect(d(12.0), d(y), self.w - d(24.0), d(BRIEF_DAY_ROW)), CardAction::BriefDay(i)));
         }
         Ok(())
     }
@@ -2093,17 +2275,9 @@ impl Painter<'_, '_> {
     /// the chips. Arabic is its mirror image.
     fn prayer(&mut self, c: &PrayerCard) -> Result<()> {
         let d = |v: f32| v * self.s.0;
-        // A box `x` in from the reading side.
         let w = self.w;
-        let from = |x: f32, y: f32, bw: f32, bh: f32| rect(if c.rtl { w - x - bw } else { x }, y, bw, bh);
         let text = |weight, size: f32, a: f32| TextStyle::new(Face::Text, weight, d(size), white(a)).rtl(c.rtl).ellipsis();
-        let title = TextStyle::new(Face::Display, Weight::Bold, d(22.0), white(1.0)).rtl(c.rtl).top().ellipsis();
-        self.ink.text(&c.title, from(d(20.0), d(18.0), w - d(100.0), d(34.0)), &title)?;
-        self.ink.text(&c.sub, from(d(20.0), d(51.0), w - d(100.0), d(20.0)), &text(Weight::Regular, 12.5, 0.7).top())?;
-        let mark = from(w - d(60.0), d(22.0), d(40.0), d(40.0));
-        let (r, g, b) = SAKINAH_ACCENT;
-        self.ink.rrect(mark, d(20.0), rgba(r, g, b, 1.0))?;
-        self.ink.svg(SAKINAH_ICON, mark, white(1.0))?;
+        self.sakinah_header(&c.title, &c.sub, c.rtl)?;
 
         let mut y = BRIEF_HEADER;
         if let Some(q) = &c.quote {
@@ -2125,39 +2299,169 @@ impl Painter<'_, '_> {
         }
         if !c.times.is_empty() {
             y += BRIEF_GAP;
-            self.ink.rrect(rect(d(12.0), d(y), w - d(24.0), d(PRAYER_TIMES)), d(24.0), white(0.06))?;
-            let each = (w - d(36.0)) / c.times.len() as f32;
-            for (i, t) in c.times.iter().enumerate() {
-                let x = d(18.0) + each * i as f32;
-                if t.next {
-                    self.ink.rrect(from(x + d(1.0), d(y + 8.0), each - d(2.0), d(PRAYER_TIMES - 16.0)), d(16.0), rgba(r, g, b, 1.0))?;
-                }
-                let strong = if t.next { 1.0 } else { 0.7 };
-                self.ink.text(&t.name, from(x, d(y + 13.0), each, d(18.0)), &text(Weight::Regular, 11.5, strong).centered())?;
-                self.ink.text(&t.time, from(x, d(y + 31.0), each, d(18.0)), &text(Weight::SemiBold, 11.5, 1.0).centered().tabular())?;
-                if t.prayed {
-                    let check = TextStyle::new(Face::Icons, Weight::Regular, d(10.0), white(0.8)).centered();
-                    self.ink.text(&glyph(Icon::Check).to_string(), from(x, d(y + 50.0), each, d(14.0)), &check)?;
-                }
-            }
+            self.prayer_times(y, &c.times, c.rtl)?;
             y += PRAYER_TIMES;
         }
         // The answer sits at the end of the row, "Close" before it.
-        let label = TextStyle::new(Face::Text, Weight::SemiBold, d(13.5), white(1.0)).rtl(c.rtl).centered();
         let chips = [
-            c.prayed.as_ref().map(|(l, day, p)| (l, rgba(r, g, b, 1.0), CardAction::PrayerPrayed(*day, *p))),
-            c.close.as_ref().map(|l| (l, white(0.12), CardAction::PrayerClose)),
+            c.prayed.as_ref().map(|(l, day, p)| (l, true, CardAction::PrayerPrayed(*day, *p))),
+            c.close.as_ref().map(|l| (l, false, CardAction::PrayerClose)),
+            c.adhkar.as_ref().map(|l| (l, false, CardAction::AdhkarOpen)),
         ];
+        self.sakinah_chips(y + 12.0, c.rtl, chips.into_iter().flatten())
+    }
+
+    /// The title and the line under it, the mosque at the other side.
+    fn sakinah_header(&mut self, title: &str, sub: &str, rtl: bool) -> Result<()> {
+        let (w, d) = (self.w, |v: f32| v * self.s.0);
+        let from = |x: f32, y: f32, bw: f32, bh: f32| rect(if rtl { w - x - bw } else { x }, y, bw, bh);
+        let head = TextStyle::new(Face::Display, Weight::Bold, d(22.0), white(1.0)).rtl(rtl).top().ellipsis();
+        self.ink.text(title, from(d(20.0), d(18.0), w - d(100.0), d(34.0)), &head)?;
+        let line = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).rtl(rtl).ellipsis().top();
+        self.ink.text(sub, from(d(20.0), d(51.0), w - d(100.0), d(20.0)), &line)?;
+        let mark = from(w - d(60.0), d(22.0), d(40.0), d(40.0));
+        let (r, g, b) = SAKINAH_ACCENT;
+        self.ink.rrect(mark, d(20.0), rgba(r, g, b, 1.0))?;
+        self.ink.svg(SAKINAH_ICON, mark, white(1.0))
+    }
+
+    /// The chips from the row's end inwards, `true` in the accent.
+    fn sakinah_chips<'c>(&mut self, y: f32, rtl: bool, chips: impl Iterator<Item = (&'c String, bool, CardAction)>) -> Result<()> {
+        let (w, s) = (self.w, self.s.0);
+        let d = |v: f32| v * s;
+        let (r, g, b) = SAKINAH_ACCENT;
+        let label = TextStyle::new(Face::Text, Weight::SemiBold, d(13.5), white(1.0)).rtl(rtl).centered().tabular();
         let mut end = d(16.0);
-        for (l, fill, action) in chips.into_iter().flatten() {
+        for (l, strong, action) in chips {
             let cw = (self.ink.measure(l, &label)? + d(36.0)).max(d(84.0));
-            let area = from(w - end - cw, d(y + 12.0), cw, d(34.0));
-            self.ink.rrect(area, d(17.0), fill)?;
+            let x = w - end - cw;
+            let area = rect(if rtl { w - x - cw } else { x }, d(y), cw, d(34.0));
+            self.ink.rrect(area, d(17.0), if strong { rgba(r, g, b, 1.0) } else { white(0.12) })?;
             self.ink.text(l, area, &label)?;
             self.hits.push((area, action));
             end += cw + d(8.0);
         }
         Ok(())
+    }
+
+    /// The day's prayer times side by side, the next one filled (`y` in DIP); gives the panel.
+    fn prayer_times(&mut self, y: f32, times: &[PrayerTime], rtl: bool) -> Result<D2D_RECT_F> {
+        let d = |v: f32| v * self.s.0;
+        let w = self.w;
+        let from = |x: f32, y: f32, bw: f32, bh: f32| rect(if rtl { w - x - bw } else { x }, y, bw, bh);
+        let text = |weight, a: f32| TextStyle::new(Face::Text, weight, d(11.5), white(a)).rtl(rtl).ellipsis().centered();
+        let (r, g, b) = SAKINAH_ACCENT;
+        let panel = rect(d(12.0), d(y), w - d(24.0), d(PRAYER_TIMES));
+        self.ink.rrect(panel, d(24.0), white(0.06))?;
+        let each = (w - d(36.0)) / times.len() as f32;
+        for (i, t) in times.iter().enumerate() {
+            let x = d(18.0) + each * i as f32;
+            if t.next {
+                self.ink.rrect(from(x + d(1.0), d(y + 8.0), each - d(2.0), d(PRAYER_TIMES - 16.0)), d(16.0), rgba(r, g, b, 1.0))?;
+            }
+            self.ink.text(&t.name, from(x, d(y + 13.0), each, d(18.0)), &text(Weight::Regular, if t.next { 1.0 } else { 0.7 }))?;
+            self.ink.text(&t.time, from(x, d(y + 31.0), each, d(18.0)), &text(Weight::SemiBold, 1.0).tabular())?;
+            if t.prayed {
+                let check = TextStyle::new(Face::Icons, Weight::Regular, d(10.0), white(0.8)).centered();
+                self.ink.text(&glyph(Icon::Check).to_string(), from(x, d(y + 50.0), each, d(14.0)), &check)?;
+            }
+        }
+        Ok(panel)
+    }
+
+    /// The sender with an envelope, the subject, the text (scrolled; `overflow`: how far it runs
+    /// past its area), then "Open in Gmail" and the steps through the others.
+    fn mail(&mut self, c: &MailCard, overflow: &mut Option<f32>) -> Result<()> {
+        let d = |v: f32| v * self.s.0;
+        let (r, g, b) = MAIL_ACCENT;
+        let mark = rect(d(20.0), d(16.0), d(36.0), d(36.0));
+        self.ink.rrect(mark, d(18.0), rgba(r, g, b, 1.0))?;
+        self.ink.text(&glyph(Icon::Mail).to_string(), mark, &TextStyle::new(Face::Icons, Weight::Regular, d(17.0), white(1.0)).centered())?;
+        let small = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.6)).ellipsis();
+        let right = self.w - d(20.0);
+        let tw = self.ink.measure(&c.when, &small)? + d(1.0);
+        self.ink.text(&c.when, rect(right - tw, d(15.0), tw, d(20.0)), &small.trailing())?;
+        let x = d(66.0);
+        let name = TextStyle::new(Face::Text, Weight::SemiBold, d(14.5), white(1.0)).ellipsis();
+        self.ink.text(&c.from, rect(x, d(15.0), right - tw - d(10.0) - x, d(20.0)), &name)?;
+        self.ink.text(&c.address, rect(x, d(34.0), right - x, d(18.0)), &small)?;
+
+        let wide = self.w - d(40.0);
+        let subject_h = c.subject_lines as f32 * MAIL_SUBJECT;
+        let subject = TextStyle::new(Face::Text, Weight::SemiBold, d(15.0), white(1.0)).rtl(is_rtl(&c.subject)).top().wrap().ellipsis();
+        self.ink.text(&c.subject, rect(d(20.0), d(MAIL_HEADER), wide, d(subject_h)), &subject)?;
+
+        let area = rect(d(20.0), d(MAIL_HEADER + subject_h + 8.0), wide, d(c.lines.max(1) as f32 * MAIL_LINE + 8.0));
+        let words = TextStyle::new(Face::Text, Weight::Regular, d(13.5), white(0.88)).rtl(c.rtl).top().wrap();
+        *overflow = Some(self.scrolled(&c.body, area, &words, Some(c.scroll))?);
+
+        let label = TextStyle::new(Face::Text, Weight::Medium, d(12.0), white(0.85));
+        let y = area.bottom + d(10.0);
+        let open = rect(d(20.0), y, self.ink.measure("Open in Gmail", &label)?.ceil() + d(28.0), d(28.0));
+        self.ink.rrect(open, d(14.0), white(0.09))?;
+        self.ink.text("Open in Gmail", open, &label.centered())?;
+        self.hits.push((open, CardAction::MailOpen));
+        let (at, of) = c.place;
+        if of > 1 {
+            let place = crate::text::fill("{} of {}", &[&(at + 1), &of]);
+            let pw = self.ink.measure(&place, &label)?.ceil() + d(16.0);
+            let next = rect(right - d(28.0), y, d(28.0), d(28.0));
+            let words = rect(next.left - pw, y, pw, d(28.0));
+            let back = rect(words.left - d(28.0), y, d(28.0), d(28.0));
+            self.ink.text(&place, words, &label.centered())?;
+            for (area, icon, by, on) in [(back, Icon::Back, -1, at > 0), (next, Icon::ChevronRight, 1, at + 1 < of)] {
+                self.ink.rrect(area, d(14.0), white(if on { 0.09 } else { 0.04 }))?;
+                self.ink.text(&glyph(icon).to_string(), area, &TextStyle::new(Face::Icons, Weight::Regular, d(11.0), white(if on { 0.85 } else { 0.3 })).centered())?;
+                if on {
+                    self.hits.push((area, CardAction::MailStep(by)));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Wrapped text in `area`, `scroll` px down (`None`: at its end); how far it runs past it.
+    fn scrolled(&self, text: &str, area: D2D_RECT_F, words: &TextStyle, scroll: Option<f32>) -> Result<f32> {
+        let (aw, ah) = (area.right - area.left, area.bottom - area.top);
+        let h = self.ink.text_height(text, aw, words)?;
+        let overflow = (h - ah).max(0.0);
+        // Scrolled by whole lines, so the top line is never cut (the last shows all the same).
+        let line = self.ink.text_height("Ag", aw, words)?.max(1.0);
+        let offset = ((scroll.unwrap_or(overflow).clamp(0.0, overflow) / line).ceil() * line).min((h - line).max(0.0));
+        unsafe { self.ink.dc.PushAxisAlignedClip(&area, windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED) };
+        let drawn = self.ink.text(text, rect(area.left, area.top - offset, aw, h + self.s.0 * 2.0), words);
+        unsafe { self.ink.dc.PopAxisAlignedClip() };
+        drawn.map(|()| overflow)
+    }
+
+    fn adhkar(&mut self, c: &AdhkarCard) -> Result<()> {
+        let (w, s) = (self.w, self.s.0);
+        let d = |v: f32| v * s;
+        self.sakinah_header(&c.title, &c.sub, c.rtl)?;
+        let y = BRIEF_HEADER + BRIEF_GAP;
+        let tall = adhkar_panel_dip(c);
+        self.ink.rrect(rect(d(12.0), d(y), w - d(24.0), d(tall)), d(24.0), white(0.06))?;
+        let line = |top: f32, h: f32| rect(d(28.0), d(top), w - d(56.0), d(h));
+        let mut top = y + 12.0;
+        // Never cut with "…", as on the prayer's card.
+        let h = dhikr_height(&c.arabic, true);
+        let words = TextStyle::new(Face::Quran, Weight::Regular, d(dhikr_type(&c.arabic, true).1), white(1.0));
+        self.ink.text(&c.arabic, line(top, h), &words.rtl(true).wrap().top())?;
+        top += h;
+        if let Some(e) = &c.english {
+            let h = dhikr_height(e, false);
+            let meaning = TextStyle::new(Face::Text, Weight::Regular, d(dhikr_type(e, false).1), white(0.8));
+            self.ink.text(e, line(top + 6.0, h), &meaning.wrap().top())?;
+        }
+        let source = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.55)).rtl(c.rtl).ellipsis();
+        self.ink.text(&c.source, line(y + tall - 12.0 - PRAYER_SOURCE, PRAYER_SOURCE), &source)?;
+        let chips = [
+            c.say.as_ref().map(|l| (l, true, CardAction::AdhkarSay)),
+            c.skip.as_ref().map(|l| (l, false, CardAction::AdhkarSkip)),
+            c.back.as_ref().map(|l| (l, false, CardAction::AdhkarBack)),
+            c.close.as_ref().map(|l| (l, false, CardAction::PrayerClose)),
+        ];
+        self.sakinah_chips(y + tall + 12.0, c.rtl, chips.into_iter().flatten())
     }
 
     /// A row's mark: its kind's colour and glyph, as its own pill draws it.
@@ -2325,23 +2629,13 @@ impl Painter<'_, '_> {
 
         let top = QUESTION_HEADER + QUESTION_FIELD + 12.0;
         let area = rect(d(20.0), d(top), self.w - d(40.0), d(c.lines.clamp(1, QUESTION_MAX_LINES) as f32 * QUESTION_LINE + 8.0));
-        let (aw, ah) = (area.right - area.left, area.bottom - area.top);
         let (text, alpha) = match c.show {
             QuestionShow::Thinking => ("Thinking…", 0.6),
             QuestionShow::Problem => (c.answer.as_str(), 0.7),
             _ => (c.answer.as_str(), 0.92),
         };
         let words = TextStyle::new(Face::Text, Weight::Regular, d(13.5), white(alpha)).top().wrap();
-        let h = self.ink.text_height(text, aw, &words)?;
-        let overflow = (h - ah).max(0.0);
-        // Scrolled by whole lines, so the top line is never cut (the last shows all the same).
-        let line = self.ink.text_height("Ag", aw, &words)?.max(1.0);
-        let offset = ((c.scroll.unwrap_or(overflow).clamp(0.0, overflow) / line).ceil() * line).min((h - line).max(0.0));
-        *answer = Some(overflow);
-        unsafe { self.ink.dc.PushAxisAlignedClip(&area, windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED) };
-        let drawn = self.ink.text(text, rect(area.left, area.top - offset, aw, h + d(2.0)), &words);
-        unsafe { self.ink.dc.PopAxisAlignedClip() };
-        drawn?;
+        *answer = Some(self.scrolled(text, area, &words, c.scroll)?);
 
         if let Some(label) = &c.copy {
             let style = TextStyle::new(Face::Text, Weight::Medium, d(12.0), white(0.85));
@@ -2948,6 +3242,8 @@ mod tests {
                 rain: rain.then(|| "Rain around 15:00".into()),
                 fx: WeatherFx::Sunny,
             }),
+            day: vec![],
+            prayers: None,
             matches: (0..matches).map(|_| BriefMatchRow { home: team(), away: team(), status: "20:00 · Süper Lig".into(), live: false }).collect(),
             music: music.then(|| BriefMusic { title: "t".into(), artist: "a".into(), art: None, art_size: (0, 0), playing: true }),
             screen: screen.then(|| ("Screen time · 3 h 40 min".into(), "Today · VS Code 1 h 50 min".into())),
@@ -3210,6 +3506,16 @@ mod tests {
         p.wheel(0, -1);
         assert_eq!(p.h, 23);
         assert_eq!(p.total_ms(), (23 * 3600 + 60 + 59) * 1000);
+    }
+
+    #[test]
+    fn every_dhikrs_card_fits_a_small_screen() {
+        use crate::activities::sakinah::AdhkarSet;
+        for d in [AdhkarSet::Morning, AdhkarSet::Evening].into_iter().flat_map(crate::activities::sakinah_adhkar::adhkar) {
+            let c = AdhkarCard { rtl: false, title: String::new(), sub: String::new(), arabic: d.arabic.into(), english: Some(d.english.into()), source: String::new(), back: None, skip: None, say: None, close: None };
+            // 1080 pixels at 175 %, less the taskbar and the gap over it.
+            assert!(adhkar_height_dip(&c) <= 560.0, "{} {}", adhkar_height_dip(&c), d.source.0);
+        }
     }
 
     #[test]
