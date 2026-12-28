@@ -734,7 +734,21 @@ export component SideItem inherits Rectangle {
     in property <bool> current;
     in property <bool> live;
     in property <bool> off;
+    /// Bumped to ask the current row to show itself.
+    in property <int> ping;
     callback clicked;
+    /// This row is now the current one: the list scrolls to it.
+    callback reveal;
+    changed current => {
+        if root.current {
+            root.reveal();
+        }
+    }
+    changed ping => {
+        if root.current {
+            root.reveal();
+        }
+    }
     height: 38px;
     border-radius: 9px;
     background: current ? Theme.sel : t.has-hover ? Theme.hov : transparent;

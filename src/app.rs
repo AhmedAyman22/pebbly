@@ -446,6 +446,9 @@ fn quiet_now() -> bool {
     s.quiet_on && s.quiet_at(((unix_now() + tz_offset_s()).rem_euclid(86_400) / 60) as u32)
 }
 
+/// The settings window's App notifications page.
+const API_PAGE: u8 = 21;
+
 fn unix_now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
@@ -4997,7 +5000,11 @@ impl App {
             // A right-click on the pill opens the settings of what it shows; the tray keeps the menu.
             UiEvent::Pill(PillEvent::RightClick) => {
                 let page = self.front_kind().map(|kind| match kind {
-                    ActivityKind::Live(key) if self.live.get(key).and_then(|i| i.app.as_ref()).is_some_and(|a| a.owner == github::OWNER) => github::SETTINGS_PAGE,
+                    ActivityKind::Live(key) => match self.live.get(key).and_then(|i| i.app.as_ref()) {
+                        Some(a) if a.owner == github::OWNER => github::SETTINGS_PAGE,
+                        Some(_) => API_PAGE,
+                        None => settings_page_for(kind),
+                    },
                     kind => settings_page_for(kind),
                 });
                 open_settings_at(page);

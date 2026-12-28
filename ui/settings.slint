@@ -16,7 +16,10 @@ import {
     AppearanceBody, AppearanceInspector, GeneralBody, GeneralInspector, MediaBody, MediaInspector, TimerBody, TimerInspector,
     BudsBody, BudsInspector, MatchBody, MatchInspector, FullscreenBody, FullscreenInspector, AboutBody, AboutInspector,
     SystemBody, SystemInspector, GamesBody, GamesInspector, WellbeingBody, WellbeingInspector,
-    SakinahBody, SakinahInspector, JiraBody, JiraInspector, MailBody, MailInspector, GithubBody, GithubInspector, FeaturesBody, FeaturesInspector
+    SakinahBody, SakinahInspector, JiraBody, JiraInspector, MailBody, MailInspector, GithubBody, GithubInspector, FeaturesBody, FeaturesInspector,
+    CalendarBody, CalendarInspector, WeatherBody, WeatherInspector, BriefBody, BriefInspector,
+    ClaudeBody, ClaudeInspector, FilesBody, FilesInspector, NotificationsBody, NotificationsInspector,
+    HeadphonesBody, HeadphonesInspector, SpotifyBody, SpotifyInspector, RemindersBody, RemindersInspector
 } from "pages.slint";
 
 /// Pebbly's mark: a pill with the accent dot.
@@ -191,6 +194,26 @@ export component SettingsWindow inherits Window {
     property <int> focus-serial: Ui.focus-serial;
     changed focus-serial => { search.focus(); }
 
+    /// The pages' names (settings_ui.rs PAGES).
+    property <[string]> names: ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah", "Jira", "Gmail", "GitHub", "Calendar", "Weather", "Now Brief", "Claude Code", "Files", "App notifications", "Headphones", "Spotify", "Reminders"];
+
+    /// Scrolls the list panel so a row of it shows.
+    function show-row(y: length, h: length) {
+        if y + side.content-y < 0px {
+            // The first rows bring their group's name along.
+            side.content-y = y < 60px ? 0px : -y;
+        } else if y + h + side.content-y > side.height {
+            side.content-y = side.height - y - h;
+        }
+    }
+    /// Once the window is laid out, the row of the page it opened on.
+    property <int> side-ping;
+    Timer {
+        interval: 60ms;
+        running: root.side-ping == 0;
+        triggered => { root.side-ping = 1; }
+    }
+
     function go(p: int) {
         Store.page = p;
         root.clear();
@@ -300,121 +323,83 @@ export component SettingsWindow inherits Window {
                             }
                         }
                         Rectangle { height: 6px; }
-                        SideLabel {
-                            title: "Settings";
-                            count: "3";
+                        side := Flickable {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                spacing: 2px;
+                                alignment: start;
+                                SideLabel {
+                                    title: "Settings";
+                                    count: "4";
+                                }
+                                for p in [
+                                    { title: "Features", glyph: "\u{E71D}", page: 11, off: false },
+                                    { title: "Appearance", glyph: "\u{E790}", page: 0, off: false },
+                                    { title: "General", glyph: "\u{E713}", page: 1, off: false },
+                                    { title: "Full screen", glyph: "\u{E740}", page: 6, off: !Store.fullscreen-hide },
+                                ]: SideItem {
+                                    title: p.title;
+                                    glyph: p.glyph;
+                                    light: true;
+                                    off: p.off;
+                                    current: Store.page == p.page;
+                                    ping: root.side-ping;
+                                    clicked => { root.go(p.page); }
+                                    reveal => { root.show-row(self.y, self.height); }
+                                }
+                                SideLabel {
+                                    title: "Integrations";
+                                    count: "7";
+                                }
+                                for p in [
+                                    { title: "Spotify", glyph: "\u{E8D6}", page: 23, off: !Store.spotify-on },
+                                    { title: "Calendar", glyph: "\u{E787}", page: 16, off: !Store.calendar-on },
+                                    { title: "Gmail", glyph: "\u{E715}", page: 14, off: !Store.mail-on },
+                                    { title: "GitHub", glyph: "\u{E943}", page: 15, off: !Store.github-on },
+                                    { title: "Jira", glyph: "\u{E73A}", page: 13, off: !Store.jira-on },
+                                    { title: "Claude Code", glyph: "\u{E945}", page: 19, off: !Store.question-on && !Store.live-on },
+                                    { title: "App notifications", glyph: "\u{E8BD}", page: 21, off: !Store.api-on },
+                                ]: SideItem {
+                                    title: p.title;
+                                    glyph: p.glyph;
+                                    off: p.off;
+                                    current: Store.page == p.page;
+                                    ping: root.side-ping;
+                                    clicked => { root.go(p.page); }
+                                    reveal => { root.show-row(self.y, self.height); }
+                                }
+                                SideLabel {
+                                    title: "Activities";
+                                    count: "13";
+                                }
+                                for p in [
+                                    { title: "Media", glyph: "\u{E768}", page: 2, off: !Store.media-on },
+                                    { title: "Timer", glyph: "\u{E823}", page: 3, off: !Store.timer-on && !Store.stopwatch-on },
+                                    { title: "Reminders", glyph: "\u{EA8F}", page: 24, off: !Store.reminders-on },
+                                    { title: "Now Brief", glyph: "\u{E706}", page: 18, off: !Store.brief-morning && !Store.away-summary },
+                                    { title: "Weather", glyph: "\u{E753}", page: 17, off: !Store.weather-on && !Store.idle-clock },
+                                    { title: "Sakinah", glyph: "\u{E708}", page: 12, off: !Store.sakinah-on },
+                                    { title: "Live match", glyph: "", page: 5, off: !Store.match-on },
+                                    { title: "Files", glyph: "\u{E7B8}", page: 20, off: !Store.shelf-on && !Store.capture-moment && !Store.transfer-on },
+                                    { title: "Games", glyph: "\u{E7FC}", page: 9, off: !Store.games-steam && !Store.games-epic && !Store.island-on },
+                                    { title: "Galaxy Buds", glyph: "\u{E7F6}", page: 4, off: !Store.buds-on },
+                                    { title: "Headphones", glyph: "\u{E702}", page: 22, off: !Store.headsets-on },
+                                    { title: "Digital Wellbeing", glyph: "\u{E95E}", page: 10, off: !Store.wellbeing-on },
+                                    { title: "System", glyph: "\u{E770}", page: 8, off: !Store.volume-moment && !Store.power-moment && !Store.privacy-on },
+                                ]: SideItem {
+                                    title: p.title;
+                                    glyph: p.glyph;
+                                    ball: p.page == 5;
+                                    live: p.page == 2 && Store.media-live;
+                                    off: p.off;
+                                    current: Store.page == p.page;
+                                    ping: root.side-ping;
+                                    clicked => { root.go(p.page); }
+                                    reveal => { root.show-row(self.y, self.height); }
+                                }
+                            }
                         }
-                        SideItem {
-                            title: "Features";
-                            glyph: "\u{E71D}";
-                            light: true;
-                            current: Store.page == 11;
-                            clicked => { root.go(11); }
-                        }
-                        SideItem {
-                            title: "Appearance";
-                            glyph: "\u{E790}";
-                            light: true;
-                            current: Store.page == 0;
-                            clicked => { root.go(0); }
-                        }
-                        SideItem {
-                            title: "General";
-                            glyph: "\u{E713}";
-                            light: true;
-                            current: Store.page == 1;
-                            clicked => { root.go(1); }
-                        }
-                        SideLabel {
-                            title: "Activities";
-                            count: "12";
-                        }
-                        SideItem {
-                            title: "Media";
-                            glyph: "\u{E8D6}";
-                            current: Store.page == 2;
-                            live: Store.media-live;
-                            off: !Store.media-on;
-                            clicked => { root.go(2); }
-                        }
-                        SideItem {
-                            title: "Timer";
-                            glyph: "\u{E823}";
-                            current: Store.page == 3;
-                            off: !Store.timer-on && !Store.stopwatch-on && !Store.reminders-on;
-                            clicked => { root.go(3); }
-                        }
-                        SideItem {
-                            title: "Galaxy Buds";
-                            glyph: "\u{E7F6}";
-                            current: Store.page == 4;
-                            off: !Store.buds-on;
-                            clicked => { root.go(4); }
-                        }
-                        SideItem {
-                            title: "Live match";
-                            ball: true;
-                            current: Store.page == 5;
-                            off: !Store.match-on;
-                            clicked => { root.go(5); }
-                        }
-                        SideItem {
-                            title: "System";
-                            glyph: "\u{E770}";
-                            current: Store.page == 8;
-                            off: !Store.volume-moment && !Store.power-moment && !Store.privacy-on && !Store.headsets-on;
-                            clicked => { root.go(8); }
-                        }
-                        SideItem {
-                            title: "Full screen";
-                            glyph: "\u{E740}";
-                            current: Store.page == 6;
-                            off: !Store.fullscreen-hide;
-                            clicked => { root.go(6); }
-                        }
-                        SideItem {
-                            title: "Digital Wellbeing";
-                            glyph: "\u{E95E}";
-                            current: Store.page == 10;
-                            off: !Store.wellbeing-on;
-                            clicked => { root.go(10); }
-                        }
-                        SideItem {
-                            title: "Sakinah";
-                            glyph: "\u{E708}";
-                            current: Store.page == 12;
-                            off: !Store.sakinah-on;
-                            clicked => { root.go(12); }
-                        }
-                        SideItem {
-                            title: "Jira";
-                            glyph: "\u{E73A}";
-                            current: Store.page == 13;
-                            off: !Store.jira-on;
-                            clicked => { root.go(13); }
-                        }
-                        SideItem {
-                            title: "Gmail";
-                            glyph: "\u{E715}";
-                            current: Store.page == 14;
-                            off: !Store.mail-on;
-                            clicked => { root.go(14); }
-                        }
-                        SideItem {
-                            title: "GitHub";
-                            glyph: "\u{E943}";
-                            current: Store.page == 15;
-                            off: !Store.github-on;
-                            clicked => { root.go(15); }
-                        }
-                        SideItem {
-                            title: "Games";
-                            glyph: "\u{E7FC}";
-                            current: Store.page == 9;
-                            off: !Store.games-steam && !Store.games-epic && !Store.island-on;
-                            clicked => { root.go(9); }
-                        }
-                        Rectangle { vertical-stretch: 1; }
+                        Rectangle { height: 6px; }
                         SideItem {
                             title: "About";
                             glyph: "\u{E946}";
@@ -558,6 +543,15 @@ export component SettingsWindow inherits Window {
                                 if !root.searching && Store.page == 13: JiraBody { }
                                 if !root.searching && Store.page == 14: MailBody { }
                                 if !root.searching && Store.page == 15: GithubBody { }
+                                if !root.searching && Store.page == 16: CalendarBody { }
+                                if !root.searching && Store.page == 17: WeatherBody { }
+                                if !root.searching && Store.page == 18: BriefBody { }
+                                if !root.searching && Store.page == 19: ClaudeBody { }
+                                if !root.searching && Store.page == 20: FilesBody { }
+                                if !root.searching && Store.page == 21: NotificationsBody { }
+                                if !root.searching && Store.page == 22: HeadphonesBody { }
+                                if !root.searching && Store.page == 23: SpotifyBody { }
+                                if !root.searching && Store.page == 24: RemindersBody { }
                             }
                         }
                     }
@@ -717,17 +711,16 @@ export component SettingsWindow inherits Window {
                         cross-axis-alignment: center;
                         // The page's name and the undo / file pill right after it take what the caption buttons
                         // leave: a long name elides, a short one leaves the room after the pill. The caption
-                        // buttons keep the same place on every page. 88 px are left for the name, the longest
-                        // (Galaxy Buds) is 86.
+                        // buttons keep the same place on every page. 88 px are left for the name:
+                        // a longer one is set a little smaller.
                         HorizontalLayout {
                             horizontal-stretch: 1;
                             alignment: start;
                             spacing: 8px;
                             cross-axis-alignment: center;
                             Text {
-                                text: Store.page == 0 ? "Appearance" : Store.page == 1 ? "General" : Store.page == 2 ? "Media" : Store.page == 3 ? "Timer"
-                                    : Store.page == 4 ? "Galaxy Buds" : Store.page == 5 ? "Live match" : Store.page == 6 ? "Full screen" : Store.page == 7 ? "About" : Store.page == 9 ? "Games" : Store.page == 10 ? "Digital Wellbeing" : Store.page == 11 ? "Features" : Store.page == 12 ? "Sakinah" : Store.page == 13 ? "Jira" : Store.page == 14 ? "Gmail" : Store.page == 15 ? "GitHub" : "System";
-                                font-size: 14.5px;
+                                text: root.names[Store.page];
+                                font-size: self.text.character-count > 9 ? 13.5px : 14.5px;
                                 font-weight: 600;
                                 color: Theme.strong;
                                 vertical-alignment: center;
@@ -804,6 +797,15 @@ export component SettingsWindow inherits Window {
                             if Store.page == 13: JiraInspector { }
                             if Store.page == 14: MailInspector { }
                             if Store.page == 15: GithubInspector { }
+                            if Store.page == 16: CalendarInspector { }
+                            if Store.page == 17: WeatherInspector { }
+                            if Store.page == 18: BriefInspector { }
+                            if Store.page == 19: ClaudeInspector { }
+                            if Store.page == 20: FilesInspector { }
+                            if Store.page == 21: NotificationsInspector { }
+                            if Store.page == 22: HeadphonesInspector { }
+                            if Store.page == 23: SpotifyInspector { }
+                            if Store.page == 24: RemindersInspector { }
                         }
                     }
                 }

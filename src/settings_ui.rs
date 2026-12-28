@@ -5,8 +5,8 @@
 use crate::activities::buds::Paired;
 use crate::settings::BudsDevice;
 
-/// Sidebar order; `SearchHit::page` and the window's `Store.page` index this.
-pub const PAGES: [&str; 16] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah", "Jira", "Gmail", "GitHub"];
+/// Every page, by its number (the sidebar groups them its own way): `SearchHit::page` and the window's `Store.page` index this.
+pub const PAGES: [&str; 25] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah", "Jira", "Gmail", "GitHub", "Calendar", "Weather", "Now Brief", "Claude Code", "Files", "App notifications", "Headphones", "Spotify", "Reminders"];
 
 /// One searchable row: page, row key (the window scrolls to it), section, title, description,
 /// extra words people might type.
@@ -42,8 +42,8 @@ pub const INDEX: &[Entry] = &[
     e(0, "marquee-speed", "Motion", "Scroll speed", "How fast the title scrolls", "scroll speed ticker"),
     e(1, "autostart", "Startup", "Start with Windows", "Pebbly starts by itself when you sign in", "startup boot launch automatic sign in"),
     e(1, "hotkey", "Shortcut and tray", "Picker shortcut", "Opens the timer picker", "keyboard key hotkey win alt"),
-    e(1, "question-on", "Shortcut and tray", "Ask Claude", "The question card, by the shortcut, the tray or Ctrl and a click on the pill", "claude question ask ai assistant disable"),
-    e(1, "question-hotkey", "Shortcut and tray", "Ask Claude shortcut", "Opens a text box on the card, the answer flows in from Claude Code; Ctrl and a click on the pill opens it too", "claude question ask ai assistant shortcut spotlight"),
+    e(19, "question-on", "Ask Claude", "Ask Claude", "The question card, by the shortcut, the tray or Ctrl and a click on the pill", "claude question ask ai assistant disable"),
+    e(19, "question-hotkey", "Ask Claude", "Ask Claude shortcut", "Opens a text box on the card, the answer flows in from Claude Code; Ctrl and a click on the pill opens it too", "claude question ask ai assistant shortcut spotlight"),
     e(1, "tray-click", "Shortcut and tray", "Left click on the tray icon", "The timer picker or the settings", "tray icon notification area"),
     e(1, "close-on-leave", "Card and interaction", "Close the card when the mouse leaves", "The card closes when the mouse moves away", "close mouse hover"),
     e(1, "leave-ms", "Card and interaction", "Close delay", "How long the card waits to close after the mouse leaves", "delay time close"),
@@ -60,14 +60,14 @@ pub const INDEX: &[Entry] = &[
     e(2, "middle-click", "Behavior", "Middle-click to play/pause", "The middle mouse button over the media pill", "middle click mouse pause"),
     e(2, "paused-keep", "Behavior", "How long it stays in the pill when paused", "Then the pill goes; it comes back when it plays", "pause stay time linger"),
     e(2, "apps", "Apps", "Apps", "Media apps to show in the pill", "spotify brave chrome hide app"),
-    e(2, "spotify-id", "Spotify", "Your own Spotify ID", "For the heart, queue, search, shuffle, repeat and volume when Pebbly's shared Spotify app has no room for you", "spotify client id developer app connect login premium account"),
+    e(23, "spotify-id", "Spotify", "Your own Spotify ID", "For the heart, queue, search, shuffle, repeat and volume when Pebbly's shared Spotify app has no room for you", "spotify client id developer app connect login premium account"),
     e(2, "devices", "Sound output picker", "Sound output picker", "Devices shown on the media card's output page", "speakers headphones output device sound"),
-    e(2, "spotify-on", "Media", "Spotify controls", "The heart, the queue, the volume, shuffle and repeat, through your Spotify account; when off, Spotify is a player like any other", "spotify heart like liked queue volume shuffle repeat sign in login account"),
-    e(2, "spotify-sign-out", "Media", "Sign out of Spotify", "Deletes the login kept on this PC", "spotify logout log out sign out disconnect account"),
+    e(23, "spotify-on", "Spotify", "Spotify controls", "The heart, the queue, the volume, shuffle and repeat, through your Spotify account; when off, Spotify is a player like any other", "spotify heart like liked queue volume shuffle repeat sign in login account"),
+    e(23, "spotify-sign-out", "Spotify", "Sign out of Spotify", "Deletes the login kept on this PC", "spotify logout log out sign out disconnect account"),
     e(3, "timer-on", "Timer", "Timer", "Counts down; an alarm when time's up", "countdown timer"),
     e(3, "stopwatch-on", "Timer", "Stopwatch", "Counts up, with laps", "stopwatch laps"),
-    e(3, "reminders-on", "Reminders", "Quick reminders", "Type \"call Omar at 5\" and the pill reminds you; when off, the ones waiting are kept but don't ring", "reminder remind note todo task alarm"),
-    e(3, "reminder-hotkey", "Reminders", "Reminder shortcut", "Opens the card a reminder is typed into", "reminder remind keyboard key hotkey win alt"),
+    e(24, "reminders-on", "Reminders", "Quick reminders", "Type \"call Omar at 5\" and the pill reminds you; when off, the ones waiting are kept but don't ring", "reminder remind note todo task alarm"),
+    e(24, "reminder-hotkey", "Reminders", "Reminder shortcut", "Opens the card a reminder is typed into", "reminder remind keyboard key hotkey win alt"),
     e(3, "sound", "When time's up", "Alarm sound", "Windows' alarm and ring sounds", "alarm ring chime sound"),
     e(3, "done-card", "When time's up", "Open the card", "The card opens by itself when time's up", "card open finish"),
     e(3, "add-minutes", "When time's up", "Add button", "On a finished timer's card", "add minute extend"),
@@ -98,32 +98,32 @@ pub const INDEX: &[Entry] = &[
     e(8, "power-moment", "Charging", "Show charging", "The pill comes forward for a moment when the charger is plugged in and when the battery is low", "charging battery power adapter plug laptop"),
     e(8, "power-low", "Charging", "Low battery", "Warns once when the laptop's battery drops below this", "low battery warning percent"),
     e(8, "privacy-on", "Microphone / camera", "Microphone and camera use", "In the pill, with the app's name, while an app uses the microphone or camera", "microphone camera privacy webcam recording discord zoom"),
-    e(8, "live-on", "Live activities", "Live activities", "pebbly.exe push and Claude Code's hooks show an activity in the pill", "claude script live activity hook push build"),
-    e(8, "capture-moment", "Screenshots", "Show screenshots", "A moment in the pill when ShareX or the Snipping Tool saves a new image; you can drag it out", "screenshot sharex snip snipping crop capture"),
-    e(8, "shelf-on", "Shelf", "Keep dropped files", "Files dropped on the pill wait on the shelf; when off, the pill takes no drops", "shelf drop drag files keep"),
-    e(8, "transfer-on", "File copies", "Copy progress", "While Explorer copies, moves or deletes, the percent and the time left in the pill; even with its window minimised", "copy move delete file progress explorer percent time left"),
-    e(8, "capture-to-shelf", "Screenshots", "Add screenshots to the shelf", "New images land on the shelf, to drag and drop later", "screenshot shelf sharex"),
-    e(8, "claude-ask", "Live activities", "Claude permissions", "When Claude asks for permission, its card shows Allow / Deny", "claude permission approve deny hook"),
-    e(8, "claude-ask-wait", "Live activities", "Waiting for permission", "The card waits this long for an answer, then Claude asks in its own window", "claude permission wait time seconds timeout"),
-    e(8, "api-on", "App notifications", "App notifications", "Other apps can show notifications in the pill through 127.0.0.1:20034; you're asked first", "api notification app permission http localhost 20034 developer docs"),
-    e(8, "api-apps", "App notifications", "Allowed apps", "Your answers when they asked; click: allow / block", "api app allow block mute list"),
-    e(8, "headsets-on", "Other headphones", "Show other headphones", "Bluetooth headphones other than Galaxy Buds, with their battery", "headphones bluetooth battery sony airpods jbl"),
-    e(8, "brief-morning", "Now Brief", "Morning Now Brief", "A good-morning card at the day's first unlock: weather, your day, matches, music", "brief morning summary good morning card lock"),
-    e(8, "brief-morning", "Now Brief", "Morning Now Brief", "A good-morning card at the day's first unlock: weather, matches, music", "brief morning summary good morning card lock"),
-    e(8, "calendar-on", "Next meeting", "Next meeting", "A countdown to your next meeting from Google Calendar, with a Join button", "google calendar meeting meet zoom teams join countdown event agenda ical ics outlook"),
-    e(8, "calendar-link", "Next meeting", "Calendar link", "Your calendar's secret address in iCal format; more than one can be added", "google calendar add connect secret address ical ics outlook icloud"),
-    e(8, "calendar-before", "Next meeting", "Meeting heads-up", "A moment in the pill some minutes before a meeting", "meeting reminder before minutes early"),
-    e(8, "calendar-open-card", "Next meeting", "Open the meeting's card", "A minute before it starts, with Join", "meeting card join open start"),
-    e(8, "calendar-links-only", "Next meeting", "Only online meetings", "Passes over meetings without a link to join", "meeting online link zoom meet teams"),
-    e(8, "calendar-in-brief", "Next meeting", "Meetings in Now Brief", "How many meetings today, and the next one, on the morning card", "brief morning summary meetings today"),
-    e(8, "brief-name", "Now Brief", "Your name in the greeting", "When empty, the name on your Windows account", "name greeting good morning brief"),
-    e(8, "away-summary", "Now Brief", "While you were away", "On unlocking, what happened while it was locked: a moment in the pill and a list: Claude, goals, rain, downloads", "away lock missed summary what happened claude goal rain download"),
-    e(8, "idle-clock", "Clock and weather", "Clock and weather when idle", "The pill stays when nothing's on, showing the time, date and weather", "clock time date weather idle"),
-    e(8, "weather-on", "Clock and weather", "Weather", "The forecast and its warnings; when off, neither the forecast nor your location is asked for", "weather forecast rain temperature location disable"),
-    e(8, "weather-in-stack", "Clock and weather", "Always show the weather", "With other activities on, the weather waits at the back of the stack", "weather stack back always"),
-    e(8, "weather-effects", "Clock and weather", "Weather effects", "Snow, rain, sun and stars move behind the weather", "effects animation snow rain sun stars storm fog cloud"),
-    e(8, "rain-moment", "Clock and weather", "Rain warning", "The pill comes forward for a moment before rain or snow starts where you are", "rain snow precipitation warning umbrella weather"),
-    e(8, "weather-alerts", "Clock and weather", "Weather alerts", "The pill comes forward for a moment before storms, strong wind, extreme heat, frost and poor air quality", "storm lightning thunder wind gust heat hot temperature frost ice pollution air quality aqi warning"),
+    e(19, "live-on", "Live activities", "Live activities", "pebbly.exe push and Claude Code's hooks show an activity in the pill", "claude script live activity hook push build"),
+    e(20, "capture-moment", "Screenshots", "Show screenshots", "A moment in the pill when ShareX or the Snipping Tool saves a new image; you can drag it out", "screenshot sharex snip snipping crop capture"),
+    e(20, "shelf-on", "Shelf", "Keep dropped files", "Files dropped on the pill wait on the shelf; when off, the pill takes no drops", "shelf drop drag files keep"),
+    e(20, "transfer-on", "File copies", "Copy progress", "While Explorer copies, moves or deletes, the percent and the time left in the pill; even with its window minimised", "copy move delete file progress explorer percent time left"),
+    e(20, "capture-to-shelf", "Screenshots", "Add screenshots to the shelf", "New images land on the shelf, to drag and drop later", "screenshot shelf sharex"),
+    e(19, "claude-ask", "Live activities", "Claude permissions", "When Claude asks for permission, its card shows Allow / Deny", "claude permission approve deny hook"),
+    e(19, "claude-ask-wait", "Live activities", "Waiting for permission", "The card waits this long for an answer, then Claude asks in its own window", "claude permission wait time seconds timeout"),
+    e(21, "api-on", "App notifications", "App notifications", "Other apps can show notifications in the pill through 127.0.0.1:20034; you're asked first", "api notification app permission http localhost 20034 developer docs"),
+    e(21, "api-apps", "App notifications", "Allowed apps", "Your answers when they asked; click: allow / block", "api app allow block mute list"),
+    e(22, "headsets-on", "Other headphones", "Show other headphones", "Bluetooth headphones other than Galaxy Buds, with their battery", "headphones bluetooth battery sony airpods jbl"),
+    e(18, "brief-morning", "Now Brief", "Morning Now Brief", "A good-morning card at the day's first unlock: weather, your day, matches, music", "brief morning summary good morning card lock"),
+    e(18, "brief-morning", "Now Brief", "Morning Now Brief", "A good-morning card at the day's first unlock: weather, matches, music", "brief morning summary good morning card lock"),
+    e(16, "calendar-on", "Next meeting", "Next meeting", "A countdown to your next meeting from Google Calendar, with a Join button", "google calendar meeting meet zoom teams join countdown event agenda ical ics outlook"),
+    e(16, "calendar-link", "Next meeting", "Calendar link", "Your calendar's secret address in iCal format; more than one can be added", "google calendar add connect secret address ical ics outlook icloud"),
+    e(16, "calendar-before", "Next meeting", "Meeting heads-up", "A moment in the pill some minutes before a meeting", "meeting reminder before minutes early"),
+    e(16, "calendar-open-card", "Next meeting", "Open the meeting's card", "A minute before it starts, with Join", "meeting card join open start"),
+    e(16, "calendar-links-only", "Next meeting", "Only online meetings", "Passes over meetings without a link to join", "meeting online link zoom meet teams"),
+    e(16, "calendar-in-brief", "Next meeting", "Meetings in Now Brief", "How many meetings today, and the next one, on the morning card", "brief morning summary meetings today"),
+    e(18, "brief-name", "Now Brief", "Your name in the greeting", "When empty, the name on your Windows account", "name greeting good morning brief"),
+    e(18, "away-summary", "Now Brief", "While you were away", "On unlocking, what happened while it was locked: a moment in the pill and a list: Claude, goals, rain, downloads", "away lock missed summary what happened claude goal rain download"),
+    e(17, "idle-clock", "Clock and weather", "Clock and weather when idle", "The pill stays when nothing's on, showing the time, date and weather", "clock time date weather idle"),
+    e(17, "weather-on", "Clock and weather", "Weather", "The forecast and its warnings; when off, neither the forecast nor your location is asked for", "weather forecast rain temperature location disable"),
+    e(17, "weather-in-stack", "Clock and weather", "Always show the weather", "With other activities on, the weather waits at the back of the stack", "weather stack back always"),
+    e(17, "weather-effects", "Clock and weather", "Weather effects", "Snow, rain, sun and stars move behind the weather", "effects animation snow rain sun stars storm fog cloud"),
+    e(17, "rain-moment", "Clock and weather", "Rain warning", "The pill comes forward for a moment before rain or snow starts where you are", "rain snow precipitation warning umbrella weather"),
+    e(17, "weather-alerts", "Clock and weather", "Weather alerts", "The pill comes forward for a moment before storms, strong wind, extreme heat, frost and poor air quality", "storm lightning thunder wind gust heat hot temperature frost ice pollution air quality aqi warning"),
     e(9, "games-downloads", "In the pill", "Downloads", "Progress, speed and pause on Steam and Epic; Updated when done", "download update updated steam epic game"),
     e(9, "games-playtime", "In the pill", "Play time", "In the pill while a game runs; when it closes, how long you played", "game time played playing fortnite steam epic"),
     e(9, "island-on", "Full screen", "In-game island", "In full screen, urgent moments like a goal, Claude's permission or a finished timer show at the top for a few seconds; clicks pass through", "in-game island full screen top notification goal claude timer dynamic island"),
@@ -132,9 +132,9 @@ pub const INDEX: &[Entry] = &[
     e(10, "wellbeing-on", "Digital Wellbeing", "Screen time", "How long each app was in front; it stays on this PC", "screen time digital wellbeing usage app"),
     e(10, "wellbeing-in-brief", "Digital Wellbeing", "Show in Now Brief", "Yesterday's or today's screen time in the Brief", "brief screen time morning"),
     e(10, "wellbeing-limits", "Limits", "App limits", "A moment in the pill when an app passes its daily limit", "limit time warning discord game break"),
-    e(10, "music-week", "Music", "The week's music", "The tracks and artists played most; counted on this PC, nothing goes online", "music song artist weekly summary wrapped spotify most played"),
-    e(8, "weather-locate", "Clock and weather", "Use my location", "Without a picked city, the weather where the PC is; the location from Windows, the place's name from OpenStreetMap", "location automatic place where gps"),
-    e(8, "weather-city", "Clock and weather", "City for the weather", "The temperature and sky are this city's; the data comes from Open-Meteo", "city location weather temperature degrees"),
+    e(2, "music-week", "Music", "The week's music", "The tracks and artists played most; counted on this PC, nothing goes online", "music song artist weekly summary wrapped spotify most played"),
+    e(17, "weather-locate", "Clock and weather", "Use my location", "Without a picked city, the weather where the PC is; the location from Windows, the place's name from OpenStreetMap", "location automatic place where gps"),
+    e(17, "weather-city", "Clock and weather", "City for the weather", "The temperature and sky are this city's; the data comes from Open-Meteo", "city location weather temperature degrees"),
     e(11, "profile", "Profile", "Profile", "Work, Gaming and Minimal keep their own switches; also in the tray menu", "profile mode work gaming minimal preset switch"),
     e(11, "quiet", "Quiet hours", "Quiet hours", "No pop-ups or sounds between the times you choose", "quiet hours do not disturb dnd night silent mute sleep"),
     e(11, "features", "Features", "Turn features on or off", "Every feature's switch in one list", "feature switch toggle enable disable on off everything all"),
@@ -213,7 +213,8 @@ pub fn search(query: &str) -> Vec<SearchHit> {
             Some((score, SearchHit { page: x.page, row: x.row, section: x.section, title: shown, path, desc: x.desc, mark_start, mark_len }))
         })
         .collect();
-    scored.sort_by_key(|(score, h)| (std::cmp::Reverse(*score), h.page));
+    // Alike ones stay in the index's order (stable), not their pages' numbers.
+    scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
     scored.into_iter().map(|(_, h)| h).collect()
 }
 
@@ -387,7 +388,7 @@ mod tests {
     #[test]
     fn search_finds_the_app_api() {
         for q in ["api", "notification", "20034", "developer"] {
-            assert!(search(q).iter().any(|h| h.row == "api-on" && h.page == 8), "{q}");
+            assert!(search(q).iter().any(|h| h.row == "api-on" && h.page == 21), "{q}");
         }
         assert!(search("allowed").iter().any(|h| h.row == "api-apps"));
         assert!(search("notifications").iter().any(|h| h.row == "api-on" && h.title == "App notifications"));
@@ -423,7 +424,7 @@ mod tests {
         assert!(rows("full screen", 9).contains(&"island-on"), "{:?}", rows("full screen", 9));
         assert!(rows("screen time", 10).contains(&"wellbeing-on"), "{:?}", rows("screen time", 10));
         assert!(rows("limit", 10).contains(&"wellbeing-limits"), "{:?}", rows("limit", 10));
-        assert_eq!(LAST_PAGE, 15);
+        assert_eq!(LAST_PAGE, 24);
     }
 
     #[test]
@@ -439,6 +440,17 @@ mod tests {
             assert!(search(q).iter().any(|h| h.row == row && h.page == 14), "{q}");
         }
         assert_eq!(PAGES[14], "Gmail");
+    }
+
+    #[test]
+    fn every_page_but_none_twice_is_found() {
+        for (page, name) in PAGES.iter().enumerate() {
+            assert!(INDEX.iter().any(|x| x.page as usize == page), "{name} has nothing to search for");
+            assert_eq!(PAGES.iter().filter(|n| *n == name).count(), 1, "{name}");
+        }
+        for (q, page) in [("meeting", "Calendar"), ("shelf", "Files"), ("permission", "Claude Code"), ("spotify id", "Spotify"), ("remind", "Reminders"), ("headphones", "Headphones")] {
+            assert!(search(q).iter().any(|h| PAGES[h.page as usize] == page), "{q}");
+        }
     }
 
     #[test]
@@ -490,9 +502,9 @@ mod tests {
         assert!(rows("volume", 8).contains(&"volume-moment"), "{:?}", rows("volume", 8));
         assert!(rows("microphone", 8).contains(&"privacy-on"), "{:?}", rows("microphone", 8));
         assert!(rows("camera", 8).contains(&"privacy-on"), "{:?}", rows("camera", 8));
-        assert!(rows("headphones", 8).contains(&"headsets-on"), "{:?}", rows("headphones", 8));
-        assert!(rows("claude", 8).contains(&"live-on"), "{:?}", rows("claude", 8));
-        assert!(rows("script", 8).contains(&"live-on"), "{:?}", rows("script", 8));
+        assert!(rows("headphones", 22).contains(&"headsets-on"), "{:?}", rows("headphones", 22));
+        assert!(rows("claude", 19).contains(&"live-on"), "{:?}", rows("claude", 19));
+        assert!(rows("script", 19).contains(&"live-on"), "{:?}", rows("script", 19));
         assert!(rows("lyrics", 2).contains(&"media-lyrics"), "{:?}", rows("lyrics", 2));
         assert!(rows("wave", 2).contains(&"media-waveform"), "{:?}", rows("wave", 2));
         // Every entry's page has a name (the hit's path is "System › Charging").
@@ -502,24 +514,24 @@ mod tests {
 
     #[test]
     fn search_finds_the_brief() {
-        let rows = |q: &str| search(q).into_iter().filter(|h| h.page == 8).map(|h| h.row).collect::<Vec<_>>();
+        let rows = |q: &str| search(q).into_iter().filter(|h| h.page == 18).map(|h| h.row).collect::<Vec<_>>();
         for q in ["brief", "morning", "good morning", "summary"] {
             assert!(rows(q).contains(&"brief-morning"), "{q}: {:?}", rows(q));
         }
         assert!(rows("greeting").contains(&"brief-name"), "{:?}", rows("greeting"));
-        assert_eq!(search("good morning")[0].path, "System › Now Brief");
+        assert_eq!(search("good morning")[0].path, "Now Brief › Now Brief");
     }
 
     #[test]
     fn search_finds_the_clock_and_weather() {
-        let rows = |q: &str| search(q).into_iter().filter(|h| h.page == 8).map(|h| h.row).collect::<Vec<_>>();
+        let rows = |q: &str| search(q).into_iter().filter(|h| h.page == 17).map(|h| h.row).collect::<Vec<_>>();
         assert!(rows("clock").contains(&"idle-clock"), "{:?}", rows("clock"));
         assert!(rows("weather").contains(&"idle-clock"), "{:?}", rows("weather"));
         assert!(rows("city").contains(&"weather-city"), "{:?}", rows("city"));
         assert!(rows("temperature").contains(&"weather-city"), "{:?}", rows("temperature"));
         assert!(rows("rain").contains(&"rain-moment"), "{:?}", rows("rain"));
         assert!(rows("umbrella").contains(&"rain-moment"), "{:?}", rows("umbrella"));
-        assert_eq!(search("city")[0].path, "System › Clock and weather");
+        assert_eq!(search("city")[0].path, "Weather › Clock and weather");
         assert!(rows("effects").contains(&"weather-effects"), "{:?}", rows("effects"));
         for q in ["storm", "wind", "frost", "air quality", "warning"] {
             assert!(rows(q).contains(&"weather-alerts"), "{q}: {:?}", rows(q));

@@ -151,7 +151,7 @@ north and south, where the sun may not set or rise, they are estimates: follow y
 
 ### Next meeting
 
-Settings → System → Next meeting. Pebbly reads a calendar through its private iCal link, so there is
+Settings → Calendar. Pebbly reads a calendar through its private iCal link, so there is
 no Google sign-in: in Google Calendar on the web, open Settings, pick your calendar under
 **Settings for my calendars**, then **Integrate calendar**, and copy **Secret address in iCal
 format** into the box. Add as many as eight calendars. Some work accounts don't offer the address.
@@ -225,7 +225,7 @@ Builds are followed in the ten of those repositories pushed to last.
   quiet hours.
 - **Order in the pill** (Appearance): your own order of what comes to the front first. Urgent
   things, such as a finished timer, stay ahead.
-- **Sign out** of Spotify (Media): deletes the login kept on this PC. To take Pebbly's access away
+- **Sign out** of Spotify (Spotify page): deletes the login kept on this PC. To take Pebbly's access away
   on Spotify's side as well, remove it at [spotify.com/account/apps](https://www.spotify.com/account/apps/).
 
 ## Install
@@ -265,7 +265,7 @@ Silent uninstall: `"%LOCALAPPDATA%\Programs\Pebbly\pebbly-setup.exe" --uninstall
 | Play / pause | Middle-click the pill |
 | Switch between activities | Mouse wheel over the pill or the card |
 | Timer picker | Win+Alt+N (can be changed in Settings → General) |
-| New reminder | Win+Alt+Q (can be changed in Settings → Timer) |
+| New reminder | Win+Alt+Q (can be changed in Settings → Reminders) |
 | Ask Claude | Win+Alt+C or Ctrl-click the pill (can be changed in Settings → General) |
 | Select files on the shelf | Click a file on the card; click again to deselect it |
 | Tray menu | Now Brief, Digital Wellbeing, The week's music, Ask Claude, New reminder, Start a timer or the stopwatch, Start with Windows, Settings…, Quit; **Update: x.y.z** at the top when there's a new version, **Open the match page** and **Hide the match** during a match |
@@ -285,12 +285,12 @@ pebbly.exe push --id backup --title "Backup" --state done
 
 `--state`: `run` (the default), `wait` (waiting for the user; comes to the front for a moment),
 `done` (shows "Done" for 5 seconds), `clear` (removes it at once). An activity not updated for an
-hour goes away by itself. Settings → System → Live activities turns this off.
+hour goes away by itself. Settings → Claude Code → Live activities turns this off.
 
 **An API for apps:** other apps can show a notification or a live activity on the pill with a
 single HTTP request, with their own icon, colour and up to two buttons. The API answers only on
 this PC (`127.0.0.1:20034`) and stays off until you turn it on (**Turn on app notifications** in
-the setup, or Settings → System → App notifications). The first time an app sends a request, the
+the setup, or Settings → App notifications). The first time an app sends a request, the
 pill asks ("Wants to show notifications"); your answer is remembered. The apps you allow, and what
 they show, are your responsibility; Pebbly only shows it. For developers: [DOCS.md](DOCS.md).
 
@@ -314,7 +314,7 @@ the task list's progress, the last steps and, when the work is done, the first l
 addresses and searches it shows in full; for a file, it shows the full path while the change
 itself stays in Claude's window. Multi-line commands, questions and plan approval are answered in
 Claude's window. Both stay open; whichever answers first counts. The card waits 60 seconds
-(Settings → System → Live activities). It works in the desktop app's Code tab, the CLI and VS Code;
+(Settings → Claude Code → Live activities). It works in the desktop app's Code tab, the CLI and VS Code;
 if Pebbly moves to another folder, the hooks follow it the next time it starts.
 
 ## Updates
@@ -371,7 +371,7 @@ With **app notifications** on, Pebbly listens only on `127.0.0.1:20034` and `[::
 this PC can reach (if the port is taken, it writes the one Windows gives to
 `%LOCALAPPDATA%\Pebbly\api.json`); with them off, no port is opened. Requests from web pages, the
 network and other Windows users on this PC are refused. ShareX's screenshot folder and Windows'
-`Pictures\Screenshots` are watched (Settings → System → Screenshots). Claude Code's steps and
+`Pictures\Screenshots` are watched (Settings → Files → Screenshots). Claude Code's steps and
 permission requests show in the taskbar; keep that in mind while sharing your screen.
 
 ## Known limits

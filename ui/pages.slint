@@ -437,7 +437,7 @@ export component GeneralBody inherits VerticalLayout {
     alignment: start;
     H4 {
         title: "Shortcuts";
-        count: "2 shortcuts";
+        count: "1 shortcut";
     }
     LRow {
         title: "Timer picker";
@@ -452,20 +452,6 @@ export component GeneralBody inherits VerticalLayout {
             Keycap { key: Keys.of(Store.hotkey, 2); size: 26px; }
         }
         if Store.hotkey == 4: Tag { text: "Off"; }
-    }
-    LRow {
-        title: "Ask Claude";
-        sub: "opens the question card";
-        lead: 1;
-        glyph: "\u{E8BD}";
-        // Win+Alt+C, Win+Shift+C
-        if Store.question-on && Store.question-hotkey < 2: HorizontalLayout {
-            spacing: 4px;
-            Keycap { key: "Win"; size: 26px; }
-            Keycap { key: Store.question-hotkey == 1 ? "Shift" : "Alt"; size: 26px; }
-            Keycap { key: "C"; size: 26px; }
-        }
-        if !Store.question-on || Store.question-hotkey == 2: Tag { text: "Off"; }
     }
     LRow {
         title: "Tray icon";
@@ -551,25 +537,6 @@ export component GeneralInspector inherits VerticalLayout {
             Select {
                 options: ["Win + Alt + N", "Win + Alt + T", "Ctrl + Alt + N", "Win + Shift + N", "Off"];
                 selected <=> Store.hotkey;
-                box-width: 142px;
-                picked => { Ui.changed(); }
-            }
-        }
-        IRow {
-            label: "Ask Claude";
-            note: "A question card for Claude Code";
-            Toggle {
-                checked <=> Store.question-on;
-                toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            opacity: Store.question-on ? 1 : 0.4;
-            label: "Shortcut";
-            note: "or Ctrl-click the pill";
-            Select {
-                options: ["Win + Alt + C", "Win + Shift + C", "Off"];
-                selected <=> Store.question-hotkey;
                 box-width: 142px;
                 picked => { Ui.changed(); }
             }
@@ -701,23 +668,6 @@ export component MediaInspector inherits VerticalLayout {
                 toggled => { Ui.changed(); }
             }
         }
-        IRow {
-            opacity: Store.media-on ? 1 : 0.4;
-            label: "Spotify controls";
-            note: "Heart, queue, volume; needs a sign-in";
-            Toggle {
-                checked <=> Store.spotify-on;
-                toggled => { Ui.changed(); }
-            }
-        }
-        if Store.spotify-signed-in: IRow {
-            label: "Spotify account";
-            note: "Signed in on this PC";
-            Small {
-                text: "Sign out";
-                clicked => { Store.action("spotify-sign-out"); }
-            }
-        }
     }
     ISection {
         title: "Pill";
@@ -803,66 +753,13 @@ export component MediaInspector inherits VerticalLayout {
         }
     }
     ISection {
-        title: "Spotify";
-        property <bool> id-ok: Store.spotify-id-ok(Store.spotify-id);
+        title: "Music";
         IRow {
-            label: "Your own Spotify ID";
-            note: !parent.id-ok ? "An ID has 32 letters and digits" : Store.spotify-id == "" ? "Empty: Pebbly's shared one" : "Used instead of the shared one";
-            IconButton {
-                glyph: "\u{E711}";
-                enabled: Store.spotify-id != "";
-                clicked => {
-                    Store.spotify-id = "";
-                    Ui.changed();
-                }
-            }
-        }
-        // The name box's look, wide enough for a whole ID.
-        Rectangle {
-            height: 30px;
-            border-radius: 8px;
-            background: Theme.field;
-            border-width: 1px;
-            border-color: !parent.id-ok && !id.has-focus ? Theme.danger : id.has-focus ? Theme.acc : id-hover.has-hover ? Theme.text3 : Theme.field-edge;
-            id-hover := TouchArea {
-                mouse-cursor: text;
-                clicked => { id.focus(); }
-            }
-            if id.text == "": Text {
-                x: 10px;
-                width: parent.width - 20px;
-                height: parent.height;
-                text: "Client ID";
-                font-size: 13px;
-                color: Theme.text3;
-                vertical-alignment: center;
-            }
-            id := TextInput {
-                x: 10px;
-                width: parent.width - 20px;
-                height: parent.height;
-                font-size: 13px;
-                color: Theme.strong;
-                vertical-alignment: center;
-                single-line: true;
-                text <=> Store.spotify-id;
-                edited => { Ui.changed(); }
-            }
-        }
-        IRow {
-            label: "Spotify dashboard";
-            note: "Create your app here; needs Premium";
-            IconButton {
-                glyph: "\u{E8A7}";
-                clicked => { Store.action("spotify-dashboard"); }
-            }
-        }
-        IRow {
-            label: "Redirect address";
-            note: Store.spotify-redirect;
-            IconButton {
-                glyph: "\u{E8C8}";
-                clicked => { Store.action("spotify-redirect"); }
+            label: "The week's music";
+            note: "Counted on this PC";
+            Toggle {
+                checked <=> Store.music-week;
+                toggled => { Ui.changed(); }
             }
         }
     }
@@ -904,19 +801,6 @@ export component TimerBody inherits VerticalLayout {
         title: "Stopwatch";
         sub: Store.stopwatch-on ? "sample" : "off";
         Pill { kind: 2; }
-    }
-    LRow {
-        title: "Quick reminders";
-        sub: Store.reminders-on ? "type \"call Omar at 5\"" : "off";
-        lead: 1;
-        glyph: "\u{EA8F}";
-        if Store.reminders-on && Store.reminder-hotkey < 2: HorizontalLayout {
-            spacing: 4px;
-            Keycap { key: Store.reminder-hotkey == 1 ? "Ctrl" : "Win"; size: 26px; }
-            Keycap { key: "Alt"; size: 26px; }
-            Keycap { key: "Q"; size: 26px; }
-        }
-        if !Store.reminders-on || Store.reminder-hotkey == 2: Tag { text: "Off"; }
     }
     H4 {
         title: "Presets";
@@ -1005,25 +889,6 @@ export component TimerInspector inherits VerticalLayout {
             Toggle {
                 checked <=> Store.stopwatch-on;
                 toggled => { Ui.changed(); }
-            }
-        }
-    }
-    ISection {
-        title: "Reminders";
-        IRow {
-            label: "Quick reminders";
-            Toggle {
-                checked <=> Store.reminders-on;
-                toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            opacity: Store.reminders-on ? 1 : 0.4;
-            label: "Shortcut";
-            Select {
-                options: ["Win + Alt + Q", "Ctrl + Alt + Q", "Off"];
-                selected <=> Store.reminder-hotkey;
-                picked(i) => { Ui.changed(); }
             }
         }
     }
@@ -1621,7 +1486,7 @@ export component SystemBody inherits VerticalLayout {
     alignment: start;
     H4 {
         title: "In the pill";
-        count: "5 activities · click: on / off";
+        count: "3 activities · click: on / off";
     }
     LRow {
         title: "Volume";
@@ -1666,68 +1531,6 @@ export component SystemBody inherits VerticalLayout {
         Pill {
             kind: 7;
             opacity: Store.privacy-on ? 1 : 0.4;
-        }
-    }
-    LRow {
-        title: "Other headphones";
-        sub: Store.headsets-on ? "Bluetooth, with battery" : "off";
-        clickable: true;
-        lead: 1;
-        glyph: "\u{E7F6}";
-        clicked => {
-            Store.headsets-on = !Store.headsets-on;
-            Ui.changed();
-        }
-        Pill {
-            kind: 8;
-            opacity: Store.headsets-on ? 1 : 0.4;
-        }
-    }
-    LRow {
-        title: "Clock and weather";
-        // With a city the weather can also wait at the back of the stack.
-        property <string> when: Store.place-name == "" ? (Store.idle-clock ? "when idle" : "")
-            : Store.idle-clock && Store.weather-in-stack ? "always" : Store.idle-clock ? "when idle" : Store.weather-in-stack ? "in the stack" : "";
-        sub: self.when == "" ? "off" : Store.place-name != "" ? self.when + " · " + Store.place-name : self.when;
-        clickable: true;
-        lead: 1;
-        glyph: "\u{E121}";
-        clicked => {
-            Store.idle-clock = !Store.idle-clock;
-            Ui.changed();
-        }
-        Pill {
-            kind: 9;
-            weather: Store.place-name != "";
-            opacity: Store.idle-clock || (Store.place-name != "" && Store.weather-in-stack) ? 1 : 0.4;
-        }
-    }
-    H4 {
-        title: "App notifications";
-        count: Store.api-on ? Store.api-apps.length + " apps · click: allow / block" : "off";
-    }
-    if Store.api-apps.length == 0: LRow {
-        title: "No apps yet";
-        sub: Store.api-on ? "an app shows here once it asks" : "turn it on at the right";
-        lead: 1;
-        glyph: "\u{EA8F}";
-    }
-    for app in Store.api-apps: LRow {
-        title: app.name;
-        sub: app.sub;
-        clickable: true;
-        lead: 3;
-        letter: app.letter;
-        badge: app.tint;
-        opacity: Store.api-on ? 1 : 0.4;
-        clicked => { Store.api-app-toggled(app.id, !app.shown); }
-        Tag {
-            text: app.shown ? "Allowed" : "Blocked";
-            tint: app.shown ? Tags.green : Tags.red;
-        }
-        IconButton {
-            glyph: "\u{E711}";
-            clicked => { Store.api-app-forget(app.id); }
         }
     }
     Tail { }
@@ -1899,143 +1702,6 @@ component WideButton inherits Rectangle {
     }
 }
 
-/// The next meeting: the calendars added, a box for another one's private link, the options.
-component MeetingSection inherits ISection {
-    title: "Next meeting";
-    IRow {
-        label: "Next meeting";
-        note: Store.calendars.length == 0 ? "Add a calendar below" : "A countdown with Join";
-        Toggle {
-            checked <=> Store.calendar-on;
-            toggled => { Ui.changed(); }
-        }
-    }
-    for c[i] in Store.calendars: IRow {
-        label: c.name;
-        note: c.shown ? "Calendar" : "Its link no longer opens: add it again";
-        IconButton {
-            glyph: "\u{E711}";
-            tip: "Remove";
-            clicked => { Store.calendar-removed(i); }
-        }
-    }
-    IRow {
-        label: Store.calendars.length == 0 ? "Calendar link" : "Another calendar";
-        note: "Paste, then Enter";
-        Rectangle {
-            width: 140px;
-            height: 30px;
-            border-radius: 8px;
-            background: Theme.field;
-            border-width: 1px;
-            border-color: link.has-focus ? Theme.acc : link-hover.has-hover ? Theme.text3 : Theme.field-edge;
-            clip: true;
-            link-hover := TouchArea {
-                mouse-cursor: text;
-                clicked => { link.focus(); }
-            }
-            if link.text == "": Text {
-                x: 10px;
-                width: parent.width - 20px;
-                height: parent.height;
-                text: "https://…/basic.ics";
-                font-size: 13.5px;
-                color: Theme.text3;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            link := TextInput {
-                x: 10px;
-                width: parent.width - 20px;
-                height: parent.height;
-                font-size: 13.5px;
-                color: Theme.strong;
-                vertical-alignment: center;
-                single-line: true;
-                // The link is as good as a password.
-                input-type: password;
-                enabled: !Store.calendar-busy;
-                accepted => {
-                    if self.text != "" {
-                        Store.calendar-add(self.text);
-                        self.text = "";
-                    }
-                }
-                edited => { Store.calendar-said = ""; }
-            }
-        }
-    }
-    if Store.calendar-said != "": Text {
-        height: 26px;
-        text: Store.calendar-said;
-        font-size: 13px;
-        font-weight: 500;
-        color: Theme.strong;
-        vertical-alignment: top;
-        overflow: elide;
-    }
-    Text {
-        text: "In Google Calendar on the web: Settings, your calendar, Integrate calendar, then copy “Secret address in iCal format”. It lets Pebbly read that calendar and nothing else, and is kept encrypted on this PC. Some work accounts don't offer it. Other calendars' iCal links can be added too.";
-        font-size: 13px;
-        color: Theme.text2;
-        wrap: word-wrap;
-    }
-    Rectangle { height: 10px; }
-    WideButton {
-        text: "Open Google Calendar's settings";
-        clicked => { Store.action("calendar"); }
-    }
-    Rectangle { height: 8px; }
-    IRow {
-        opacity: Store.calendar-on ? 1 : 0.4;
-        label: "Show it";
-        note: "This long before it starts";
-        Select {
-            options: ["15 min", "30 min", "1 hour", "2 hours"];
-            selected <=> Store.calendar-show;
-            box-width: 112px;
-            picked(i) => { Ui.changed(); }
-        }
-    }
-    IRow {
-        opacity: Store.calendar-on ? 1 : 0.4;
-        label: "Heads-up";
-        note: "In the pill, before it";
-        Select {
-            options: ["Off", "2 min", "5 min", "10 min", "15 min"];
-            selected <=> Store.calendar-before;
-            box-width: 112px;
-            picked(i) => { Ui.changed(); }
-        }
-    }
-    IRow {
-        opacity: Store.calendar-on ? 1 : 0.4;
-        label: "Open the card";
-        note: "A minute before, with Join";
-        Toggle {
-            checked <=> Store.calendar-open-card;
-            toggled => { Ui.changed(); }
-        }
-    }
-    IRow {
-        opacity: Store.calendar-on ? 1 : 0.4;
-        label: "Only online meetings";
-        note: "Those with a link to join";
-        Toggle {
-            checked <=> Store.calendar-links-only;
-            toggled => { Ui.changed(); }
-        }
-    }
-    IRow {
-        opacity: Store.calendar-on ? 1 : 0.4;
-        label: "Show in Now Brief";
-        note: "The day's meetings";
-        Toggle {
-            checked <=> Store.calendar-in-brief;
-            toggled => { Ui.changed(); }
-        }
-    }
-}
 
 export component SystemInspector inherits VerticalLayout {
     alignment: start;
@@ -2082,237 +1748,6 @@ export component SystemInspector inherits VerticalLayout {
             note: "In the pill while an app uses them";
             Toggle {
                 checked <=> Store.privacy-on;
-                toggled => { Ui.changed(); }
-            }
-        }
-    }
-    ISection {
-        title: "Other headphones";
-        IRow {
-            label: "Show headphones";
-            note: "Other than Galaxy Buds, with battery";
-            Toggle {
-                checked <=> Store.headsets-on;
-                toggled => { Ui.changed(); }
-            }
-        }
-    }
-    ISection {
-        title: "Screenshots";
-        IRow {
-            label: "Show in the pill";
-            note: "ShareX and the Snipping Tool";
-            Toggle {
-                checked <=> Store.capture-moment;
-                toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            opacity: Store.shelf-on ? 1 : 0.4;
-            label: "Add to the shelf";
-            note: "To drag and drop later";
-            Toggle {
-                checked <=> Store.capture-to-shelf;
-                toggled => { Ui.changed(); }
-            }
-        }
-    }
-    ISection {
-        title: "Shelf";
-        IRow {
-            label: "Keep dropped files";
-            note: "Drop files on the pill";
-            Toggle {
-                checked <=> Store.shelf-on;
-                toggled => { Ui.changed(); }
-            }
-        }
-    }
-    ISection {
-        title: "File copies";
-        IRow {
-            label: "Show the progress";
-            note: "Even with its window minimised";
-            Toggle {
-                checked <=> Store.transfer-on;
-                toggled => { Ui.changed(); }
-            }
-        }
-    }
-    ISection {
-        title: "Live activities";
-        IRow {
-            label: "Live activities";
-            note: "Scripts and Claude Code in the pill";
-            Toggle {
-                checked <=> Store.live-on;
-                toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            label: "Claude permissions";
-            note: "Allow / Deny on the card";
-            Toggle {
-                checked <=> Store.claude-ask;
-                toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            label: "Wait";
-            note: "Then Claude asks";
-            MiniSlider {
-                value <=> Store.claude-ask-wait;
-                minimum: 10;
-                maximum: 300;
-                step: 5;
-                text: Fmt.seconds(Store.claude-ask-wait);
-                moved => { Ui.changed(); }
-            }
-        }
-    }
-    ISection {
-        title: "App notifications";
-        IRow {
-            label: "App notifications";
-            note: Store.api-address;
-            Toggle {
-                checked <=> Store.api-on;
-                toggled => { Ui.changed(); }
-            }
-        }
-        Text {
-            text: "While it's on, the apps you allow can show notifications in the pill. Which apps you allow, and what they show, is your responsibility; Pebbly only shows it.";
-            font-size: 13px;
-            color: Theme.text2;
-            wrap: word-wrap;
-        }
-        Rectangle { height: 8px; }
-    }
-    ISection {
-        title: "Now Brief";
-        IRow {
-            label: "Open in the morning";
-            note: "At the day's first unlock";
-            Toggle {
-                checked <=> Store.brief-morning;
-                toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            label: "Your name";
-            note: "In the greeting";
-            // The city box's look, without its icon.
-            Rectangle {
-                width: 140px;
-                height: 30px;
-                border-radius: 8px;
-                background: Theme.field;
-                border-width: 1px;
-                border-color: name.has-focus ? Theme.acc : name-hover.has-hover ? Theme.text3 : Theme.field-edge;
-                name-hover := TouchArea {
-                    mouse-cursor: text;
-                    clicked => { name.focus(); }
-                }
-                if name.text == "": Text {
-                    x: 10px;
-                    width: parent.width - 20px;
-                    height: parent.height;
-                    text: Store.windows-name != "" ? Store.windows-name : "Name";
-                    font-size: 13.5px;
-                    color: Theme.text3;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-                name := TextInput {
-                    x: 10px;
-                    width: parent.width - 20px;
-                    height: parent.height;
-                    font-size: 13.5px;
-                    color: Theme.strong;
-                    vertical-alignment: center;
-                    single-line: true;
-                    text <=> Store.brief-name;
-                    edited => { Ui.changed(); }
-                }
-            }
-        }
-        IRow {
-            label: "While you were away";
-            note: "On unlock: what happened meanwhile";
-            Toggle {
-                checked <=> Store.away-summary;
-                toggled => { Ui.changed(); }
-            }
-        }
-    }
-    MeetingSection { }
-    ISection {
-        title: "Clock and weather";
-        IRow {
-            label: "Show when idle";
-            note: "The pill stays when nothing's on";
-            Toggle {
-                checked <=> Store.idle-clock;
-                toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            label: "Weather";
-            note: "The forecast, from Open-Meteo";
-            Toggle {
-                checked <=> Store.weather-on;
-                toggled => { Ui.changed(); }
-            }
-        }
-        // These two act on a place's weather: dimmed until there is one.
-        IRow {
-            opacity: Store.place-name != "" ? 1 : 0.4;
-            label: "Always show";
-            note: "Behind the others, in the stack";
-            Toggle {
-                checked <=> Store.weather-in-stack;
-                toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            opacity: Store.place-name != "" ? 1 : 0.4;
-            label: "Weather effects";
-            note: "Snow, rain, sun, stars";
-            Toggle {
-                checked <=> Store.weather-effects;
-                toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            opacity: Store.weather-on ? 1 : 0.4;
-            label: "Use my location";
-            note: Store.city.name != "" ? "The picked city comes first" : Store.weather-locate ? Store.located : "Off";
-            Toggle {
-                checked <=> Store.weather-locate;
-                toggled => { Ui.changed(); }
-            }
-        }
-        CityPicker {
-            // Still editable with the clock and the stack both off, only dimmed.
-            opacity: Store.weather-on && (Store.idle-clock || Store.weather-in-stack) ? 1 : 0.4;
-            city <=> Store.city;
-            results: Store.city-results;
-            search-state: Store.city-search-state;
-            search(q) => { Store.city-search(q); }
-        }
-        IRow {
-            label: "Rain warning";
-            note: Store.place-name != "" ? "A moment before it starts" : Store.weather-on ? "Pick a city" : "The weather is off";
-            Toggle {
-                checked <=> Store.rain-moment;
-                toggled => { Ui.changed(); }
-            }
-        }
-        IRow {
-            label: "Weather alerts";
-            note: Store.place-name != "" ? "Storm, wind, heat, frost, air quality" : Store.weather-on ? "Pick a city" : "The weather is off";
-            Toggle {
-                checked <=> Store.weather-alerts;
                 toggled => { Ui.changed(); }
             }
         }
@@ -2543,17 +1978,6 @@ export component WellbeingInspector inherits VerticalLayout {
             note: "A moment in the pill past a limit";
             Toggle {
                 checked <=> Store.wellbeing-limit-moments;
-                toggled => { Ui.changed(); }
-            }
-        }
-    }
-    ISection {
-        title: "Music";
-        IRow {
-            label: "The week's music";
-            note: "Counted on this PC";
-            Toggle {
-                checked <=> Store.music-week;
                 toggled => { Ui.changed(); }
             }
         }
@@ -2928,11 +2352,18 @@ export component SakinahInspector inherits VerticalLayout {
 /// A feature and its switch; the whole row flips it.
 component FeatureRow inherits LRow {
     in-out property <bool> on;
+    /// The page with its options; -1 for none.
+    in property <int> to: -1;
     clickable: true;
     lead: 1;
     clicked => {
         root.on = !root.on;
         Ui.changed();
+    }
+    if root.to >= 0: IconButton {
+        glyph: "\u{E76C}";
+        tip: "Its options";
+        clicked => { Store.page = root.to; }
     }
     Toggle {
         checked <=> root.on;
@@ -2949,24 +2380,28 @@ export component FeaturesBody inherits VerticalLayout {
     }
     FeatureRow {
         title: "Media";
+        to: 2;
         sub: "the playing song, in the pill";
         glyph: "\u{E8D6}";
         on <=> Store.media-on;
     }
     FeatureRow {
         title: "Spotify controls";
+        to: 23;
         sub: "heart, queue and volume; asks you to sign in";
         glyph: "\u{EB51}";
         on <=> Store.spotify-on;
     }
     FeatureRow {
         title: "Lyrics";
+        to: 2;
         sub: "synced, on the card and in the pill";
         glyph: "\u{E8E4}";
         on <=> Store.media-lyrics;
     }
     FeatureRow {
         title: "The week's music";
+        to: 2;
         sub: "what you played most";
         glyph: "\u{E81C}";
         on <=> Store.music-week;
@@ -2977,54 +2412,63 @@ export component FeaturesBody inherits VerticalLayout {
     }
     FeatureRow {
         title: "Timer";
+        to: 3;
         sub: "counts down, then rings";
         glyph: "\u{E823}";
         on <=> Store.timer-on;
     }
     FeatureRow {
         title: "Stopwatch";
+        to: 3;
         sub: "counts up, with laps";
         glyph: "\u{E916}";
         on <=> Store.stopwatch-on;
     }
     FeatureRow {
         title: "Quick reminders";
+        to: 24;
         sub: "type \"call Omar at 5\"";
         glyph: "\u{EA8F}";
         on <=> Store.reminders-on;
     }
     FeatureRow {
         title: "Clock when idle";
+        to: 17;
         sub: "when nothing else is on";
         glyph: "\u{E121}";
         on <=> Store.idle-clock;
     }
     FeatureRow {
         title: "Weather";
+        to: 17;
         sub: "forecast, rain and storm warnings";
         glyph: "\u{E753}";
         on <=> Store.weather-on;
     }
     FeatureRow {
         title: "Morning Now Brief";
+        to: 18;
         sub: "opens at the day's first unlock";
         glyph: "\u{E706}";
         on <=> Store.brief-morning;
     }
     FeatureRow {
         title: "While you were away";
+        to: 18;
         sub: "what happened while it was locked";
         glyph: "\u{E72E}";
         on <=> Store.away-summary;
     }
     FeatureRow {
         title: "Sakinah";
+        to: 12;
         sub: "prayer times, reminders and adhkar";
         glyph: "\u{E708}";
         on <=> Store.sakinah-on;
     }
     FeatureRow {
         title: "Next meeting";
+        to: 16;
         sub: Store.calendars.length == 0 ? "from Google Calendar; add yours under System" : "a countdown, with Join";
         glyph: "\u{E787}";
         on <=> Store.calendar-on;
@@ -3035,24 +2479,28 @@ export component FeaturesBody inherits VerticalLayout {
     }
     FeatureRow {
         title: "Live match";
+        to: 5;
         sub: "the teams you follow";
         glyph: "\u{E7C1}";
         on <=> Store.match-on;
     }
     FeatureRow {
         title: "Game downloads";
+        to: 9;
         sub: "Steam and Epic, with progress";
         glyph: "\u{E896}";
         on <=> Store.games-downloads;
     }
     FeatureRow {
         title: "Play time";
+        to: 9;
         sub: "while a game runs, and after";
         glyph: "\u{E7FC}";
         on <=> Store.games-playtime;
     }
     FeatureRow {
         title: "In-game island";
+        to: 9;
         sub: "urgent moments over full screen";
         glyph: "\u{E740}";
         on <=> Store.island-on;
@@ -3063,18 +2511,21 @@ export component FeaturesBody inherits VerticalLayout {
     }
     FeatureRow {
         title: "Shelf";
+        to: 20;
         sub: "drop files on the pill to keep them handy";
         glyph: "\u{E7B8}";
         on <=> Store.shelf-on;
     }
     FeatureRow {
         title: "Screenshots";
+        to: 20;
         sub: "a new one shows in the pill";
         glyph: "\u{E722}";
         on <=> Store.capture-moment;
     }
     FeatureRow {
         title: "File copies";
+        to: 20;
         sub: "Explorer's progress";
         glyph: "\u{E8C8}";
         on <=> Store.transfer-on;
@@ -3085,36 +2536,42 @@ export component FeaturesBody inherits VerticalLayout {
     }
     FeatureRow {
         title: "Jira";
+        to: 13;
         sub: "the task you're working on; asks you to sign in";
         glyph: "\u{E73A}";
         on <=> Store.jira-on;
     }
     FeatureRow {
         title: "Gmail";
+        to: 14;
         sub: Store.mail-address != "" ? "new messages, with their text" : "new messages; sign in on its page";
         glyph: "\u{E715}";
         on <=> Store.mail-on;
     }
     FeatureRow {
         title: "Ask Claude";
+        to: 19;
         sub: "the question card";
         glyph: "\u{E8BD}";
         on <=> Store.question-on;
     }
     FeatureRow {
         title: "Live activities";
+        to: 19;
         sub: "Claude Code and pebbly.exe push";
         glyph: "\u{E945}";
         on <=> Store.live-on;
     }
     FeatureRow {
         title: "App notifications";
+        to: 21;
         sub: "other apps may ask to show here";
         glyph: "\u{EA8F}";
         on <=> Store.api-on;
     }
     FeatureRow {
         title: "GitHub alerts";
+        to: 15;
         sub: "reviews and builds; asks you to sign in";
         glyph: "\u{E943}";
         on <=> Store.github-on;
@@ -3125,36 +2582,42 @@ export component FeaturesBody inherits VerticalLayout {
     }
     FeatureRow {
         title: "Volume";
+        to: 8;
         sub: "when it changes";
         glyph: "\u{E767}";
         on <=> Store.volume-moment;
     }
     FeatureRow {
         title: "Charging";
+        to: 8;
         sub: "plugged in, and when low";
         glyph: "\u{EBB3}";
         on <=> Store.power-moment;
     }
     FeatureRow {
         title: "Microphone and camera";
+        to: 8;
         sub: "while an app uses them";
         glyph: "\u{E720}";
         on <=> Store.privacy-on;
     }
     FeatureRow {
         title: "Galaxy Buds";
+        to: 4;
         sub: "battery and controls";
         glyph: "\u{E7F6}";
         on <=> Store.buds-on;
     }
     FeatureRow {
         title: "Other headphones";
+        to: 22;
         sub: "Bluetooth, with battery";
         glyph: "\u{E702}";
         on <=> Store.headsets-on;
     }
     FeatureRow {
         title: "Screen time";
+        to: 10;
         sub: "how long each app was in front";
         glyph: "\u{E95E}";
         on <=> Store.wellbeing-on;
@@ -3922,6 +3385,831 @@ export component GithubInspector inherits VerticalLayout {
             Toggle {
                 checked <=> Store.github-passed;
                 toggled => { Ui.changed(); }
+            }
+        }
+    }
+}
+
+// ================================================================== 16 Calendar
+
+/// The calendars added, and a box for another one's private link.
+export component CalendarBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "Calendars";
+        count: Store.calendars.length == 0 ? "none yet" : Store.calendars.length + " added";
+    }
+    for c[i] in Store.calendars: LRow {
+        title: c.name;
+        sub: c.shown ? "" : "its link no longer opens: add it again";
+        lead: 1;
+        glyph: "\u{E787}";
+        IconButton {
+            glyph: "\u{E711}";
+            tip: "Remove";
+            clicked => { Store.calendar-removed(i); }
+        }
+    }
+    H4 {
+        title: Store.calendars.length == 0 ? "Add your calendar" : "Add another calendar";
+    }
+    Say { text: "In Google Calendar on the web: Settings, your calendar, Integrate calendar, then copy “Secret address in iCal format”. Some work accounts don't offer it. Other calendars' iCal links can be added too."; }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-bottom: 14px;
+        WideButton {
+            text: "1. Open Google Calendar's settings";
+            clicked => { Store.action("calendar"); }
+        }
+    }
+    link := Field {
+        label: "2. Paste the link, then press Enter";
+        hint: "https://…/basic.ics";
+        // The link is as good as a password.
+        secret: true;
+        accepted => {
+            if link.value != "" && !Store.calendar-busy {
+                Store.calendar-add(link.value);
+                link.value = "";
+            }
+        }
+    }
+    if Store.calendar-said != "": Say {
+        text: Store.calendar-said;
+        color: Theme.strong;
+    }
+    Say { text: "The link lets Pebbly read that calendar and nothing else, and is kept encrypted on this PC."; }
+    Tail { }
+}
+
+export component CalendarInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "Next meeting";
+        first: true;
+        IRow {
+            label: "Next meeting";
+            note: Store.calendars.length == 0 ? "Add a calendar first" : "A countdown with Join";
+            Toggle {
+                checked <=> Store.calendar-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.calendar-on ? 1 : 0.4;
+            label: "Show it";
+            note: "This long before it starts";
+            Select {
+                options: ["15 min", "30 min", "1 hour", "2 hours"];
+                selected <=> Store.calendar-show;
+                box-width: 112px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.calendar-on ? 1 : 0.4;
+            label: "Heads-up";
+            note: "In the pill, before it";
+            Select {
+                options: ["Off", "2 min", "5 min", "10 min", "15 min"];
+                selected <=> Store.calendar-before;
+                box-width: 112px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.calendar-on ? 1 : 0.4;
+            label: "Open the card";
+            note: "A minute before, with Join";
+            Toggle {
+                checked <=> Store.calendar-open-card;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.calendar-on ? 1 : 0.4;
+            label: "Only online meetings";
+            note: "Those with a link to join";
+            Toggle {
+                checked <=> Store.calendar-links-only;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.calendar-on ? 1 : 0.4;
+            label: "Show in Now Brief";
+            note: "The day's meetings";
+            Toggle {
+                checked <=> Store.calendar-in-brief;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+}
+
+// ================================================================== 17 Weather
+
+export component WeatherBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "In the pill";
+        count: "click: on / off";
+    }
+    LRow {
+        title: "Clock and weather";
+        // With a city the weather can also wait at the back of the stack.
+        property <string> when: Store.place-name == "" ? (Store.idle-clock ? "when idle" : "")
+            : Store.idle-clock && Store.weather-in-stack ? "always" : Store.idle-clock ? "when idle" : Store.weather-in-stack ? "in the stack" : "";
+        sub: self.when == "" ? "off" : Store.place-name != "" ? self.when + " · " + Store.place-name : self.when;
+        clickable: true;
+        lead: 1;
+        glyph: "\u{E121}";
+        clicked => {
+            Store.idle-clock = !Store.idle-clock;
+            Ui.changed();
+        }
+        Pill {
+            kind: 9;
+            weather: Store.place-name != "";
+            opacity: Store.idle-clock || (Store.place-name != "" && Store.weather-in-stack) ? 1 : 0.4;
+        }
+    }
+    FeatureRow {
+        title: "Weather";
+        sub: "the forecast, from Open-Meteo";
+        glyph: "\u{E753}";
+        on <=> Store.weather-on;
+    }
+    FeatureRow {
+        title: "Rain warning";
+        sub: "a moment before it starts";
+        glyph: "\u{E7ED}";
+        on <=> Store.rain-moment;
+    }
+    FeatureRow {
+        title: "Weather alerts";
+        sub: "storm, wind, heat, frost, air quality";
+        glyph: "\u{E7BA}";
+        on <=> Store.weather-alerts;
+    }
+    Tail { }
+}
+
+export component WeatherInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "Clock and weather";
+        first: true;
+        IRow {
+            label: "Show when idle";
+            note: "The pill stays when nothing's on";
+            Toggle {
+                checked <=> Store.idle-clock;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            label: "Weather";
+            note: "The forecast, from Open-Meteo";
+            Toggle {
+                checked <=> Store.weather-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        // These two act on a place's weather: dimmed until there is one.
+        IRow {
+            opacity: Store.place-name != "" ? 1 : 0.4;
+            label: "Always show";
+            note: "Behind the others, in the stack";
+            Toggle {
+                checked <=> Store.weather-in-stack;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.place-name != "" ? 1 : 0.4;
+            label: "Weather effects";
+            note: "Snow, rain, sun, stars";
+            Toggle {
+                checked <=> Store.weather-effects;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.weather-on ? 1 : 0.4;
+            label: "Use my location";
+            note: Store.city.name != "" ? "The picked city comes first" : Store.weather-locate ? Store.located : "Off";
+            Toggle {
+                checked <=> Store.weather-locate;
+                toggled => { Ui.changed(); }
+            }
+        }
+        CityPicker {
+            // Still editable with the clock and the stack both off, only dimmed.
+            opacity: Store.weather-on && (Store.idle-clock || Store.weather-in-stack) ? 1 : 0.4;
+            city <=> Store.city;
+            results: Store.city-results;
+            search-state: Store.city-search-state;
+            search(q) => { Store.city-search(q); }
+        }
+        IRow {
+            label: "Rain warning";
+            note: Store.place-name != "" ? "A moment before it starts" : Store.weather-on ? "Pick a city" : "The weather is off";
+            Toggle {
+                checked <=> Store.rain-moment;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            label: "Weather alerts";
+            note: Store.place-name != "" ? "Storm, wind, heat, frost, air quality" : Store.weather-on ? "Pick a city" : "The weather is off";
+            Toggle {
+                checked <=> Store.weather-alerts;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+}
+
+// ================================================================== 18 Now Brief
+
+/// The morning card, and which features have a line on it.
+export component BriefBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "Now Brief";
+        count: "click: on / off";
+    }
+    FeatureRow {
+        title: "Open in the morning";
+        sub: "at the day's first unlock";
+        glyph: "\u{E706}";
+        on <=> Store.brief-morning;
+    }
+    FeatureRow {
+        title: "While you were away";
+        sub: "what happened while it was locked";
+        glyph: "\u{E72E}";
+        on <=> Store.away-summary;
+    }
+    H4 {
+        title: "On the card";
+        count: "from the features you use";
+    }
+    FeatureRow {
+        title: "Meetings";
+        sub: "the day's, from your calendar";
+        glyph: "\u{E787}";
+        on <=> Store.calendar-in-brief;
+    }
+    FeatureRow {
+        title: "Unread mail";
+        sub: "from Gmail";
+        glyph: "\u{E715}";
+        on <=> Store.mail-in-brief;
+    }
+    FeatureRow {
+        title: "Tasks";
+        sub: "yours in Jira";
+        glyph: "\u{E73A}";
+        on <=> Store.jira-in-brief;
+    }
+    FeatureRow {
+        title: "Prayer times";
+        sub: "from Sakinah";
+        glyph: "\u{E708}";
+        on <=> Store.sakinah-in-brief;
+    }
+    FeatureRow {
+        title: "Screen time";
+        sub: "yesterday's or today's";
+        glyph: "\u{E95E}";
+        on <=> Store.wellbeing-in-brief;
+    }
+    Tail { }
+}
+
+export component BriefInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "Now Brief";
+        first: true;
+        IRow {
+            label: "Open in the morning";
+            note: "At the day's first unlock";
+            Toggle {
+                checked <=> Store.brief-morning;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            label: "Your name";
+            note: "In the greeting";
+            // The city box's look, without its icon.
+            Rectangle {
+                width: 140px;
+                height: 30px;
+                border-radius: 8px;
+                background: Theme.field;
+                border-width: 1px;
+                border-color: name.has-focus ? Theme.acc : name-hover.has-hover ? Theme.text3 : Theme.field-edge;
+                name-hover := TouchArea {
+                    mouse-cursor: text;
+                    clicked => { name.focus(); }
+                }
+                if name.text == "": Text {
+                    x: 10px;
+                    width: parent.width - 20px;
+                    height: parent.height;
+                    text: Store.windows-name != "" ? Store.windows-name : "Name";
+                    font-size: 13.5px;
+                    color: Theme.text3;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                name := TextInput {
+                    x: 10px;
+                    width: parent.width - 20px;
+                    height: parent.height;
+                    font-size: 13.5px;
+                    color: Theme.strong;
+                    vertical-alignment: center;
+                    single-line: true;
+                    text <=> Store.brief-name;
+                    edited => { Ui.changed(); }
+                }
+            }
+        }
+        IRow {
+            label: "While you were away";
+            note: "On unlock: what happened meanwhile";
+            Toggle {
+                checked <=> Store.away-summary;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+}
+
+// ================================================================== 19 Claude Code
+
+export component ClaudeBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "Claude Code";
+        count: "click: on / off";
+    }
+    FeatureRow {
+        title: "Ask Claude";
+        sub: "the question card";
+        glyph: "\u{E8BD}";
+        on <=> Store.question-on;
+    }
+    FeatureRow {
+        title: "Live activities";
+        sub: "what Claude and your scripts do";
+        glyph: "\u{E945}";
+        on <=> Store.live-on;
+    }
+    FeatureRow {
+        title: "Permissions";
+        sub: "Allow / Deny on the card";
+        glyph: "\u{E72E}";
+        on <=> Store.claude-ask;
+    }
+    H4 {
+        title: "Shortcut";
+    }
+    LRow {
+        title: "Ask Claude";
+        sub: "opens the question card";
+        lead: 1;
+        glyph: "\u{E8BD}";
+        // Win+Alt+C, Win+Shift+C
+        if Store.question-on && Store.question-hotkey < 2: HorizontalLayout {
+            spacing: 4px;
+            Keycap { key: "Win"; size: 26px; }
+            Keycap { key: Store.question-hotkey == 1 ? "Shift" : "Alt"; size: 26px; }
+            Keycap { key: "C"; size: 26px; }
+        }
+        if !Store.question-on || Store.question-hotkey == 2: Tag { text: "Off"; }
+    }
+    Tail { }
+}
+
+export component ClaudeInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "Ask Claude";
+        first: true;
+        IRow {
+            label: "Ask Claude";
+            note: "A question card for Claude Code";
+            Toggle {
+                checked <=> Store.question-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.question-on ? 1 : 0.4;
+            label: "Shortcut";
+            note: "or Ctrl-click the pill";
+            Select {
+                options: ["Win + Alt + C", "Win + Shift + C", "Off"];
+                selected <=> Store.question-hotkey;
+                box-width: 142px;
+                picked => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
+        title: "Live activities";
+        IRow {
+            label: "Live activities";
+            note: "Scripts and Claude Code in the pill";
+            Toggle {
+                checked <=> Store.live-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            label: "Claude permissions";
+            note: "Allow / Deny on the card";
+            Toggle {
+                checked <=> Store.claude-ask;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            label: "Wait";
+            note: "Then Claude asks";
+            MiniSlider {
+                value <=> Store.claude-ask-wait;
+                minimum: 10;
+                maximum: 300;
+                step: 5;
+                text: Fmt.seconds(Store.claude-ask-wait);
+                moved => { Ui.changed(); }
+            }
+        }
+    }
+}
+
+// ================================================================== 20 Files
+
+export component FilesBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "In the pill";
+        count: "3 features · click: on / off";
+    }
+    FeatureRow {
+        title: "Shelf";
+        sub: "drop files on the pill to keep them handy";
+        glyph: "\u{E7B8}";
+        on <=> Store.shelf-on;
+    }
+    FeatureRow {
+        title: "Screenshots";
+        sub: "a new one shows in the pill";
+        glyph: "\u{E722}";
+        on <=> Store.capture-moment;
+    }
+    FeatureRow {
+        title: "File copies";
+        sub: "Explorer's progress";
+        glyph: "\u{E8C8}";
+        on <=> Store.transfer-on;
+    }
+    Tail { }
+}
+
+export component FilesInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "Shelf";
+        first: true;
+        IRow {
+            label: "Keep dropped files";
+            note: "Drop files on the pill";
+            Toggle {
+                checked <=> Store.shelf-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
+        title: "Screenshots";
+        IRow {
+            label: "Show in the pill";
+            note: "ShareX and the Snipping Tool";
+            Toggle {
+                checked <=> Store.capture-moment;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.shelf-on ? 1 : 0.4;
+            label: "Add to the shelf";
+            note: "To drag and drop later";
+            Toggle {
+                checked <=> Store.capture-to-shelf;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
+        title: "File copies";
+        IRow {
+            label: "Show the progress";
+            note: "Even with its window minimised";
+            Toggle {
+                checked <=> Store.transfer-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+}
+
+// ================================================================== 21 App notifications
+
+export component NotificationsBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "App notifications";
+        count: Store.api-on ? Store.api-apps.length + " apps · click: allow / block" : "off";
+    }
+    if Store.api-apps.length == 0: LRow {
+        title: "No apps yet";
+        sub: Store.api-on ? "an app shows here once it asks" : "turn it on at the right";
+        lead: 1;
+        glyph: "\u{EA8F}";
+    }
+    for app in Store.api-apps: LRow {
+        title: app.name;
+        sub: app.sub;
+        clickable: true;
+        lead: 3;
+        letter: app.letter;
+        badge: app.tint;
+        opacity: Store.api-on ? 1 : 0.4;
+        clicked => { Store.api-app-toggled(app.id, !app.shown); }
+        Tag {
+            text: app.shown ? "Allowed" : "Blocked";
+            tint: app.shown ? Tags.green : Tags.red;
+        }
+        IconButton {
+            glyph: "\u{E711}";
+            clicked => { Store.api-app-forget(app.id); }
+        }
+    }
+    Tail { }
+}
+
+export component NotificationsInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "App notifications";
+        first: true;
+        IRow {
+            label: "App notifications";
+            note: Store.api-address;
+            Toggle {
+                checked <=> Store.api-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        Text {
+            text: "While it's on, the apps you allow can show notifications in the pill. Which apps you allow, and what they show, is your responsibility; Pebbly only shows it.";
+            font-size: 13px;
+            color: Theme.text2;
+            wrap: word-wrap;
+        }
+        Rectangle { height: 8px; }
+    }
+}
+
+// ================================================================== 22 Headphones
+
+export component HeadphonesBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "In the pill";
+        count: "click: on / off";
+    }
+    LRow {
+        title: "Other headphones";
+        sub: Store.headsets-on ? "Bluetooth, with battery" : "off";
+        clickable: true;
+        lead: 1;
+        glyph: "\u{E7F6}";
+        clicked => {
+            Store.headsets-on = !Store.headsets-on;
+            Ui.changed();
+        }
+        Pill {
+            kind: 8;
+            opacity: Store.headsets-on ? 1 : 0.4;
+        }
+    }
+    Say { text: "Bluetooth headphones and earbuds other than Galaxy Buds show here with their battery while they're connected."; }
+    Tail { }
+}
+
+export component HeadphonesInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "Other headphones";
+        first: true;
+        IRow {
+            label: "Show headphones";
+            note: "Other than Galaxy Buds, with battery";
+            Toggle {
+                checked <=> Store.headsets-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+}
+
+// ================================================================== 23 Spotify
+
+export component SpotifyBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "Account";
+        count: Store.spotify-signed-in ? "signed in on this PC" : "not signed in";
+    }
+    if Store.spotify-signed-in: LRow {
+        title: "Spotify";
+        sub: "connected";
+        lead: 1;
+        glyph: "\u{E8D6}";
+        Small {
+            text: "Sign out";
+            clicked => { Store.action("spotify-sign-out"); }
+        }
+    }
+    if !Store.spotify-signed-in: Say { text: "To sign in, play something in Spotify and press the heart on Pebbly's media card. Spotify opens in your browser and asks once."; }
+    H4 {
+        title: "What it adds";
+        count: "to the media card";
+    }
+    for f in [
+        { t: "Heart", s: "saves the song to your liked songs", g: "\u{EB51}" },
+        { t: "Queue", s: "what plays next, and a search to add songs", g: "\u{E8FD}" },
+        { t: "Volume", s: "Spotify's own", g: "\u{E767}" },
+        { t: "Shuffle and repeat", s: "Spotify needs Premium for these controls", g: "\u{E8B1}" },
+    ]: LRow {
+        title: f.t;
+        sub: f.s;
+        glyph: f.g;
+        lead: 1;
+        opacity: Store.spotify-on ? 1 : 0.4;
+    }
+    Tail { }
+}
+
+export component SpotifyInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "Spotify";
+        first: true;
+        IRow {
+            opacity: Store.media-on ? 1 : 0.4;
+            label: "Spotify controls";
+            note: "Heart, queue, volume; needs a sign-in";
+            Toggle {
+                checked <=> Store.spotify-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
+        title: "Your own ID";
+        property <bool> id-ok: Store.spotify-id-ok(Store.spotify-id);
+        IRow {
+            label: "Your own Spotify ID";
+            note: !parent.id-ok ? "An ID has 32 letters and digits" : Store.spotify-id == "" ? "Empty: Pebbly's shared one" : "Used instead of the shared one";
+            IconButton {
+                glyph: "\u{E711}";
+                enabled: Store.spotify-id != "";
+                clicked => {
+                    Store.spotify-id = "";
+                    Ui.changed();
+                }
+            }
+        }
+        // The name box's look, wide enough for a whole ID.
+        Rectangle {
+            height: 30px;
+            border-radius: 8px;
+            background: Theme.field;
+            border-width: 1px;
+            border-color: !parent.id-ok && !id.has-focus ? Theme.danger : id.has-focus ? Theme.acc : id-hover.has-hover ? Theme.text3 : Theme.field-edge;
+            id-hover := TouchArea {
+                mouse-cursor: text;
+                clicked => { id.focus(); }
+            }
+            if id.text == "": Text {
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height;
+                text: "Client ID";
+                font-size: 13px;
+                color: Theme.text3;
+                vertical-alignment: center;
+            }
+            id := TextInput {
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height;
+                font-size: 13px;
+                color: Theme.strong;
+                vertical-alignment: center;
+                single-line: true;
+                text <=> Store.spotify-id;
+                edited => { Ui.changed(); }
+            }
+        }
+        IRow {
+            label: "Spotify dashboard";
+            note: "Create your app here; needs Premium";
+            IconButton {
+                glyph: "\u{E8A7}";
+                clicked => { Store.action("spotify-dashboard"); }
+            }
+        }
+        IRow {
+            label: "Redirect address";
+            note: Store.spotify-redirect;
+            IconButton {
+                glyph: "\u{E8C8}";
+                clicked => { Store.action("spotify-redirect"); }
+            }
+        }
+    }
+}
+
+// ================================================================== 24 Reminders
+
+export component RemindersBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "Shortcut";
+        count: "or New reminder in the tray menu";
+    }
+    LRow {
+        title: "Quick reminders";
+        sub: Store.reminders-on ? "type \"call Omar at 5\"" : "off";
+        lead: 1;
+        glyph: "\u{EA8F}";
+        if Store.reminders-on && Store.reminder-hotkey < 2: HorizontalLayout {
+            spacing: 4px;
+            Keycap { key: Store.reminder-hotkey == 1 ? "Ctrl" : "Win"; size: 26px; }
+            Keycap { key: "Alt"; size: 26px; }
+            Keycap { key: "Q"; size: 26px; }
+        }
+        if !Store.reminders-on || Store.reminder-hotkey == 2: Tag { text: "Off"; }
+    }
+    H4 {
+        title: "What you can type";
+        count: "examples";
+    }
+    for x in [
+        { t: "call Omar at 5", s: "a time" },
+        { t: "stretch in 20 min", s: "from now" },
+        { t: "rent on 1 jan at 9", s: "a date" },
+        { t: "water the plants every mon and thu", s: "repeats" },
+    ]: LRow {
+        title: x.t;
+        sub: x.s;
+        lead: 1;
+        glyph: "\u{E765}";
+    }
+    Tail { }
+}
+
+export component RemindersInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "Reminders";
+        first: true;
+        IRow {
+            label: "Quick reminders";
+            Toggle {
+                checked <=> Store.reminders-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.reminders-on ? 1 : 0.4;
+            label: "Shortcut";
+            Select {
+                options: ["Win + Alt + Q", "Ctrl + Alt + Q", "Off"];
+                selected <=> Store.reminder-hotkey;
+                picked(i) => { Ui.changed(); }
             }
         }
     }
