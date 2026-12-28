@@ -45,6 +45,9 @@ pub enum Place {
 impl Place {
     /// The settings' place: a picked city wins over the location.
     pub fn of(s: &Settings) -> Place {
+        if !s.weather_on {
+            return Place::Off;
+        }
         match (&s.weather_city, s.weather_locate) {
             (Some(c), _) => Place::City(c.clone()),
             (None, true) => Place::Locate,
@@ -235,6 +238,7 @@ mod tests {
         assert_eq!(Place::of(&s(Some(&ankara), true)), Place::City(ankara.clone()));
         assert_eq!(Place::of(&s(None, true)), Place::Locate);
         assert_eq!(Place::of(&s(None, false)), Place::Off);
+        assert_eq!(Place::of(&Settings { weather_on: false, ..s(Some(&ankara), true) }), Place::Off, "the weather off: nothing is asked for");
         assert_eq!(Place::of(&Settings::default()), Place::Locate, "a new install looks where it is");
     }
 

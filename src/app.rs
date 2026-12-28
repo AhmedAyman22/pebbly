@@ -570,6 +570,11 @@ fn visible_outputs() -> Vec<OutputDevice> {
     list_outputs().into_iter().filter(|d| d.default || !hidden.contains(&d.id)).collect()
 }
 
+/// Whether a media session's app gets the Spotify controls: the Spotify app, with their switch on.
+fn spotify_controls(app_id: &str) -> bool {
+    settings::current().spotify_on && spotify::is_spotify(app_id)
+}
+
 /// The queue page from what Spotify last said: a problem in the subtitle (the list stays), and a
 /// line in place of an empty list. With `search` (what's typed, the caret) the songs found instead.
 fn queue_page_content(m: &MediaSnapshot, scroll: usize, search: Option<(String, bool)>) -> QueuePage {
@@ -1028,7 +1033,7 @@ impl App {
         if let Err(e) = register_hotkey(main.hwnd, settings::current().hotkey_picker) {
             log(&format!("picker shortcut is taken by another app: {e:?}"));
         }
-        if let Err(e) = register_question_hotkey(main.hwnd, settings::current().hotkey_question) {
+        if let Err(e) = register_question_hotkey(main.hwnd, settings::current().question_key()) {
             log(&format!("question shortcut is taken by another app: {e:?}"));
         }
         // Transparency effects on/off (also flips with Energy Saver); raised on a worker thread.
@@ -1521,7 +1526,7 @@ impl App {
             let low = h.pct < crate::activities::buds::low_battery();
             p.push(Presence { kind: ActivityKind::Headset(h.id), state: PresenceState::Connected { battery_low: low }, changed_ms: *since });
         }
-        if !self.shelf.is_empty() {
+        if s.shelf_on && !self.shelf.is_empty() {
             p.push(Presence { kind: ActivityKind::Shelf, state: PresenceState::Running, changed_ms: self.shelf_ms });
         }
         // Games: a moment (updated, played) stands for its game while it plays. Like the matches,
@@ -1993,12 +1998,16 @@ impl App {
                 let hold = self.seek_hold.filter(|(held, _)| *held == id).map(|(_, h)| h);
                 let mut card = MediaCard::new(m, filetime_now(), self.output_name.clone(), self.seeking, self.page_of(kind), hold);
                 // Windows doesn't tell Spotify's shuffle and repeat: the Web API's answer does.
-                if let (true, Some(p)) = (spotify::is_spotify(&card.m.app_id), spotify::player()) {
+                card.spotify = spotify_controls(&card.m.app_id);
+                if let (true, Some(p)) = (card.spotify, spotify::player()) {
                     card.m.shuffle = Some(p.shuffle);
                     card.m.repeat = Some(p.repeat != spotify::Repeat::Off);
                     card.repeat_one = p.repeat == spotify::Repeat::One;
                 }
-                card.spotify = spotify::is_spotify(&card.m.app_id);
+                if !card.spotify && spotify::is_spotify(&card.m.app_id) {
+                    // Without the Web API these two do nothing in Spotify: dimmed.
+                    (card.m.can.shuffle, card.m.can.repeat) = (false, false);
+                }
                 card.liked = card.spotify && spotify::liked(&card.m.title) == Some(true);
                 // Spotify idle has no player to ask: the last volume seen, else full.
                 let spotify_volume = spotify::player().and_then(|p| p.volume).or_else(spotify::last_volume).map_or(1.0, |p| p as f32 / 100.0);
@@ -2219,7 +2228,7 @@ impl App {
         let s = settings::current();
         for c in &new {
             log(&format!("capture: {} {}", c.path.display(), size_text(c.size)));
-            if s.capture_to_shelf && self.shelf.add(std::slice::from_ref(&c.path), |_| false) > 0 {
+            if s.shelf_on && s.capture_to_shelf && self.shelf.add(std::slice::from_ref(&c.path), |_| false) > 0 {
                 self.shelf_ms = now_ms();
                 self.shelf_thumbs.insert(c.path.clone(), None);
                 self.shelf_worker.send(c.path.clone(), self.ui.card_scale.px(75.0) as u32);
@@ -2518,7 +2527,7 @@ impl App {
     /// A timer that just reached zero: chime once (Alarm01 is itself a ~5.6 s alarm phrase)
     /// and open its card, unless a fullscreen app is in front.
     fn check_done(&mut self, now: u64) -> bool {
-        let Some(slot) = self.timer.as_mut() else { return false };
+        let Some(slot) = self.timer.as_mut().filter(|_| settings::current().timer_enabled) else { return false };
         if slot.done_seen || slot.t.state(now) != RunState::Done {
             return false;
         }
@@ -3083,7 +3092,12 @@ impl App {
                     slot.w.lap(now);
                 }
             }
-            CardAction::PickerTab(stopwatch) => self.picker.stopwatch_tab = stopwatch,
+            CardAction::PickerTab(stopwatch) => {
+                let s = settings::current();
+                if if stopwatch { s.stopwatch_enabled } else { s.timer_enabled } {
+                    self.picker.stopwatch_tab = stopwatch;
+                }
+            }
             CardAction::PickPreset(minutes) => self.picker.preset(minutes),
             CardAction::PickerStart => return self.start_from_picker(),
             CardAction::PickerField(_) => return Ok(()),
@@ -3433,7 +3447,7 @@ impl App {
 
     /// A bud came out or went back in: pause what plays, or play again what that paused.
     fn follow_ears(&mut self, before: crate::activities::buds::Worn, after: crate::activities::buds::Worn, now: u64) {
-        if !settings::current().buds_ear_pause {
+        if !settings::current().buds_ear_pause || !settings::current().buds_enabled {
             self.ear_pause = None;
             return;
         }
@@ -3496,7 +3510,7 @@ impl App {
         if new.buds_device != old.buds_device {
             self.buds_worker.reselect();
         }
-        if new.weather_city != old.weather_city || new.weather_locate != old.weather_locate {
+        if new.weather_on != old.weather_on || new.weather_city != old.weather_city || new.weather_locate != old.weather_locate {
             self.weather_worker.set_place(crate::activities::weather_worker::Place::of(&new));
             // Another city's sky: what the old one warned of says nothing about it.
             self.rain_watch = RainWatch::default();
@@ -3508,13 +3522,23 @@ impl App {
                 log(&format!("picker shortcut is taken by another app: {e:?}"));
             }
         }
-        if new.hotkey_question != old.hotkey_question {
-            if let Err(e) = register_question_hotkey(self.main.hwnd, new.hotkey_question) {
+        if new.question_key() != old.question_key() {
+            if let Err(e) = register_question_hotkey(self.main.hwnd, new.question_key()) {
                 log(&format!("question shortcut is taken by another app: {e:?}"));
             }
         }
         if new.accent_from_wallpaper && !old.accent_from_wallpaper {
             self.check_wallpaper();
+        }
+        if old.spotify_on && !new.spotify_on {
+            // An open card goes back to the plain player.
+            self.leave_search();
+            self.queue_page = None;
+            if self.page_pending == Some(SubPage::Queue) {
+                self.page_pending = Some(SubPage::Player);
+            }
+            self.spotify_volume = None;
+            self.spotify_volume_open = false;
         }
         self.follow_api();
         if needs_rebuild(&old, &new) {
@@ -3712,9 +3736,9 @@ impl App {
         }
     }
 
-    /// Whether the media the buttons act on is the Spotify desktop app.
+    /// Whether the media the buttons act on is the Spotify desktop app, with its controls on.
     fn media_is_spotify(&self) -> bool {
-        self.media_target().and_then(|id| self.media_of(id)).is_some_and(|m| spotify::is_spotify(&m.app_id))
+        self.media_target().and_then(|id| self.media_of(id)).is_some_and(|m| spotify_controls(&m.app_id))
     }
 
     fn media_command(&mut self, c: MediaCommand) -> Result<()> {
@@ -4064,7 +4088,7 @@ impl App {
 
     /// Asks the lyrics worker about each playing track it hasn't been asked about.
     fn ask_lyrics(&mut self) {
-        if !settings::current().media_lyrics {
+        if !settings::current().media_lyrics || !settings::current().media_enabled {
             return;
         }
         let now = now_ms();
@@ -4284,7 +4308,7 @@ impl App {
         // Spotify's shuffle and repeat, as they are now (nothing happens until the user has
         // connected; the card follows when the answer comes).
         if let CardContent::Media(c) = &content {
-            if spotify::is_spotify(&c.m.app_id) {
+            if c.spotify {
                 let title = c.m.title.clone();
                 spotify::run(move || spotify::sync(title));
             }
@@ -4566,10 +4590,11 @@ impl App {
             // The release after dragging the pill out, if OLE left it in the queue.
             UiEvent::Pill(PillEvent::Click { .. }) if now_ms().saturating_sub(self.pill_drag_ms) < 400 => Ok(()),
             // Ctrl and a click: a question to Claude, whatever the pill shows.
-            UiEvent::Pill(PillEvent::Click { .. }) if unsafe { GetAsyncKeyState(VK_CONTROL.0 as i32) } as u16 & 0x8000 != 0 => self.open_question(),
+            UiEvent::Pill(PillEvent::Click { .. }) if unsafe { GetAsyncKeyState(VK_CONTROL.0 as i32) } as u16 & 0x8000 != 0 && settings::current().question_on => self.open_question(),
             // A screenshot's pill opens the shelf it went onto.
             UiEvent::Pill(PillEvent::Click { .. })
                 if self.front_kind() == Some(ActivityKind::Capture)
+                    && settings::current().shelf_on
                     && self.capture.as_ref().is_some_and(|(c, _)| self.shelf.items().iter().any(|i| i.path == c.path)) =>
             {
                 self.toggle_card(OpenCard::Activity(ActivityKind::Shelf), true)
@@ -4737,7 +4762,15 @@ impl App {
                 open_settings();
                 Ok(())
             }
-            UiEvent::Tray { right: false } | UiEvent::Hotkey => self.toggle_card(OpenCard::Picker, false),
+            UiEvent::Tray { right: false } | UiEvent::Hotkey => {
+                let s = settings::current();
+                match (s.timer_enabled, s.stopwatch_enabled) {
+                    (false, false) => return Ok(()),
+                    (true, true) => {}
+                    (_, stopwatch) => self.picker.stopwatch_tab = stopwatch,
+                }
+                self.toggle_card(OpenCard::Picker, false)
+            }
             UiEvent::SettingsChanged => self.reload_settings(),
             UiEvent::Timer(TIMER_DEMO) => Ok(()),
             UiEvent::Foreground => {

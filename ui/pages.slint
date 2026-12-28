@@ -417,13 +417,13 @@ export component GeneralBody inherits VerticalLayout {
         lead: 1;
         glyph: "\u{E8BD}";
         // Win+Alt+C, Win+Shift+C
-        if Store.question-hotkey < 2: HorizontalLayout {
+        if Store.question-on && Store.question-hotkey < 2: HorizontalLayout {
             spacing: 4px;
             Keycap { key: "Win"; size: 26px; }
             Keycap { key: Store.question-hotkey == 1 ? "Shift" : "Alt"; size: 26px; }
             Keycap { key: "C"; size: 26px; }
         }
-        if Store.question-hotkey == 2: Tag { text: "Off"; }
+        if !Store.question-on || Store.question-hotkey == 2: Tag { text: "Off"; }
     }
     LRow {
         title: "Tray icon";
@@ -515,6 +515,15 @@ export component GeneralInspector inherits VerticalLayout {
         }
         IRow {
             label: "Ask Claude";
+            note: "A question card for Claude Code";
+            Toggle {
+                checked <=> Store.question-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.question-on ? 1 : 0.4;
+            label: "Shortcut";
             note: "or Ctrl-click the pill";
             Select {
                 options: ["Win + Alt + C", "Win + Shift + C", "Off"];
@@ -647,6 +656,15 @@ export component MediaInspector inherits VerticalLayout {
             label: "Media";
             Toggle {
                 checked <=> Store.media-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.media-on ? 1 : 0.4;
+            label: "Spotify controls";
+            note: "Heart, queue, volume; needs a sign-in";
+            Toggle {
+                checked <=> Store.spotify-on;
                 toggled => { Ui.changed(); }
             }
         }
@@ -1574,7 +1592,7 @@ export component SystemBody inherits VerticalLayout {
 component CityPicker inherits VerticalLayout {
     property <bool> picked: Store.city.name != "";
     // Still editable with the clock and the stack both off, only dimmed.
-    opacity: Store.idle-clock || Store.weather-in-stack ? 1 : 0.4;
+    opacity: Store.weather-on && (Store.idle-clock || Store.weather-in-stack) ? 1 : 0.4;
     IRow {
         label: "City";
         note: root.picked ? "" : Store.city-search-state == 1 ? "Searching…" : Store.city-search-state == 3 ? "Couldn't connect"
@@ -1780,10 +1798,22 @@ export component SystemInspector inherits VerticalLayout {
             }
         }
         IRow {
+            opacity: Store.shelf-on ? 1 : 0.4;
             label: "Add to the shelf";
             note: "To drag and drop later";
             Toggle {
                 checked <=> Store.capture-to-shelf;
+                toggled => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
+        title: "Shelf";
+        IRow {
+            label: "Keep dropped files";
+            note: "Drop files on the pill";
+            Toggle {
+                checked <=> Store.shelf-on;
                 toggled => { Ui.changed(); }
             }
         }
@@ -1915,6 +1945,14 @@ export component SystemInspector inherits VerticalLayout {
                 toggled => { Ui.changed(); }
             }
         }
+        IRow {
+            label: "Weather";
+            note: "The forecast, from Open-Meteo";
+            Toggle {
+                checked <=> Store.weather-on;
+                toggled => { Ui.changed(); }
+            }
+        }
         // These two act on a place's weather: dimmed until there is one.
         IRow {
             opacity: Store.place-name != "" ? 1 : 0.4;
@@ -1935,6 +1973,7 @@ export component SystemInspector inherits VerticalLayout {
             }
         }
         IRow {
+            opacity: Store.weather-on ? 1 : 0.4;
             label: "Use my location";
             note: Store.city.name != "" ? "The picked city comes first" : Store.weather-locate ? Store.located : "Off";
             Toggle {
@@ -1945,7 +1984,7 @@ export component SystemInspector inherits VerticalLayout {
         CityPicker { }
         IRow {
             label: "Rain warning";
-            note: Store.place-name != "" ? "A moment before it starts" : "Pick a city";
+            note: Store.place-name != "" ? "A moment before it starts" : Store.weather-on ? "Pick a city" : "The weather is off";
             Toggle {
                 checked <=> Store.rain-moment;
                 toggled => { Ui.changed(); }
@@ -1953,7 +1992,7 @@ export component SystemInspector inherits VerticalLayout {
         }
         IRow {
             label: "Weather alerts";
-            note: Store.place-name != "" ? "Storm, wind, heat, frost, air quality" : "Pick a city";
+            note: Store.place-name != "" ? "Storm, wind, heat, frost, air quality" : Store.weather-on ? "Pick a city" : "The weather is off";
             Toggle {
                 checked <=> Store.weather-alerts;
                 toggled => { Ui.changed(); }
@@ -2199,6 +2238,293 @@ export component WellbeingInspector inherits VerticalLayout {
                 checked <=> Store.music-week;
                 toggled => { Ui.changed(); }
             }
+        }
+    }
+}
+
+// ================================================================== 11 Features
+/// A feature and its switch; the whole row flips it.
+component FeatureRow inherits LRow {
+    in-out property <bool> on;
+    clickable: true;
+    lead: 1;
+    clicked => {
+        root.on = !root.on;
+        Ui.changed();
+    }
+    Toggle {
+        checked <=> root.on;
+        toggled => { Ui.changed(); }
+    }
+}
+
+/// Every feature's main switch in one list; its options are on its own page.
+export component FeaturesBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "Music";
+        count: "4 features";
+    }
+    FeatureRow {
+        title: "Media";
+        sub: "the playing song, in the pill";
+        glyph: "\u{E8D6}";
+        on <=> Store.media-on;
+    }
+    FeatureRow {
+        title: "Spotify controls";
+        sub: "heart, queue and volume; asks you to sign in";
+        glyph: "\u{EB51}";
+        on <=> Store.spotify-on;
+    }
+    FeatureRow {
+        title: "Lyrics";
+        sub: "synced, on the card and in the pill";
+        glyph: "\u{E8E4}";
+        on <=> Store.media-lyrics;
+    }
+    FeatureRow {
+        title: "The week's music";
+        sub: "what you played most";
+        glyph: "\u{E81C}";
+        on <=> Store.music-week;
+    }
+    H4 {
+        title: "Time and day";
+        count: "6 features";
+    }
+    FeatureRow {
+        title: "Timer";
+        sub: "counts down, then rings";
+        glyph: "\u{E823}";
+        on <=> Store.timer-on;
+    }
+    FeatureRow {
+        title: "Stopwatch";
+        sub: "counts up, with laps";
+        glyph: "\u{E916}";
+        on <=> Store.stopwatch-on;
+    }
+    FeatureRow {
+        title: "Clock when idle";
+        sub: "when nothing else is on";
+        glyph: "\u{E121}";
+        on <=> Store.idle-clock;
+    }
+    FeatureRow {
+        title: "Weather";
+        sub: "forecast, rain and storm warnings";
+        glyph: "\u{E753}";
+        on <=> Store.weather-on;
+    }
+    FeatureRow {
+        title: "Morning Now Brief";
+        sub: "opens at the day's first unlock";
+        glyph: "\u{E706}";
+        on <=> Store.brief-morning;
+    }
+    FeatureRow {
+        title: "While you were away";
+        sub: "what happened while it was locked";
+        glyph: "\u{E72E}";
+        on <=> Store.away-summary;
+    }
+    H4 {
+        title: "Sports and games";
+        count: "4 features";
+    }
+    FeatureRow {
+        title: "Live match";
+        sub: "the teams you follow";
+        glyph: "\u{E7C1}";
+        on <=> Store.match-on;
+    }
+    FeatureRow {
+        title: "Game downloads";
+        sub: "Steam and Epic, with progress";
+        glyph: "\u{E896}";
+        on <=> Store.games-downloads;
+    }
+    FeatureRow {
+        title: "Play time";
+        sub: "while a game runs, and after";
+        glyph: "\u{E7FC}";
+        on <=> Store.games-playtime;
+    }
+    FeatureRow {
+        title: "In-game island";
+        sub: "urgent moments over full screen";
+        glyph: "\u{E740}";
+        on <=> Store.island-on;
+    }
+    H4 {
+        title: "Files";
+        count: "3 features";
+    }
+    FeatureRow {
+        title: "Shelf";
+        sub: "drop files on the pill to keep them handy";
+        glyph: "\u{E7B8}";
+        on <=> Store.shelf-on;
+    }
+    FeatureRow {
+        title: "Screenshots";
+        sub: "a new one shows in the pill";
+        glyph: "\u{E722}";
+        on <=> Store.capture-moment;
+    }
+    FeatureRow {
+        title: "File copies";
+        sub: "Explorer's progress";
+        glyph: "\u{E8C8}";
+        on <=> Store.transfer-on;
+    }
+    H4 {
+        title: "Claude and other apps";
+        count: "3 features";
+    }
+    FeatureRow {
+        title: "Ask Claude";
+        sub: "the question card";
+        glyph: "\u{E8BD}";
+        on <=> Store.question-on;
+    }
+    FeatureRow {
+        title: "Live activities";
+        sub: "Claude Code and pebbly.exe push";
+        glyph: "\u{E945}";
+        on <=> Store.live-on;
+    }
+    FeatureRow {
+        title: "App notifications";
+        sub: "other apps may ask to show here";
+        glyph: "\u{EA8F}";
+        on <=> Store.api-on;
+    }
+    H4 {
+        title: "This PC";
+        count: "6 features";
+    }
+    FeatureRow {
+        title: "Volume";
+        sub: "when it changes";
+        glyph: "\u{E767}";
+        on <=> Store.volume-moment;
+    }
+    FeatureRow {
+        title: "Charging";
+        sub: "plugged in, and when low";
+        glyph: "\u{EBB3}";
+        on <=> Store.power-moment;
+    }
+    FeatureRow {
+        title: "Microphone and camera";
+        sub: "while an app uses them";
+        glyph: "\u{E720}";
+        on <=> Store.privacy-on;
+    }
+    FeatureRow {
+        title: "Galaxy Buds";
+        sub: "battery and controls";
+        glyph: "\u{E7F6}";
+        on <=> Store.buds-on;
+    }
+    FeatureRow {
+        title: "Other headphones";
+        sub: "Bluetooth, with battery";
+        glyph: "\u{E702}";
+        on <=> Store.headsets-on;
+    }
+    FeatureRow {
+        title: "Screen time";
+        sub: "how long each app was in front";
+        glyph: "\u{E95E}";
+        on <=> Store.wellbeing-on;
+    }
+    Tail { }
+}
+
+component WideButton inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 34px;
+    border-radius: 10px;
+    background: t.has-hover ? Theme.hov : Theme.field;
+    border-width: 1px;
+    border-color: Theme.field-edge;
+    Text {
+        text: root.text;
+        font-size: 14px;
+        font-weight: 500;
+        color: Theme.strong;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    t := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component FeaturesInspector inherits VerticalLayout {
+    alignment: start;
+    function set-all(on: bool) {
+        Store.media-on = on;
+        Store.spotify-on = on;
+        Store.media-lyrics = on;
+        Store.music-week = on;
+        Store.timer-on = on;
+        Store.stopwatch-on = on;
+        Store.idle-clock = on;
+        Store.weather-on = on;
+        Store.brief-morning = on;
+        Store.away-summary = on;
+        Store.match-on = on;
+        Store.games-downloads = on;
+        Store.games-playtime = on;
+        Store.island-on = on;
+        Store.shelf-on = on;
+        Store.capture-moment = on;
+        Store.transfer-on = on;
+        Store.question-on = on;
+        Store.live-on = on;
+        Store.volume-moment = on;
+        Store.power-moment = on;
+        Store.privacy-on = on;
+        Store.buds-on = on;
+        Store.headsets-on = on;
+        Store.wellbeing-on = on;
+        // Other apps get in only when the user turns that on by itself.
+        if !on {
+            Store.api-on = false;
+        }
+        Ui.changed();
+    }
+    ISection {
+        title: "All at once";
+        first: true;
+        Text {
+            text: "Turn everything off, then turn on only what you want. Each feature's own options stay as they are.";
+            font-size: 13px;
+            color: Theme.text2;
+            wrap: word-wrap;
+        }
+        Rectangle { height: 12px; }
+        WideButton {
+            text: "Turn everything off";
+            clicked => { root.set-all(false); }
+        }
+        Rectangle { height: 8px; }
+        WideButton {
+            text: "Turn everything on";
+            clicked => { root.set-all(true); }
+        }
+        Rectangle { height: 8px; }
+        Text {
+            text: "App notifications stay off until you turn them on yourself.";
+            font-size: 12.5px;
+            color: Theme.text2;
+            wrap: word-wrap;
         }
     }
 }

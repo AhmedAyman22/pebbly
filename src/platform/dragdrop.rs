@@ -147,7 +147,7 @@ fn set_hover(zone: Option<DropZone>) {
 #[implement(IDropTarget)]
 struct DropTarget {
     zone: DropZone,
-    /// The drag carries files (text and bare images are refused).
+    /// The drag carries files (text and bare images are refused) and the shelf is on.
     accepts: Cell<bool>,
 }
 
@@ -163,7 +163,7 @@ impl DropTarget {
 impl IDropTarget_Impl for DropTarget_Impl {
     fn DragEnter(&self, data: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, _: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
         let files = data.as_ref().is_some_and(|d| unsafe { d.QueryGetData(&hdrop_format()) }.is_ok());
-        self.accepts.set(files);
+        self.accepts.set(files && crate::settings::current().shelf_on);
         if self.answer(effect) {
             set_hover(Some(self.zone));
         }

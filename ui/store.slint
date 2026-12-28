@@ -101,6 +101,8 @@ export global Store {
     in-out property <int> hotkey: 0;
     /// The question card's: Win+Alt+C, Win+Shift+C, off.
     in-out property <int> question-hotkey: 0;
+    /// Ask Claude, by the shortcut, the tray or Ctrl and a click.
+    in-out property <bool> question-on: true;
     /// 0 picker, 1 settings.
     in-out property <int> tray-click: 0;
     in-out property <bool> close-on-leave: true;
@@ -123,6 +125,8 @@ export global Store {
     /// The line on in the media pill, in the title's place.
     in-out property <bool> pill-lyrics: true;
     in-out property <bool> card-wave: true;
+    /// The heart, the queue, the volume, shuffle and repeat, through Spotify's Web API.
+    in-out property <bool> spotify-on: true;
     in-out property <bool> middle-click: true;
     /// 0 1 min, 1 5 min, 2 10 min, 3 30 min, 4 forever.
     in-out property <int> paused-keep: 2;
@@ -174,6 +178,8 @@ export global Store {
     in-out property <bool> live-on: true;
     in-out property <bool> capture-moment: true;
     in-out property <bool> capture-to-shelf: true;
+    /// Files dropped on the pill.
+    in-out property <bool> shelf-on: true;
     in-out property <bool> claude-ask: true;
     /// Seconds, 10–300.
     in-out property <float> claude-ask-wait: 60;
@@ -206,8 +212,9 @@ export global Store {
     in-out property <bool> weather-locate: true;
     in-out property <string> located;
     in-out property <string> located-name;
+    in-out property <bool> weather-on: true;
     /// The place the weather is for: the picked city, else where the PC was found ("" for none).
-    out property <string> place-name: city.name != "" ? city.name : weather-locate ? located-name : "";
+    out property <string> place-name: !weather-on ? "" : city.name != "" ? city.name : weather-locate ? located-name : "";
     in-out property <bool> rain-moment: true;
     in-out property <bool> weather-alerts: true;
     // Oyunlar
