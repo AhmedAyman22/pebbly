@@ -11,6 +11,7 @@
 
 use pebbly::activities::brief::{DayKind, DayRow};
 use pebbly::activities::github::{message, Alert, Review};
+use pebbly::activities::gitlab;
 use pebbly::activities::question::lines_estimate;
 use pebbly::activities::sakinah::{Prayer, PRAYERS};
 use pebbly::activities::sakinah_text;
@@ -18,7 +19,7 @@ use pebbly::activities::buds::{BudsSnapshot, NoiseControl, Worn};
 use pebbly::activities::claude::StepKind;
 use pebbly::activities::football::{centre_text, parse_event, Fixture, MatchSnapshot, MatchStatus, Team};
 use pebbly::activities::games::{speed_text, Store};
-use pebbly::activities::live::LiveState;
+use pebbly::activities::live::{LiveMsg, LiveState};
 use pebbly::activities::media::{Caps, MediaSnapshot, Timeline};
 use pebbly::activities::shelf::{file_kind, FileKind};
 use pebbly::activities::weather::{describe, rain_when, symbol, WeatherFx};
@@ -230,6 +231,27 @@ impl Sheet {
     }
 }
 
+/// One of Pebbly's own alerts, `<name>-pill` and `<name>-card`.
+fn alert(sheet: &Sheet, name: &str, alert: LiveMsg, s: &Scale) -> Result<()> {
+    let app = alert.app.expect("an app's notification");
+    let (icon, accent) = (app.icon, app.accent.expect("its colour"));
+    sheet.pill(&format!("{name}-pill"), &PillContent::App { key: 1, title: alert.title.clone(), text: alert.text.clone(), status: String::new(), icon: icon.clone(), accent, ring: false }, s)?;
+    let card = AppCard {
+        key: 1,
+        title: alert.title,
+        name: app.name,
+        exe: app.exe.rsplit('/').next().unwrap_or_default().into(),
+        text: alert.text,
+        status: String::new(),
+        progress: None,
+        icon,
+        accent,
+        buttons: app.buttons.into_iter().map(|b| b.label).collect(),
+        prompt: false,
+    };
+    sheet.card(&format!("{name}-card"), &CardContent::App(Box::new(card)), s)
+}
+
 /// What's new's pictures (news.rs `SLIDES`' `art`): the pill and the card of each new feature.
 fn news(sheet: &Sheet, page: &str, s: &Scale) -> Result<()> {
     let en = SakinahLanguage::English;
@@ -296,26 +318,19 @@ fn news(sheet: &Sheet, page: &str, s: &Scale) -> Result<()> {
     let remind = RemindCard { typed: "call the dentist at 5".into(), caret: true, hint: "Today 17:00 · call the dentist".into(), ready: true, rows, more: 0 };
     sheet.card("reminders-card", &CardContent::Remind(Box::new(remind)), s)?;
 
-    // GitHub's own alert, as the app words it.
+    // GitHub's and GitLab's alerts, as the app words them.
     let review = Review { id: 1, number: 12, title: "Add dark mode".into(), author: "sam".into(), repo: "sample/website".into(), url: "https://github.com/sample/website/pull/12".into() };
-    let alert = message(&Alert::Review(review));
-    let app = alert.app.expect("an app's notification");
-    let (icon, accent) = (app.icon, app.accent.expect("its colour"));
-    sheet.pill("github-pill", &PillContent::App { key: 1, title: alert.title.clone(), text: alert.text.clone(), status: String::new(), icon: icon.clone(), accent, ring: false }, s)?;
-    let github = AppCard {
-        key: 1,
-        title: alert.title,
-        name: app.name,
-        exe: app.exe.rsplit('/').next().unwrap_or_default().into(),
-        text: alert.text,
-        status: String::new(),
-        progress: None,
-        icon,
-        accent,
-        buttons: app.buttons.into_iter().map(|b| b.label).collect(),
-        prompt: false,
+    alert(sheet, "github", message(&Alert::Review(review)), s)?;
+    let failed = Alert::Build {
+        ok: false,
+        id: 1,
+        repo: "sample/website".into(),
+        workflows: vec!["test".into()],
+        title: "Add dark mode".into(),
+        branch: "main".into(),
+        url: "https://gitlab.com/sample/website/-/pipelines/1".into(),
     };
-    sheet.card("github-card", &CardContent::App(Box::new(github)), s)?;
+    alert(sheet, "gitlab", gitlab::message(&failed), s)?;
 
     sheet.pill("brief-pill", &PillContent::Clock { time: "09:00".into(), date: "Mon 12 Jan".into(), weather: Some(("⛅".into(), "17°".into())), fx: Some(WeatherFx::Clouds) }, s)?;
     let row = |kind, head: &str, sub: &str| DayRow { kind, head: head.into(), sub: sub.into(), url: None };
