@@ -2,7 +2,7 @@
 //! the time taken out of its text. Pure: local times are unix seconds already shifted to local.
 
 use super::football::civil_from_days;
-use super::reminder::{day_count, weekday_of, Every, Repeat, ALL_DAYS, DAY};
+use super::reminder::{day_count, day_or_last, weekday_of, Every, Repeat, ALL_DAYS, DAY};
 
 /// A day named without a time ("tomorrow"): this hour.
 const DEFAULT_HOUR: i64 = 9;
@@ -56,8 +56,10 @@ pub struct Parsed {
 pub enum Problem {
     NoTime,
     Past,
-    /// "every day until friday": saying so beats never stopping.
+    /// "every day until" and nothing that reads as an end: saying so beats never stopping.
     Until,
+    /// It ends before it first comes.
+    Ended,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -267,6 +269,26 @@ fn ordinal(w: &str) -> Option<i64> {
     (1..=31).contains(&n).then_some(n)
 }
 
+/// Where a repeating one ends.
+#[derive(Clone, Copy)]
+enum End {
+    /// Through that day, or up to a time on it.
+    On(Option<Day>, Option<Clock>),
+    /// The next such weekday, that day too ("the end of the week").
+    Week(i64),
+    /// The last day of the month: this one, or the one named.
+    Month(Option<(Option<i64>, i64)>),
+    /// The last day of the year.
+    Year(Option<i64>),
+    /// "until march": the day before it starts.
+    Before(Option<i64>, i64),
+    /// "for 2 weeks", in seconds, and "for 3 months".
+    Secs(i64),
+    Months(i64),
+    /// No telling.
+    Unclear,
+}
+
 /// A piece of a date.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Atom {
@@ -424,6 +446,7 @@ struct Found {
     day: Option<Day>,
     part: Option<Part>,
     again: Option<Again>,
+    end: Option<End>,
 }
 
 impl Found {
@@ -440,11 +463,29 @@ impl Found {
         self.w[from..to].iter_mut().for_each(String::clear);
     }
 
+    /// "sunday to thursday", "mon-fri".
+    fn day_range(&self, i: usize) -> Option<(u8, usize)> {
+        let (from, to, end) = match self.word(i).split_once('-') {
+            Some((a, b)) => (a, b, i + 1),
+            None if matches!(self.word(i + 1), "to" | "through" | "thru" | "-") => (self.word(i), self.word(i + 2), i + 3),
+            None => return None,
+        };
+        let (from, to) = (weekday(from, true)?, weekday(to, true)?);
+        let days = (0..=(to - from).rem_euclid(7)).fold(0, |days, n| days | 1 << ((from + n) % 7));
+        Some((days, end))
+    }
+
     /// Weekdays from `i` on: "mon and thu", "sunday, tuesday", "weekdays".
     fn week_days(&self, i: usize, region: Region) -> Option<(u8, usize)> {
         let (mut days, mut to, mut at) = (0, i, i);
         loop {
             let w = self.word(at);
+            if let Some((range, end)) = self.day_range(at) {
+                days |= range;
+                to = end;
+                at = to + usize::from(matches!(self.word(to), "and" | "&" | "+"));
+                continue;
+            }
             days |= match w.trim_end_matches('s') {
                 "weekday" | "workday" => ALL_DAYS & !region.weekend,
                 "weekend" => region.weekend,
@@ -474,6 +515,13 @@ impl Found {
                 if let Some((days, end)) = self.week_days(on, region) {
                     self.again = Some(Again::Weeks(n, days));
                     self.take(to, end);
+                }
+            }
+            // "every day from sunday to thursday" is those days, not one week's.
+            if again == Again::Days(1) {
+                if let Some((from, (days, end))) = (0..self.w.len()).filter(|i| self.word(*i) == "from").find_map(|i| Some((i, self.day_range(i + 1)?))) {
+                    self.again = Some(Again::Weeks(1, days));
+                    self.take(from, end);
                 }
             }
             return;
@@ -540,7 +588,112 @@ impl Found {
             }
         };
         let next = self.word(i + 1);
-        (next.is_empty() || matches!(next, "at" | "@" | "on" | "from" | "starting" | "in" | "until" | "till") || clock(&self.w[i + 1..], false).is_some()).then_some((again, i + 1))
+        (next.is_empty() || matches!(next, "at" | "@" | "on" | "from" | "starting" | "in" | "until" | "till" | "til" | "ending" | "for") || clock(&self.w[i + 1..], false).is_some()).then_some((again, i + 1))
+    }
+
+    /// "until friday", "till 5 jan", "ending on the 5th", "from 1 jan to 1 feb", "for 2 weeks".
+    fn find_end(&mut self, today: i64, region: Region) {
+        let by_time = matches!(self.again, Some(Again::Minutes(_)));
+        for i in 0..self.w.len() {
+            let from = self.w[..i].iter().any(|w| matches!(w.as_str(), "from" | "starting"));
+            let said = matches!(self.word(i), "until" | "till" | "til");
+            let hit = match self.word(i) {
+                "for" => self.length(i + 1),
+                "ending" | "ends" | "through" | "thru" => self.end_at(i + 1, by_time, today, region),
+                "to" if from => self.end_at(i + 1, by_time, today, region),
+                _ if said => self.end_at(i + 1, by_time, today, region),
+                _ => None,
+            };
+            if let Some((end, to)) = hit {
+                self.end = Some(end);
+                return self.take(i, to);
+            }
+            if said {
+                self.end = Some(End::Unclear);
+                return;
+            }
+        }
+    }
+
+    /// The end said from `i` on, and where its words stop. `by_time`: for "every 2 hours" a time
+    /// is part of the end; for a daily one it's the time of day ("every day until friday at 9").
+    fn end_at(&self, i: usize, by_time: bool, today: i64, region: Region) -> Option<(End, usize)> {
+        let skip = |i: usize, words: &[&str]| i + usize::from(words.contains(&self.word(i)));
+        let year = |i: usize| self.word(i).parse().ok().filter(|_| self.word(i).len() == 4).and_then(|y| full_year(y, 4));
+        let i = skip(skip(i, &["on"]), &["the"]);
+        if self.word(i) == "end" && self.word(i + 1) == "of" {
+            let j = skip(i + 2, &["the", "this"]);
+            let end = match self.word(j) {
+                "day" | "today" => End::On(Some(Day::Offset(0)), None),
+                // The last day off closes the week.
+                "week" => End::Week((0..7).find(|d| region.weekend >> d & 1 == 1 && region.weekend >> ((d + 1) % 7) & 1 == 0)?),
+                "month" => End::Month(None),
+                "year" => End::Year(None),
+                w => match month(w) {
+                    Some(m) => return Some((End::Month(Some((year(j + 1), m))), j + 1 + usize::from(year(j + 1).is_some()))),
+                    None => End::Year(Some(year(j)?)),
+                },
+            };
+            return Some((end, j + 1));
+        }
+        let dated = |i: usize| date(self.w.get(i..)?, true, false, today, region).map(|(d, n)| (d, i + n));
+        let named = weekday(self.word(i), true).is_some();
+        let next = self.word(i) == "next";
+        let j = skip(i, &["next", "this"]);
+        let found = dated(i)
+            .map(|(d, to)| (d, to + usize::from(weekday(self.word(to), true).is_some())))
+            .or_else(|| dated(i + 1).filter(|_| named))
+            .or_else(|| day(self.word(j), true, next).map(|d| (d, j + 1)))
+            .or_else(|| ordinal(self.word(i)).map(|n| (Day::OfMonth(n), i + 1)));
+        let time = |to: usize| {
+            let at = skip(to, &["at", "@"]);
+            clock(self.w.get(at..)?, true).filter(|_| by_time).map(|(c, n)| (c, at + n))
+        };
+        match found {
+            Some((d, to)) => Some(match time(to) {
+                Some((c, to)) => (End::On(Some(d), Some(c)), to),
+                None => (End::On(Some(d), None), to),
+            }),
+            None => {
+                if let Some(m) = month(self.word(i)) {
+                    let y = year(i + 1);
+                    // "every month until march" has March's too.
+                    let whole = matches!(self.again, Some(Again::Months(_) | Again::Years(_) | Again::Dated));
+                    return Some((if whole { End::Month(Some((y, m))) } else { End::Before(y, m) }, i + 1 + usize::from(y.is_some())));
+                }
+                year(i).map(|y| (End::Year(Some(y)), i + 1)).or_else(|| time(i).map(|(c, to)| (End::On(None, Some(c)), to)))
+            }
+        }
+    }
+
+    /// "2 weeks", "the next 3 months", from `i` on. Only what outlasts one round is an end:
+    /// "fast every month for 3 days" and "study every day for 2 hours" say what to do.
+    fn length(&self, i: usize) -> Option<(End, usize)> {
+        let i = i + usize::from(self.word(i) == "the");
+        let i = i + usize::from(self.word(i) == "next");
+        let round = match self.again? {
+            Again::Minutes(n) => n.saturating_mul(60),
+            Again::Weeks(_, days) if days.count_ones() > 1 => DAY,
+            Again::Days(n) => n.saturating_mul(DAY),
+            Again::Weeks(n, _) => n.saturating_mul(7 * DAY),
+            Again::Months(n) => n.saturating_mul(31 * DAY),
+            Again::Years(n) => n.saturating_mul(366 * DAY),
+            Again::Dated => 31 * DAY,
+        };
+        let months = match self.word(i + 1) {
+            "month" | "months" => 1,
+            "year" | "years" => 12,
+            _ => 0,
+        };
+        let n = if matches!(self.word(i), "a" | "one") { Some(1) } else { number(self.word(i)).filter(|n| *n > 0) };
+        let (end, secs, to) = match n.filter(|_| months > 0) {
+            Some(n) => (End::Months(n * months), n * months * 30 * DAY, i + 2),
+            None => {
+                let (secs, took) = duration(self.w.get(i..)?)?;
+                (End::Secs(secs), secs, i + took)
+            }
+        };
+        (secs > round && secs < 200 * 366 * DAY).then_some((end, to))
     }
 
     fn find_after(&mut self) {
@@ -648,8 +801,11 @@ impl Found {
 }
 
 fn find(w: Vec<String>, today: i64, region: Region) -> Found {
-    let mut f = Found { w, after: None, clock: None, day: None, part: None, again: None };
+    let mut f = Found { w, after: None, clock: None, day: None, part: None, again: None, end: None };
     f.find_again(today, region);
+    if f.again.is_some() {
+        f.find_end(today, region);
+    }
     f.find_after();
     // "in 2 days" leaves the time of day open; "in 20 min" is all there is to say.
     if f.after.is_some_and(|s| s % DAY != 0) {
@@ -715,10 +871,17 @@ fn resolve(f: &Found, now: i64) -> Result<When, Problem> {
 fn resolve_again(f: &Found, again: Again, now: i64) -> Result<(When, Repeat), Problem> {
     let today = now.div_euclid(DAY);
     if let Again::Minutes(n) = again {
-        let every = Repeat { every: Every::Minutes(n), secs: 0 };
+        let every = Repeat { every: Every::Minutes(n), secs: 0, until: None };
         // "every 2 hours" starts one round from now, "every 2 hours from 9" at 9.
-        let first = if f.clock.is_some() || f.day.is_some() || f.after.is_some() { resolve(f, now)? } else { When::In(n * 60) };
-        return Ok((first, every));
+        let set = f.clock.is_some() || f.day.is_some() || f.after.is_some();
+        let first = if set { resolve(f, now)? } else { When::In(n * 60) };
+        let at = match first {
+            When::In(s) => now + s,
+            When::At(t) => t,
+        };
+        // "for 2 hours" counts from now unless a start was said.
+        let until = f.end.map(|end| end_of(end, if set { at } else { now }, at, now)).transpose()?;
+        return if until.is_some_and(|u| u < at) { Err(Problem::Ended) } else { Ok((first, Repeat { until, ..every })) };
     }
     let secs = f.clock.map_or(part_hour(f.part) * 3600, |c| daytime(c, f.part));
     let start = match (f.after, f.day) {
@@ -750,9 +913,55 @@ fn resolve_again(f: &Found, again: Again, now: i64) -> Result<(When, Repeat), Pr
         (Again::Dated, _) => return Err(Problem::NoTime),
         (Again::Minutes(n), _) => Every::Minutes(n),
     };
-    let repeat = Repeat { every, secs };
+    let repeat = Repeat { every, secs, until: None };
     let first = (from..from + 366 * 8 + 1).find(|d| repeat.falls_on(*d)).ok_or(Problem::NoTime)?;
+    let until = f.end.map(|end| end_of(end, first * DAY, first * DAY, now)).transpose()?;
+    let repeat = Repeat { until, ..repeat };
+    if !repeat.reaches(first) {
+        return Err(Problem::Ended);
+    }
     Ok((When::At(first * DAY + secs), repeat))
+}
+
+/// The last local moment of a repeating one that first comes at `first`; lengths count from
+/// `start`. A weekday or a day of the month is the next one after the first time.
+fn end_of(end: End, start: i64, first: i64, now: i64) -> Result<i64, Problem> {
+    let last_of = |day: i64| (day + 1) * DAY - 1;
+    let today = first.div_euclid(DAY);
+    let (y, m, _) = civil_from_days(today);
+    let month_end = |y: i64, m: i64| last_of(day_or_last(y, m, 31));
+    let day = match end {
+        End::Unclear => return Err(Problem::Until),
+        End::Secs(secs) => return Ok(start + secs - i64::from(secs % DAY == 0)),
+        End::Months(n) => {
+            let (y, m, d) = civil_from_days(start.div_euclid(DAY));
+            let months = y * 12 + m - 1 + n;
+            return Ok(day_or_last(months.div_euclid(12), months.rem_euclid(12) + 1, d) * DAY + start.rem_euclid(DAY) - 1);
+        }
+        End::Week(day) => today + in_week(today, day, false),
+        End::Month(None) => return Ok(month_end(y, m)),
+        End::Month(Some((year, to))) => return Ok(month_end(year.unwrap_or(if to < m { y + 1 } else { y }), to)),
+        End::Year(year) => return Ok(month_end(year.unwrap_or(y), 12)),
+        End::Before(year, to) => return day_count(year.unwrap_or(if to <= m { y + 1 } else { y }), to, 1).map(|d| d * DAY - 1).ok_or(Problem::Until),
+        End::On(None, None) => return Err(Problem::Until),
+        End::On(None, Some(c)) => {
+            // The next such time: "every 2 hours until 6".
+            let half = |h: i64| today * DAY + h * 3600 + c.m * 60;
+            let hours = if c.exact { [c.h, c.h + 24, c.h + 24, c.h + 24] } else { [c.h % 12, c.h % 12 + 12, c.h % 12 + 24, c.h % 12 + 36] };
+            return hours.into_iter().map(half).find(|t| *t >= first).ok_or(Problem::Until);
+        }
+        End::On(Some(day), _) => match day {
+            Day::Offset(n) => now.div_euclid(DAY) + n,
+            Day::Week { day, .. } => today + in_week(today, day, true),
+            Day::Date { year: Some(y), month, day } => day_count(y, month, day).ok_or(Problem::Until)?,
+            Day::Date { month, day, .. } => ahead(today, |_, m, d| (m, d) == (month, day)).ok_or(Problem::Until)?,
+            Day::OfMonth(day) => ahead(today + 1, |_, _, d| d == day).ok_or(Problem::Until)?,
+        },
+    };
+    Ok(match end {
+        End::On(_, Some(c)) => day * DAY + daytime(c, None),
+        _ => last_of(day),
+    })
 }
 
 /// Seconds into its day of a time on a named day: "tomorrow at 5" is the afternoon's, "at 8" the
@@ -822,9 +1031,6 @@ pub fn parse(input: &str, now_local: i64, region: Region) -> Result<Parsed, Prob
     let mut f = find(low.clone(), now_local.div_euclid(DAY), region);
     let (when, repeat) = match f.again {
         Some(again) => {
-            if f.w.iter().any(|w| matches!(w.as_str(), "until" | "till")) {
-                return Err(Problem::Until);
-            }
             resolve_again(&f, again, now_local).map(|(w, r)| (w, Some(r)))?
         }
         None => (resolve(&f, now_local)?, None),
@@ -1112,6 +1318,76 @@ mod tests {
         assert_eq!(us.repeat.unwrap().label(), "Every Mon–Fri 08:00");
     }
 
+    /// The label with its end, and the first time.
+    #[track_caller]
+    fn ends(input: &str, text: &str, label: &str, first: &str) {
+        let n = now(8, 6);
+        let p = parse(input, n, EGYPT).unwrap_or_else(|e| panic!("{input}: {e:?}"));
+        let said = (p.text.as_str(), p.repeat.map(|r| r.label_until(n)).unwrap_or_default(), when(p.when, n));
+        assert_eq!(said, (text, label.to_string(), first.to_string()), "{input}");
+    }
+
+    #[test]
+    fn repeating_until_a_day() {
+        // Today is Monday 28 December 2026.
+        for end in ["until 5 jan", "until 5/1", "till 5 Jan 2027", "til jan 5th", "until 2027-01-05", "until tuesday 5 jan", "until the 5th", "ending on 5 jan", "ending 5/1/2027", "until 5 jan 2027,"] {
+            ends(&format!("take pills every day at 9 {end}"), "take pills", "Every day 09:00 until 5 Jan", "Today 09:00");
+            ends(&format!("every day at 9 {end} take pills"), "take pills", "Every day 09:00 until 5 Jan", "Today 09:00");
+            ends(&format!("take pills every day {end} at 9"), "take pills", "Every day 09:00 until 5 Jan", "Today 09:00");
+            ends(&format!("take pills daily {end}"), "take pills", "Every day 09:00 until 5 Jan", "Today 09:00");
+        }
+        ends("take pills every day at 9 until friday", "take pills", "Every day 09:00 until 1 Jan", "Today 09:00");
+        ends("take pills every day at 9 until monday", "take pills", "Every day 09:00 until 4 Jan", "Today 09:00");
+        ends("take pills every day at 9 until tomorrow", "take pills", "Every day 09:00 until 29 Dec", "Today 09:00");
+        ends("take pills every day at 9 until next week", "take pills", "Every day 09:00 until 4 Jan", "Today 09:00");
+        ends("take pills every day at 9 until the end of the month", "take pills", "Every day 09:00 until 31 Dec", "Today 09:00");
+        ends("take pills every day at 9 until the end of the week", "take pills", "Every day 09:00 until 2 Jan", "Today 09:00");
+        ends("take pills every day at 9 until end of january", "take pills", "Every day 09:00 until 31 Jan", "Today 09:00");
+        ends("take pills every day at 9 until end of 2027", "take pills", "Every day 09:00 until 31 Dec 2027", "Today 09:00");
+        ends("take pills every day at 9 until march", "take pills", "Every day 09:00 until 28 Feb", "Today 09:00");
+        ends("take pills every day at 9 until march 2028", "take pills", "Every day 09:00 until 29 Feb 2028", "Today 09:00");
+        ends("pay rent every month on the 1st until march", "pay rent", "Every month on the 1st 09:00 until 31 Mar", "Fri 1 Jan 09:00");
+        ends("gym every mon and thu at 6pm until 1 feb", "gym", "Every Mon, Thu 18:00 until 1 Feb", "Today 18:00");
+        ends("gym every day at 9 from 1 jan to 1 feb", "gym", "Every day 09:00 until 1 Feb", "Fri 1 Jan 09:00");
+        ends("gym every day at 9 starting 1 jan until 5 jan", "gym", "Every day 09:00 until 5 Jan", "Fri 1 Jan 09:00");
+        ends("gym until 5 jan every day at 9", "gym", "Every day 09:00 until 5 Jan", "Today 09:00");
+        ends("stretch every 2 hours until 6pm", "stretch", "Every 2 hours until 18:00", "in 7200");
+        ends("stretch every 2 hours until 6", "stretch", "Every 2 hours until 18:00", "in 7200");
+        ends("stretch every 2 hours until friday at 5pm", "stretch", "Every 2 hours until 1 Jan 17:00", "in 7200");
+        ends("stretch every 2 hours until friday", "stretch", "Every 2 hours until 1 Jan", "in 7200");
+    }
+
+    #[test]
+    fn repeating_for_a_while() {
+        ends("take pills every day at 9 for 2 weeks", "take pills", "Every day 09:00 until 10 Jan", "Today 09:00");
+        ends("take pills every day at 8 for 5 days", "take pills", "Every day 08:00 until 2 Jan", "Tomorrow 08:00");
+        ends("take pills every day for a week", "take pills", "Every day 09:00 until 3 Jan", "Today 09:00");
+        ends("take pills every day for the next 2 months", "take pills", "Every day 09:00 until 27 Feb", "Today 09:00");
+        ends("take pills daily for a month", "take pills", "Every day 09:00 until 27 Jan", "Today 09:00");
+        ends("stretch every 30 min for 3 hours", "stretch", "Every 30 minutes until 11:06", "in 1800");
+        // What to do, not until when.
+        ends("study every day at 5 for 2 hours", "study for 2 hours", "Every day 17:00", "Today 17:00");
+        ends("fast every month for 3 days", "fast for 3 days", "Every month on the 28th 09:00", "Today 09:00");
+        ends("buy milk for sara every day", "buy milk for sara", "Every day 09:00", "Today 09:00");
+        ends("walk to work every day at 9", "walk to work", "Every day 09:00", "Today 09:00");
+    }
+
+    #[test]
+    fn a_range_of_weekdays_is_no_end() {
+        ends("standup every day from sunday to thursday at 10", "standup", "Every Sun–Thu 10:00", "Today 10:00");
+        ends("standup every sunday to thursday at 10", "standup", "Every Sun–Thu 10:00", "Today 10:00");
+        ends("standup every mon-fri at 10 until 5 jan", "standup", "Every Mon–Fri 10:00 until 5 Jan", "Today 10:00");
+    }
+
+    #[test]
+    fn ends_that_are_none() {
+        let n = now(8, 6);
+        check(n, "gym every day at 9 until", "", "Until");
+        check(n, "gym every day at 9 until 30 feb", "", "Until");
+        check(n, "gym every day at 9 until 5 jan 2026", "", "Ended");
+        check(n, "gym every day at 7 until today", "", "Ended");
+    }
+
     #[test]
     fn repeating_by_the_calendar() {
         again("pay rent every month on the 1st at 10", "pay rent", "Every month on the 1st 10:00", "Fri 1 Jan 10:00");
@@ -1132,14 +1408,14 @@ mod tests {
         check(n, "read the daily report at 9", "read the daily report", "Today 09:00");
         check(n, "call every client at 5", "call every client", "Today 17:00");
         check(n, "wait until sara calls at 5", "wait until sara calls", "Today 17:00");
-        check(n, "gym every day at 5 until 5 jan", "", "Until");
+        check(n, "gym every day at 5 until sara calls", "", "Until");
         check(n, "gym every 10 seconds", "", "NoTime");
         assert!(parse("read the daily report at 9", n, EGYPT).unwrap().repeat.is_none());
     }
 
     #[test]
     fn nothing_typed_can_crash_it() {
-        let bits = ["every", "5", "th", "/", "-", "jan", "2027", "at", "the", "on", "of", ".", "@", "'", "in", "min", "29", "feb", "0", "week", "é", "٥", "99999999", "other", " ", " ", " "];
+        let bits = ["every", "5", "th", "/", "-", "jan", "2027", "at", "the", "on", "of", ".", "@", "'", "in", "min", "29", "feb", "0", "week", "é", "٥", "99999999", "until", "for", "end", "other", " ", " ", " "];
         let mut seed = 7u64;
         for _ in 0..60_000 {
             let mut s = String::new();
@@ -1155,7 +1431,9 @@ mod tests {
                         When::In(s) => now(8, 6) + s,
                         When::At(t) => t,
                     };
-                    assert!(r.around(first, first, &|t, _| t).1 > first, "{s}: no next time");
+                    assert!(r.around(first, first, &|t, _| t).1.is_none_or(|next| next > first), "{s}: no next time");
+                    assert!(r.until.is_none_or(|u| u >= first), "{s}: ended already");
+                    r.label_until(first);
                 }
             }
         }

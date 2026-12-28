@@ -132,7 +132,7 @@ fn game_card(store: Store, title: &str, cover: &str, status: &str, detail: &str,
 
 /// The card a reminder is typed into, with `rows` waiting.
 fn remind(typed: &str, hint: &str, rows: usize, more: usize) -> CardContent {
-    let waiting = [("buy bread", "Today 18:30"), ("send the signed contract to the landlord", "Tomorrow 09:00"), ("dentist", "Wed 30 Dec 11:15"), ("pay rent", "Every month on the 1st 09:00"), ("team standup", "Every Sun–Thu 10:00")];
+    let waiting = [("buy bread", "Today 18:30"), ("send the signed contract to the landlord", "Tomorrow 09:00"), ("dentist", "Wed 30 Dec 11:15"), ("pay rent", "Every month on the 1st 09:00"), ("team standup", "Every Sun–Thu 10:00 until 5 Jan")];
     let rows = waiting.iter().take(rows).zip(1..).map(|((text, when), id)| RemindRow { id, text: (*text).into(), when: (*when).into() }).collect();
     CardContent::Remind(Box::new(RemindCard { typed: typed.into(), caret: true, hint: hint.into(), ready: hint.contains('·'), rows, more }))
 }
@@ -432,7 +432,7 @@ fn main() -> Result<()> {
         CardContent::Reminder(ReminderCard { id: 1, text: "send the signed contract to the landlord".into(), when: "17:00 · +2 more".into() }),
         remind("", "Say what and when: at 5, on 5 jan, every day at 9", 0, 0),
         remind("call Omar at 5", "Today 17:00 · call Omar", 2, 0),
-        remind("team standup every weekday at 10", "Every Sun–Thu 10:00, first Tomorrow · team standup", 1, 0),
+        remind("team standup every weekday at 10 until 5 jan", "Every Sun–Thu 10:00 until 5 Jan, first Tomorrow · team standup", 1, 0),
         remind("call Omar", "Add when: at 5, on 5 jan, every day at 9", 5, 3),
         question(QuestionShow::Idle, "", ""),
         question(QuestionShow::Thinking, "How do I reverse a Vec in Rust?", ""),
