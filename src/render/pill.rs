@@ -196,6 +196,8 @@ pub enum PillContent {
     Transfer { kind: TransferKind, pct: u8, detail: String, done: bool },
     /// Sakinah: "Asr Prayer" and "2:45 pm", or the next prayer and "in 2 h 14 min". `rtl`: Arabic.
     Prayer { rtl: bool, head: String, detail: String },
+    /// The next meeting: "Design review" and "in 12 min".
+    Meeting { title: String, when: String },
     /// A screenshot just saved: its wide preview and "1920×1080".
     Capture { thumb: Option<Crest>, size: String },
     /// Something another program sent: its title and "4:12" / "40%" / "Asking permission" / "Bitti".
@@ -323,7 +325,7 @@ impl PillContent {
             PillContent::Game { .. } | PillContent::BudsOffer { .. } => 260.0,
             PillContent::Usage { .. } => 260.0,
             // "Maghrib Prayer · began 40 min ago" whole.
-            PillContent::Prayer { .. } => 270.0,
+            PillContent::Prayer { .. } | PillContent::Meeting { .. } => 270.0,
             // "While you were away · 12 things" whole.
             PillContent::Away { .. } => 240.0,
             PillContent::Transfer { .. } => 260.0,
@@ -351,6 +353,7 @@ impl PillContent {
             PillContent::Game { store, .. } => store_accent(*store),
             PillContent::Usage { .. } => WELLBEING_ACCENT,
             PillContent::Prayer { .. } => SAKINAH_ACCENT,
+            PillContent::Meeting { .. } => MEETING_ACCENT,
             PillContent::Live { claude: true, .. } => CLAUDE_ACCENT,
             PillContent::Live { .. } => timer_accent(),
             PillContent::App { accent, .. } => *accent,
@@ -1077,6 +1080,7 @@ fn paint_layer(
         | PillContent::Game { .. }
         | PillContent::Usage { .. }
         | PillContent::Prayer { .. }
+        | PillContent::Meeting { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1130,6 +1134,7 @@ fn paint_timer(ink: &Ink, front: &PillContent, w: f32, h: f32, s: &Scale) -> Res
         | PillContent::Game { .. }
         | PillContent::Usage { .. }
         | PillContent::Prayer { .. }
+        | PillContent::Meeting { .. }
         | PillContent::Away { .. }
         | PillContent::Transfer { .. }
         | PillContent::Capture { .. }
@@ -1176,6 +1181,7 @@ pub fn paint_pill_content(ink: &Ink, c: &PillContent, w: f32, h: f32, s: &Scale)
         PillContent::WeatherAlert { kind, head, detail } => paint_alert(ink, *kind, head, detail, w, h, s),
         PillContent::Game { store, title, line, progress, art, done, paused, .. } => paint_game(ink, *store, (title, line), *progress, art.as_ref(), (*done, *paused), w, h, s),
         PillContent::Usage { app, text } => paint_usage(ink, app, text, w, h, s),
+        PillContent::Meeting { title, when } => paint_meeting(ink, title, when, w, h, s),
         PillContent::Prayer { rtl, head, detail } => paint_prayer(ink, *rtl, head, detail, w, h, s),
         PillContent::Away { count } => paint_away(ink, c, count, w, h, s),
         PillContent::Transfer { kind, pct, detail, done } => paint_transfer(ink, *kind, *pct, detail, *done, w, h, s),
@@ -1582,6 +1588,29 @@ fn paint_usage(ink: &Ink, app: &str, text: &str, w: f32, h: f32, s: &Scale) -> R
     let app_w = ink.measure(app, &head)?.min(room - tail_w);
     ink.text(app, rect(x, 0.0, app_w + d(2.0), h), &head)?;
     ink.text(&tail, rect(x + app_w, 0.0, (room - app_w).max(0.0), h), &rest)
+}
+
+/// The meeting's blue, and Fluent's calendar.
+pub const MEETING_ACCENT: (u8, u8, u8) = (0x2F, 0x6F, 0xDE);
+pub const MEETING_GLYPH: &str = "\u{E787}";
+
+/// The calendar in its circle, then "Design review · in 12 min": a long title gives way to the
+/// time, which always shows whole.
+fn paint_meeting(ink: &Ink, title: &str, when: &str, w: f32, h: f32, s: &Scale) -> Result<()> {
+    let d = |v: f32| v * s.0;
+    let (r, g, b) = MEETING_ACCENT;
+    let circle = d(24.0);
+    let dot = rect(d(4.0), ((h - circle) / 2.0).round(), circle, circle);
+    ink.rrect(dot, circle / 2.0, rgba(r, g, b, 1.0))?;
+    ink.text(MEETING_GLYPH, dot, &TextStyle::new(Face::Icons, Weight::Regular, d(12.0), white(1.0)).centered())?;
+    let head = TextStyle::new(Face::Text, Weight::SemiBold, d(12.5), white(1.0)).ellipsis();
+    let rest = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).tabular();
+    let (x, room) = (d(36.0), w - d(36.0) - d(14.0));
+    let tail = format!(" · {when}");
+    let tail_w = (ink.measure(&tail, &rest)? + d(2.0)).min(room);
+    let head_w = (ink.measure(title, &head)? + d(1.0)).min(room - tail_w);
+    ink.text(title, rect(x, 0.0, head_w, h), &head)?;
+    ink.text(&tail, rect(x + head_w, 0.0, tail_w, h), &rest)
 }
 
 /// Sakinah's calm teal.
@@ -2187,4 +2216,4 @@ mod tests {
         let odd = compact_layout(&media, &Scale(1.25 * 0.875));
         assert_eq!(odd.pill_w, odd.pill_h);
     }
-}
+}

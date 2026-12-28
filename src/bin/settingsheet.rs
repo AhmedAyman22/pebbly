@@ -57,6 +57,8 @@ fn sample(ui: &SettingsWindow) {
         item("c", "Speakers (Realtek)", "Built-in", false, false, (0, 0, 0)),
     ]));
     st.set_sakinah_on(true);
+    st.set_calendar_on(true);
+    st.set_calendars(model(vec![Item { name: "Work".into(), shown: true, ..Default::default() }]));
     st.set_sakinah_place("Cairo".into());
     st.set_sakinah_located("Cairo · Egypt".into());
     let prayers = [("Fajr", "5:17 am", 0), ("Dhuhr", "11:57 am", 2), ("Asr", "2:45 pm", 0), ("Maghrib", "5:03 pm", 0), ("Isha", "6:26 pm", 0)];

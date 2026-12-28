@@ -52,6 +52,7 @@ the mouse away and it goes back into the pill.
 | **Live match** | The score, minute and goals of the football and basketball teams you follow. |
 | **Weather** | The clock and the weather when nothing else is on; alerts for rain, snow, storms, strong wind, extreme heat, frost and poor air quality. |
 | **Sakinah** (سكينة) | Prayer times where you are, with a reminder as each prayer comes in. Off until you turn it on ([below](#sakinah)). |
+| **Next meeting** | A countdown to the next meeting on your Google Calendar, with **Join** for Meet, Zoom, Teams and others. Off until you add a calendar ([below](#next-meeting)). |
 | **Galaxy Buds** | Both earbuds' and the case's charge, noise control; opening the case offers to connect them to the PC. |
 | **Claude Code** | What Claude is doing, its task list and its permission requests; **Ask Claude** asks a question right in the card. |
 | **Games** | Steam and Epic Games downloads, updates, pauses and play time. |
@@ -117,6 +118,23 @@ A prayer companion, off until you turn it on (Settings → Sakinah). Each part h
 The times are worked out on the PC from your location or a city you pick, by your country's usual
 method or another one, and each prayer can be moved by up to 30 minutes to match your mosque. Far
 north and south, where the sun may not set or rise, they are estimates: follow your mosque there.
+
+### Next meeting
+
+Settings → System → Next meeting. Pebbly reads a calendar through its private iCal link, so there is
+no Google sign-in: in Google Calendar on the web, open Settings, pick your calendar under
+**Settings for my calendars**, then **Integrate calendar**, and copy **Secret address in iCal
+format** into the box. Add as many as eight calendars. Some work accounts don't offer the address.
+
+- The pill counts down from 30 minutes before a meeting (15 minutes to 2 hours), with a heads-up 5
+  minutes before. A minute before it starts the card opens with **Join**.
+- All-day events, meetings you declined and events marked as free are left out; **Only online
+  meetings** also passes over those without a link.
+- The morning card, **Now Brief**, says how many meetings today has, and the next one.
+- Calendars are read every 10 minutes (very large ones every 30), so a meeting added at the last
+  moment can be missed.
+- Whoever has the secret address can read that calendar. Pebbly keeps it encrypted for your Windows
+  account. **Reset** in Google Calendar makes the old address useless.
 
 ## Settings
 
@@ -246,6 +264,7 @@ release page opens instead. Settings → About → Check for updates turns the d
 | Log | `%LOCALAPPDATA%\Pebbly\log.txt`: when and why the pill hid is here too (`pill: hidden (nothing active)` and the like) |
 | Team crests | `%LOCALAPPDATA%\Pebbly\crests\` |
 | Sakinah | `%LOCALAPPDATA%\Pebbly\sakinah.json` (which of the last prayers you marked), `sakinah-place.json` (the last place found) |
+| Next meeting | The links, encrypted, in `settings.json`; `%LOCALAPPDATA%\Pebbly\calendar.json` (which of them no longer open) |
 | The week's music | `%LOCALAPPDATA%\Pebbly\music.json` (the last seven days only) |
 | What the shelf makes | Shrunk pictures and zips go next to their originals; when that folder can't be written to, into `%LOCALAPPDATA%\Pebbly\Raf\` |
 
@@ -259,6 +278,7 @@ Where Pebbly connects; none of them needs an API key:
 | Weather | Open-Meteo (`api.open-meteo.com`, `geocoding-api.open-meteo.com`) | The chosen city's coordinates |
 | The place's name | OpenStreetMap (`nominatim.openstreetmap.org`) | With **Use my location**, coordinates rounded to about 1 km (the location comes from Windows, which asks first) |
 | Sakinah | The two above, for its own city or **Use my location**; the prayer times need no network | The same |
+| Next meeting | The calendars you add (`calendar.google.com` for Google's) | A request for each calendar's private link |
 | Matches | ESPN (`site.api.espn.com`), EuroLeague/EuroCup (`feeds.incrowdsports.com`, `live.euroleague.net`) | Score requests for the teams you follow; crests come from these sources too |
 | Updates | GitHub (`api.github.com`) | Only the latest release request |
 | Ask Claude | Claude Code on the PC (`claude -p`, with no tools) | Your question; Claude Code sends it to Anthropic with your own session |

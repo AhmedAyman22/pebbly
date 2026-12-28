@@ -291,6 +291,20 @@ export global Store {
     in-out property <int> sakinah-follow-min: 1;
     in-out property <bool> sakinah-countdown: true;
     in-out property <bool> sakinah-in-brief: true;
+    // Next meeting
+    in-out property <bool> calendar-on: false;
+    /// The calendars added (`shown`: its link still opens).
+    in-out property <[Item]> calendars;
+    /// 0 15, 1 30, 2 60 min, 3 2 h.
+    in-out property <int> calendar-show: 1;
+    /// 0 none, 1 2, 2 5, 3 10, 4 15 min.
+    in-out property <int> calendar-before: 2;
+    in-out property <bool> calendar-open-card: true;
+    in-out property <bool> calendar-links-only: false;
+    in-out property <bool> calendar-in-brief: true;
+    /// Adding a link: what the box says ("" before anything was pasted), and whether it's being tried.
+    in-out property <string> calendar-said;
+    in-out property <bool> calendar-busy: false;
     // Tam ekran
     in-out property <bool> fullscreen-hide: true;
     in-out property <[string]> exceptions;
@@ -345,6 +359,9 @@ export global Store {
     callback limit-set(string, int);
     callback city-search(string);
     callback sakinah-city-search(string);
+    /// A calendar's link pasted; a calendar removed.
+    callback calendar-add(string);
+    callback calendar-removed(int);
     callback team-added(Team);
     callback team-removed(int);
     /// Puts back the team or exception removed last ("Geri al").

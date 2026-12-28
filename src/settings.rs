@@ -81,6 +81,7 @@ impl Profile {
 pub enum PillGroup {
     Timer,
     Match,
+    Meeting,
     Music,
     Live,
     Games,
@@ -91,14 +92,14 @@ pub enum PillGroup {
 
 impl PillGroup {
     /// Close to the automatic order.
-    pub const ALL: [PillGroup; 8] =
-        [PillGroup::Timer, PillGroup::Match, PillGroup::Music, PillGroup::Live, PillGroup::Games, PillGroup::Files, PillGroup::Headphones, PillGroup::Privacy];
+    pub const ALL: [PillGroup; 9] =
+        [PillGroup::Timer, PillGroup::Match, PillGroup::Meeting, PillGroup::Music, PillGroup::Live, PillGroup::Games, PillGroup::Files, PillGroup::Headphones, PillGroup::Privacy];
 }
 
 /// The features' main switches by name, as a profile keeps them. App notifications aren't here:
 /// only the user turns those on. A profile saved before a feature came leaves it as it is.
 type Switch = (&'static str, fn(&mut Settings) -> &mut bool);
-const SWITCHES: [Switch; 26] = [
+const SWITCHES: [Switch; 27] = [
     ("media", |s| &mut s.media_enabled),
     ("spotify", |s| &mut s.spotify_on),
     ("lyrics", |s| &mut s.media_lyrics),
@@ -125,6 +126,7 @@ const SWITCHES: [Switch; 26] = [
     ("headsets", |s| &mut s.headsets_on),
     ("wellbeing", |s| &mut s.wellbeing_on),
     ("sakinah", |s| &mut s.sakinah_on),
+    ("calendar", |s| &mut s.calendar_on),
 ];
 
 /// What a long press on the Buds does when their touch and hold is the PC's.
@@ -234,6 +236,15 @@ pub struct WeatherCity {
     pub country: String,
     pub lat: f64,
     pub lon: f64,
+}
+
+/// A calendar added in the settings. `link` is its private address, encrypted for this Windows
+/// account (calendar_worker::seal): whoever has it can read the calendar.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CalendarLink {
+    pub name: String,
+    pub link: String,
 }
 
 /// The Buds chosen in the settings: their Bluetooth address ("A1:B2:C3:D4:E5:F6"; a name can
@@ -484,6 +495,20 @@ pub struct Settings {
     pub sakinah_countdown: bool,
     /// Now Brief has the day's prayer times.
     pub sakinah_in_brief: bool,
+    // The next meeting
+    /// Its countdown and card, from these calendars; off, none of them is asked.
+    pub calendar_on: bool,
+    pub calendars: Vec<CalendarLink>,
+    /// The countdown shows this many minutes before a meeting.
+    pub calendar_show_min: u32,
+    /// The heads-up comes this many minutes before (0: none).
+    pub calendar_before_min: u32,
+    /// The card opens a minute before the start.
+    pub calendar_open_card: bool,
+    /// Meetings without a join link are passed over.
+    pub calendar_links_only: bool,
+    /// Now Brief has a row for the day's meetings.
+    pub calendar_in_brief: bool,
     // About
     /// Ask GitHub once a day whether a newer release is out.
     pub update_check: bool,
@@ -627,6 +652,13 @@ impl Default for Settings {
             sakinah_follow_min: 30,
             sakinah_countdown: true,
             sakinah_in_brief: true,
+            calendar_on: false,
+            calendars: Vec::new(),
+            calendar_show_min: 30,
+            calendar_before_min: 5,
+            calendar_open_card: true,
+            calendar_links_only: false,
+            calendar_in_brief: true,
             update_check: true,
             fullscreen_hide: true,
             fullscreen_exceptions: Vec::new(),
@@ -677,6 +709,10 @@ impl Settings {
         self.sakinah_resume_min = self.sakinah_resume_min.min(120);
         self.sakinah_before_min = self.sakinah_before_min.clamp(1, 60);
         self.sakinah_follow_min = self.sakinah_follow_min.clamp(5, 120);
+        self.calendar_show_min = self.calendar_show_min.clamp(5, 12 * 60);
+        self.calendar_before_min = self.calendar_before_min.min(60);
+        self.calendars.retain(|c| !c.link.is_empty());
+        self.calendars.truncate(8);
         self.wellbeing_limits.retain(|l| l.minutes > 0 && !l.exe.trim().is_empty());
         for l in &mut self.wellbeing_limits {
             l.minutes = l.minutes.min(24 * 60);
@@ -1097,6 +1133,14 @@ mod tests {
     fn the_newer_switches_are_on_in_an_older_file() {
         let old = parse(r#"{"enabled": true}"#);
         assert!(old.spotify_on && old.shelf_on && old.question_on && old.weather_on, "an update takes nothing away");
+    }
+
+    #[test]
+    fn the_calendar_waits_for_a_link() {
+        let old = parse(r#"{"enabled": true}"#);
+        assert!(!old.calendar_on && old.calendars.is_empty(), "an update asks for nothing");
+        let s = parse(r#"{"calendar_on": true, "calendars": [{"name": "Work", "link": "0a"}, {"name": "empty"}], "calendar_show_min": 1}"#);
+        assert_eq!((s.calendars.len(), s.calendar_show_min), (1, 5));
     }
 
     #[test]

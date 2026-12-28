@@ -14,7 +14,7 @@ pub use buds::{bud_art, buds_pages, BudsCard, BudsPage};
 use super::color::media_gradient;
 use super::pill::{
     alert_style, lighten, paint_app_icon, paint_live_mark, store_accent, timer_accent, BUDS_ACCENT, CLAUDE_ACCENT, CLAUDE_ICON, LOW_ACCENT, RAIN_ACCENT, RAIN_ICON, SNOW_ACCENT, SNOW_ICON,
-    SAKINAH_ACCENT, SAKINAH_ICON, WELLBEING_ACCENT, WELLBEING_GLYPH,
+    MEETING_ACCENT, MEETING_GLYPH, SAKINAH_ACCENT, SAKINAH_ICON, WELLBEING_ACCENT, WELLBEING_GLYPH,
 };
 use crate::activities::away::AwayKind;
 use crate::activities::brief::{DayKind, DayRow};
@@ -314,6 +314,7 @@ pub enum CardContent {
     Wellbeing(Box<WellbeingCard>),
     Away(Box<AwayCard>),
     Prayer(Box<PrayerCard>),
+    Meeting(Box<MeetingCard>),
     Music(Box<MusicCard>),
     Question(Box<QuestionCard>),
 }
@@ -347,6 +348,31 @@ const AWAY_MORE: f32 = 28.0;
 /// The rows' panel: 8 above and below, each row, the "+N daha" line.
 fn away_panel_dip(c: &AwayCard) -> f32 {
     16.0 + c.rows.len().max(1) as f32 * AWAY_ROW + if c.more > 0 { AWAY_MORE } else { 0.0 }
+}
+
+/// The next meeting, with Join, over the day's later ones.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MeetingCard {
+    /// `Meeting::id`, for the buttons.
+    pub id: u64,
+    pub title: String,
+    /// "in 12 min · 3:00 pm – 3:30 pm"
+    pub when: String,
+    /// "Room 4 · Google Meet", "" for neither.
+    pub place: String,
+    /// The later ones' start and title, and how many more there are.
+    pub later: Vec<(String, String)>,
+    pub more: usize,
+    /// There is a link to open.
+    pub join: bool,
+}
+
+const MEETING_FOOTER: f32 = 46.0;
+
+fn meeting_height_dip(c: &MeetingCard) -> f32 {
+    let place = if c.place.is_empty() { 0.0 } else { 20.0 };
+    let later = if c.later.is_empty() { 0.0 } else { BRIEF_GAP + 16.0 + (c.later.len() + usize::from(c.more > 0)) as f32 * 26.0 };
+    BRIEF_HEADER + place + later + MEETING_FOOTER + 12.0
 }
 
 /// Sakinah: a prayer's reminder (its quote), or the next prayer over the day's times.
@@ -902,6 +928,9 @@ pub enum CardAction {
     /// Sakinah: this day's prayer is prayed; its reminder's close chip.
     PrayerPrayed(i64, Prayer),
     PrayerClose,
+    /// The meeting with this id: open its link, or put it away.
+    MeetingJoin(u64),
+    MeetingDismiss(u64),
 }
 
 /// Card size in DIP.
@@ -939,6 +968,7 @@ pub fn card_size_dip(c: &CardContent) -> (f32, f32) {
         CardContent::Away(c) => (370.0, BRIEF_HEADER + BRIEF_GAP + away_panel_dip(c) + 12.0),
         CardContent::Music(c) => (370.0, music_height_dip(c)),
         CardContent::Prayer(c) => (370.0, prayer_height_dip(c)),
+        CardContent::Meeting(c) => (370.0, meeting_height_dip(c)),
         CardContent::Question(c) => (370.0, question_height_dip(c)),
     }
 }
@@ -1013,6 +1043,7 @@ pub fn card_radius_dip(c: &CardContent) -> f32 {
         | CardContent::Wellbeing(_)
         | CardContent::Away(_)
         | CardContent::Prayer(_)
+        | CardContent::Meeting(_)
         | CardContent::Music(_) => 36.0,
         CardContent::Media(_) | CardContent::Match(_) => 32.0,
     }
@@ -1060,6 +1091,7 @@ pub fn card_accent(c: &CardContent) -> (u8, u8, u8) {
         CardContent::Game(g) => store_accent(g.store),
         CardContent::Wellbeing(_) => WELLBEING_ACCENT,
         CardContent::Prayer(_) => SAKINAH_ACCENT,
+        CardContent::Meeting(_) => MEETING_ACCENT,
         CardContent::Music(c) => c.accent,
     }
 }
@@ -1180,6 +1212,7 @@ pub fn paint_card(ink: &Ink, c: &CardContent, s: &Scale, w: f32, h: f32) -> Resu
         CardContent::Away(c) => p.away(c),
         CardContent::Music(c) => p.music(c),
         CardContent::Prayer(c) => p.prayer(c),
+        CardContent::Meeting(c) => p.meeting(c),
         CardContent::Question(c) => p.question(c, &mut out.answer),
     }?;
     Ok(out)
@@ -2083,6 +2116,49 @@ impl Painter<'_, '_> {
             self.ink.text(&crate::text::fill("+{} more", &[&c.more]), rect(d(64.0), d(y), self.w - d(92.0), d(AWAY_MORE - 6.0)), &more)?;
         }
         Ok(())
+    }
+
+    /// The meeting, when and where it is, with the calendar's mark; the later ones; then Dismiss
+    /// and Join.
+    fn meeting(&mut self, c: &MeetingCard) -> Result<()> {
+        let d = |v: f32| v * self.s.0;
+        let w = self.w;
+        let line = |weight, size: f32, a: f32| TextStyle::new(Face::Text, weight, d(size), white(a)).ellipsis();
+        let title = TextStyle::new(Face::Display, Weight::Bold, d(20.0), white(1.0)).top().ellipsis();
+        self.ink.text(&c.title, rect(d(20.0), d(19.0), w - d(100.0), d(32.0)), &title)?;
+        self.ink.text(&c.when, rect(d(20.0), d(51.0), w - d(100.0), d(20.0)), &line(Weight::Regular, 12.5, 0.7).top().tabular())?;
+        let mark = rect(w - d(60.0), d(22.0), d(40.0), d(40.0));
+        let (r, g, b) = MEETING_ACCENT;
+        self.ink.rrect(mark, d(20.0), rgba(r, g, b, 1.0))?;
+        self.ink.text(MEETING_GLYPH, mark, &TextStyle::new(Face::Icons, Weight::Regular, d(18.0), white(1.0)).centered())?;
+        let mut y = BRIEF_HEADER;
+        if !c.place.is_empty() {
+            self.ink.text(&c.place, rect(d(20.0), d(y - 5.0), w - d(40.0), d(20.0)), &line(Weight::Regular, 12.5, 0.7).top())?;
+            y += 20.0;
+        }
+        if !c.later.is_empty() {
+            y += BRIEF_GAP;
+            let rows = c.later.len() + usize::from(c.more > 0);
+            let tall = 16.0 + rows as f32 * 26.0;
+            self.ink.rrect(rect(d(12.0), d(y), w - d(24.0), d(tall)), d(20.0), white(0.06))?;
+            let mut top = y + 8.0;
+            for (time, title) in &c.later {
+                self.ink.text(time, rect(d(28.0), d(top), d(68.0), d(26.0)), &line(Weight::Regular, 12.5, 0.6).tabular())?;
+                self.ink.text(title, rect(d(98.0), d(top), w - d(126.0), d(26.0)), &line(Weight::SemiBold, 12.5, 0.95))?;
+                top += 26.0;
+            }
+            if c.more > 0 {
+                self.ink.text(&format!("{} more today", c.more), rect(d(98.0), d(top), w - d(126.0), d(26.0)), &line(Weight::Regular, 12.5, 0.6))?;
+            }
+            y += tall;
+        }
+        let y = d(y + 12.0);
+        let mut end = w - d(16.0);
+        if c.join {
+            self.chip(rect(end - d(92.0), y, d(92.0), d(34.0)), "Join", rgba(r, g, b, 1.0), CardAction::MeetingJoin(c.id))?;
+            end -= d(100.0);
+        }
+        self.chip(rect(end - d(92.0), y, d(92.0), d(34.0)), "Dismiss", white(0.12), CardAction::MeetingDismiss(c.id))
     }
 
     /// The prayer and when it is with the mosque's mark, then the quote or the day's times, then

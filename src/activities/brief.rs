@@ -132,8 +132,8 @@ fn counted(n: usize, one: &str, many: &str) -> String {
 }
 
 /// Today's meetings, (start, end, title) in unix seconds by start: how many are left, and the one
-/// on now or next. A free day says so.
-pub fn meetings_row(meetings: &[(i64, i64, String)], now_utc: i64, offset_s: i64, url: Option<String>) -> DayRow {
+/// on now or next, its time as `clock` writes it. A free day says so.
+pub fn meetings_row(meetings: &[(i64, i64, String)], now_utc: i64, offset_s: i64, clock: impl Fn(i64) -> String, url: Option<String>) -> DayRow {
     let midnight = (now_utc + offset_s).div_euclid(86_400) * 86_400 - offset_s;
     let today: Vec<_> = meetings.iter().filter(|(start, end, _)| *start < midnight + 86_400 && *end > midnight).collect();
     let left: Vec<_> = today.iter().filter(|(_, end, _)| *end > now_utc).collect();
@@ -144,7 +144,7 @@ pub fn meetings_row(meetings: &[(i64, i64, String)], now_utc: i64, offset_s: i64
         (l, _) => format!("{} today", counted(l, "more meeting", "more meetings")),
     };
     let sub = left.first().map_or_else(String::new, |(start, _, title)| {
-        let at = if *start <= now_utc { "Now".into() } else { super::weather::clock_text(start + offset_s).0 };
+        let at = if *start <= now_utc { "Now".into() } else { clock(*start) };
         format!("{at} · {title}")
     });
     DayRow { kind: DayKind::Meetings, head, sub, url }
@@ -240,15 +240,16 @@ mod tests {
         const TR: i64 = 3 * 3600;
         let at = |h: i64| OCT22_0500 + (h - 5) * 3600 - TR;
         let day = [(at(10), at(11), "Standup".to_string()), (at(14), at(15), "Review".to_string()), (at(34), at(35), "Tomorrow".to_string())];
-        let row = |now| meetings_row(&day, now, TR, None);
+        let clock = |t: i64| crate::activities::weather::clock_text(t + TR).0;
+        let row = |now| meetings_row(&day, now, TR, clock, None);
         let words = |now| (row(now).head, row(now).sub);
         assert_eq!(words(at(8)), ("2 meetings today".into(), "10:00 · Standup".into()), "tomorrow's isn't today's");
         assert_eq!(words(at(10)), ("2 meetings today".into(), "Now · Standup".into()));
         assert_eq!(words(at(11)), ("1 more meeting today".into(), "14:00 · Review".into()));
         assert_eq!(words(at(16)), ("No more meetings today".into(), String::new()));
-        assert_eq!(meetings_row(&[], at(8), TR, None).head, "No meetings today");
+        assert_eq!(meetings_row(&[], at(8), TR, clock, None).head, "No meetings today");
         let late = [(at(23), at(25), "Release".to_string())];
-        assert_eq!(meetings_row(&late, at(24) + 60, TR, None).sub, "Now · Release", "past midnight it is still on");
+        assert_eq!(meetings_row(&late, at(24) + 60, TR, clock, None).sub, "Now · Release", "past midnight it is still on");
     }
 
     #[test]
