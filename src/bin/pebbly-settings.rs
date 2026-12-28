@@ -10,6 +10,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use pebbly::activities::football::{competition_name, known_team, TeamHit};
 use pebbly::activities::football_worker::{crest_path, fetch_crest, try_search_teams};
 use pebbly::activities::media::app_name;
+use pebbly::activities::imap::Fail;
+use pebbly::activities::mail::{address_ok, app_password};
+use pebbly::activities::mail_worker::{self, Link};
 use pebbly::activities::sakinah::{day_times, solar_day, Calc, PRAYERS};
 use pebbly::activities::sakinah_text;
 use pebbly::activities::weather_worker::geocode;
@@ -321,6 +324,57 @@ fn show_prayer_times(ui: &SettingsWindow, base: &Settings) {
     }
 }
 
+/// How Pebbly's connection to Gmail stands, beside the account.
+fn show_mail(st: &Store) {
+    let line = match mail_worker::read_link() {
+        _ if !st.get_mail_on() => "off",
+        Link::Connected => "connected",
+        Link::Offline => "can't reach Gmail, trying again",
+        Link::Denied => "Gmail refused the app password: sign out, then in with a new one",
+        Link::Off => "connecting…",
+    };
+    if st.get_mail_status() != line {
+        st.set_mail_status(line.into());
+    }
+}
+
+/// Tries the login off the UI thread; one that works is kept, and Gmail turned on.
+fn mail_connect(ui: &SettingsWindow, address: &str, password: &str) {
+    let st = ui.global::<Store>();
+    let address = address.trim().to_string();
+    let Some(password) = app_password(password).filter(|_| address_ok(&address)) else {
+        st.set_mail_error(if address_ok(&address) { "That isn't an app password: it has 16 letters. Your normal password doesn't work here." } else { "Type your whole address, like you@gmail.com." }.into());
+        return;
+    };
+    st.set_mail_error(SharedString::new());
+    st.set_mail_busy(true);
+    let ui = ui.as_weak();
+    std::thread::spawn(move || {
+        let tried = mail_worker::check(&address, &password).map_err(|e| match e {
+            Fail::Denied(_) => "Gmail refused this address and app password. Check both, and that 2-Step Verification is on.".to_string(),
+            Fail::Net(e) => {
+                pebbly::platform::log::log(&format!("mail: sign-in: {e}"));
+                "Couldn't reach Gmail. Check the connection and try again.".to_string()
+            }
+        });
+        let kept = tried.and_then(|()| mail_worker::save_login(&address, &password).map_err(|e| format!("Couldn't keep the password: {e}.")));
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = ui.upgrade() else { return };
+            let st = ui.global::<Store>();
+            st.set_mail_busy(false);
+            match kept {
+                Ok(()) => {
+                    st.set_mail_address(address.into());
+                    st.set_mail_on(true);
+                    show_mail(&st);
+                    st.invoke_changed();
+                }
+                Err(e) => st.set_mail_error(e.into()),
+            }
+        });
+    });
+}
+
 /// The city in the window, as saved (`None` when it's blank or its coordinates don't parse).
 fn picked_city(c: &City) -> Option<WeatherCity> {
     if c.name.is_empty() {
@@ -585,6 +639,12 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_sakinah_follow_min(index_of(&FOLLOW_MIN, &s.sakinah_follow_min, 1));
     st.set_sakinah_countdown(s.sakinah_countdown);
     show_prayer_times(ui, s);
+    st.set_mail_on(s.mail_on);
+    st.set_mail_address(s.mail_address.clone().into());
+    st.set_mail_primary(s.mail_primary);
+    st.set_mail_details(s.mail_details);
+    st.set_mail_sound(if s.mail_sound == "none" { silent().into() } else { s.mail_sound.clone().into() });
+    show_mail(&st);
     st.set_fullscreen_hide(s.fullscreen_hide);
     st.set_exceptions(model(exception_rows(s)));
     st.set_running_apps(model(running_rows(s)));
@@ -719,6 +779,14 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         sakinah_follow: st.get_sakinah_follow(),
         sakinah_follow_min: pick(&FOLLOW_MIN, st.get_sakinah_follow_min(), 30),
         sakinah_countdown: st.get_sakinah_countdown(),
+        mail_on: st.get_mail_on(),
+        mail_address: st.get_mail_address().into(),
+        mail_primary: st.get_mail_primary(),
+        mail_details: st.get_mail_details(),
+        mail_sound: match st.get_mail_sound().to_string() {
+            s if is_silent(&s) => "none".into(),
+            s => s,
+        },
         fullscreen_hide: st.get_fullscreen_hide(),
         settings_page: st.get_page().clamp(0, pebbly::settings_ui::LAST_PAGE as i32) as u8,
         settings_preview_collapsed: st.get_preview_collapsed(),
@@ -971,6 +1039,7 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(ui) = ui_weak.upgrade() {
                 show_located(&ui.global::<Store>());
                 show_prayer_times(&ui, &bridge.borrow().settings);
+                show_mail(&ui.global::<Store>());
             }
         });
     }
@@ -1205,6 +1274,14 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
+        let ui_weak = ui.as_weak();
+        st.on_mail_connect(move |address, password| {
+            if let Some(ui) = ui_weak.upgrade() {
+                mail_connect(&ui, &address, &password);
+            }
+        });
+    }
+    {
         // Enter in a city box: Open-Meteo off the UI thread; "" (and a pick) clears the results.
         let (ui_weak, bridge2) = (ui.as_weak(), bridge.clone());
         st.on_city_search(move |query| find_cities(&ui_weak, &bridge2, &query, false));
@@ -1397,6 +1474,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             // The window asked first (its own dialog).
             "reset" => {
+                mail_worker::forget_login();
                 let defaults = Settings::default();
                 let _ = settings::save(&defaults);
                 {
@@ -1407,6 +1485,16 @@ fn main() -> Result<(), slint::PlatformError> {
                 if let Some(ui) = ui_weak.upgrade() {
                     fill(&ui, &defaults, &live_apps);
                     style_title_bar(&ui, dark_for(defaults.settings_theme));
+                }
+            }
+            "app-passwords" => open_path(std::path::Path::new("https://myaccount.google.com/apppasswords")),
+            "mail-disconnect" => {
+                mail_worker::forget_login();
+                if let Some(ui) = ui_weak.upgrade() {
+                    let st = ui.global::<Store>();
+                    st.set_mail_address(SharedString::new());
+                    st.set_mail_on(false);
+                    st.invoke_changed();
                 }
             }
             _ => {}

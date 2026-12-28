@@ -15,6 +15,8 @@ pub mod buds_nearby_worker;
 pub mod buds_worker;
 pub mod capture;
 pub mod claude;
+pub mod mail;
+pub mod mail_worker;
 pub mod media;
 pub mod media_worker;
 pub mod music;
@@ -22,6 +24,7 @@ pub mod football;
 pub mod football_worker;
 pub mod games;
 pub mod games_worker;
+pub mod imap;
 pub mod island;
 pub mod live;
 pub mod lyrics;
@@ -89,6 +92,8 @@ pub enum ActivityKind {
     Transfer,
     /// Sakinah: a prayer's reminder for a moment, and the next one's countdown at the back.
     Prayer,
+    /// Gmail: a new message for a moment, then waiting to be read.
+    Mail,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,7 +125,7 @@ pub struct Presence {
 
 /// The settings window's page for an activity (a right-click on its pill opens it):
 /// 2 Media, 3 Timer, 4 Galaxy Buds, 5 Live match, 8 System, 9 Games, 10 Digital Wellbeing,
-/// 12 Sakinah.
+/// 12 Sakinah, 13 Gmail.
 pub fn settings_page_for(kind: ActivityKind) -> u8 {
     match kind {
         ActivityKind::Media(_) => 2,
@@ -143,6 +148,7 @@ pub fn settings_page_for(kind: ActivityKind) -> u8 {
         ActivityKind::Game(_) => 9,
         ActivityKind::Usage => 10,
         ActivityKind::Prayer => 12,
+        ActivityKind::Mail => 13,
     }
 }
 
@@ -223,6 +229,10 @@ fn rank(p: &Presence, now_ms: u64, keep_ms: u64, buds_front: u64) -> Option<u8> 
         (ActivityKind::Prayer, PresenceState::Moment) => None,
         // The countdown waits with the clock and the weather.
         (ActivityKind::Prayer, _) => Some(10),
+        (ActivityKind::Mail, PresenceState::Moment) if age < mail::MAIL_MOMENT_MS => Some(1),
+        (ActivityKind::Mail, PresenceState::Moment) => None,
+        // Unread ones wait behind what is going on, with the shelf.
+        (ActivityKind::Mail, _) => Some(8),
         // Always on with a city: the last thing behind everything else.
         (ActivityKind::Weather, _) => Some(10),
         (ActivityKind::Rain, _) if age < RAIN_MOMENT_MS => Some(1),
@@ -528,6 +538,19 @@ mod tests {
         assert!(hidden.is_empty(), "\"Show when idle\" off: nothing when nothing is on");
         assert!(has_card(Prayer));
         assert_eq!(settings_page_for(Prayer), 12);
+    }
+
+    #[test]
+    fn new_mail_leads_for_eight_seconds_then_waits() {
+        use super::mail::MAIL_MOMENT_MS;
+        let picked = Some((Media(1), 2_000));
+        let new = [p(Media(1), Playing, 100), p(Mail, Moment, 1_000)];
+        assert_eq!(stack_order(&new, 8_900, picked).first(), Some(&Mail), "ahead of the pick while it lasts");
+        assert!(!stack_order(&new, 1_000 + MAIL_MOMENT_MS + 1, picked).contains(&Mail));
+        let waiting = [p(Media(1), Playing, 100), p(Mail, Running, 1_000)];
+        assert_eq!(stack_order(&waiting, 60_000, None), vec![Media(1), Mail], "behind the music");
+        assert!(has_card(Mail));
+        assert_eq!(settings_page_for(Mail), 13);
     }
 
     #[test]

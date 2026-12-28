@@ -101,6 +101,7 @@ use crate::activities::buds_nearby_worker::NearbyWorker;
 
 mod buds_offer;
 mod buds_ui;
+mod mail_ui;
 mod sakinah_ui;
 use crate::platform::dragdrop::{self, DropZone};
 use crate::platform::log::log;
@@ -988,6 +989,7 @@ pub struct App {
     weather_mailbox: WeatherMailbox,
     weather_worker: WeatherWorker,
     sakinah: sakinah_ui::Sakinah,
+    mail: mail_ui::MailUi,
     /// Files dropped on the pill; `shelf_ms` is when the last ones came.
     shelf: Shelf,
     shelf_ms: u64,
@@ -1239,6 +1241,7 @@ impl App {
             weather_mailbox,
             weather_worker,
             sakinah: sakinah_ui::Sakinah::start(),
+            mail: mail_ui::MailUi::start(),
             shelf: Shelf::default(),
             shelf_ms: 0,
             shelf_thumbs: HashMap::new(),
@@ -1334,6 +1337,7 @@ impl App {
             self.ui.card_window.set_focusable(false);
         }
         self.leave_question();
+        self.leave_mail();
         self.leave_output_page();
         self.leave_buds_card();
         self.ui.card_window.hide();
@@ -1508,6 +1512,7 @@ impl App {
             p.push(Presence { kind: ActivityKind::Away, state: PresenceState::Moment, changed_ms: at });
         }
         p.extend(self.prayer_moment(now));
+        p.extend(self.mail_presence(now));
         // A copy under way, else the last one's end for a moment.
         match (self.transfer.filter(|_| s.transfer_on), self.transfer_done.filter(|_| s.transfer_on)) {
             (Some(_), _) => p.push(Presence { kind: ActivityKind::Transfer, state: PresenceState::Running, changed_ms: self.transfer_since }),
@@ -1928,6 +1933,7 @@ impl App {
             ActivityKind::Game(key) => self.game_pill(key, now),
             ActivityKind::Usage => self.usage_moment.as_ref().map(|(exe, minutes, _)| PillContent::Usage { app: self.app_display(exe), text: limit_text(*minutes) }),
             ActivityKind::Prayer => self.prayer_pill(now),
+            ActivityKind::Mail => self.mail_pill(now),
             ActivityKind::Away => self.away.as_ref().map(|r| PillContent::Away { count: away::count_text(r.items.len()) }),
             ActivityKind::Transfer => match (self.transfer, self.transfer_done) {
                 (Some(t), _) => Some(PillContent::Transfer { kind: t.kind, pct: t.pct, detail: pill_detail(t.pct, t.left_s), done: false }),
@@ -2032,6 +2038,7 @@ impl App {
             }),
             OpenCard::Activity(ActivityKind::Buds) => self.buds.map(|(b, _)| CardContent::Buds(self.buds_card(b, self.buds_page, now))).or_else(|| self.offer_card(now)),
             OpenCard::Activity(ActivityKind::Match(key)) => self.match_of(key).map(|m| CardContent::Match(Box::new(self.match_card(m, now)))),
+            OpenCard::Activity(ActivityKind::Mail) => self.mail_card().map(|c| CardContent::Mail(Box::new(c))),
             OpenCard::Activity(ActivityKind::Prayer) => self.prayer_card().map(|c| CardContent::Prayer(Box::new(c))),
             // A moment has no card.
             OpenCard::Activity(
@@ -2824,6 +2831,9 @@ impl App {
         if let Some(ms) = self.sakinah_wake_in(now) {
             sooner(ms);
         }
+        if let Some(ms) = self.mail_wake_in(now) {
+            sooner(ms);
+        }
         // A new lyric line moving into place: repaint each frame until it lands.
         if let (Some(OpenCard::Activity(ActivityKind::Media(id))), true) = (self.open, self.show_lyrics) {
             if let Some(view) = self.media_of(id).cloned().and_then(|m| {
@@ -3061,6 +3071,8 @@ impl App {
             }
             CardAction::StopwatchClose => self.stopwatch = None,
             CardAction::PrayerClose => return self.close_card(),
+            CardAction::MailStep(by) => self.step_mail(by),
+            CardAction::MailOpen => return self.open_in_gmail(),
             CardAction::PrayerPrayed(day, prayer) => {
                 self.pray(day, prayer);
                 // The reminder is answered; the day's card marks it and stays.
@@ -3541,6 +3553,10 @@ impl App {
         }
         if new.sakinah_on != old.sakinah_on || new.sakinah_city != old.sakinah_city || new.sakinah_locate != old.sakinah_locate {
             self.sakinah.worker.set_place(crate::activities::sakinah_worker::place_of(&new));
+        }
+        let watch = crate::activities::mail_worker::Watch::of(&new);
+        if watch != crate::activities::mail_worker::Watch::of(&old) {
+            self.mail.worker.set(watch);
         }
         if new.hotkey_picker != old.hotkey_picker {
             if let Err(e) = register_hotkey(self.main.hwnd, new.hotkey_picker) {
@@ -4330,6 +4346,9 @@ impl App {
         if matches!(self.card_state, CardState::Open | CardState::Opening) {
             return Ok(());
         }
+        if which == OpenCard::Activity(ActivityKind::Mail) {
+            self.enter_mail();
+        }
         let Some(content) = self.card_content(which, now_ms()) else { return Ok(()) };
         // Spotify's shuffle and repeat, as they are now (nothing happens until the user has
         // connected; the card follows when the answer comes).
@@ -4404,6 +4423,7 @@ impl App {
         }
         self.card_hover = false;
         self.leave_question();
+        self.leave_mail();
         self.leave_output_page();
         self.leave_buds_card();
         self.ui.card_window.hide_hit();
@@ -4593,6 +4613,10 @@ impl App {
                 // Woken somewhere else, perhaps: where the PC is is looked for again too.
                 self.weather_worker.set_place(crate::activities::weather_worker::Place::of(&settings::current()));
                 self.sakinah.worker.set_place(crate::activities::sakinah_worker::place_of(&settings::current()));
+                // The connection didn't outlive the sleep.
+                if matches!(e, UiEvent::Resume) {
+                    self.mail.worker.set(crate::activities::mail_worker::Watch::of(&settings::current()));
+                }
                 // Asleep through a kickoff: the match workers ask again now, not at their old time.
                 self.football.set_teams(followed_team_ids());
                 self.basketball.set_teams(followed_club_ids());
@@ -4642,6 +4666,11 @@ impl App {
                     (Some(ActivityKind::Away), None) => self.toggle_card(OpenCard::Away, true),
                     (Some(ActivityKind::Transfer), None) => {
                         self.show_transfer();
+                        Ok(())
+                    }
+                    // Gmail refused the login: where to sign in again.
+                    (Some(ActivityKind::Mail), None) if self.mail.nothing_to_read() => {
+                        open_settings_at(Some(settings_page_for(ActivityKind::Mail)));
                         Ok(())
                     }
                     (Some(kind), None) => self.toggle_card(OpenCard::Activity(kind), true),
@@ -4854,6 +4883,7 @@ impl App {
                 self.sakinah.take_place();
                 self.refresh()
             }
+            UiEvent::Mail => self.take_mail(),
             UiEvent::QuestionHotkey => self.open_question(),
             UiEvent::Char(unit) if self.open == Some(OpenCard::Question) => self.question_key(unit),
             UiEvent::Char(unit) if self.queue_search.is_some() => self.search_key(unit),
@@ -4991,6 +5021,7 @@ impl App {
                     None => self.focus_card_app().map(|_| ()),
                 }
             }
+            UiEvent::Card(CardEvent::Wheel { delta, horizontal: false, .. }) if self.open == Some(OpenCard::Activity(ActivityKind::Mail)) => self.scroll_mail(delta),
             // The answer scrolls; back at its end, it follows the words again.
             UiEvent::Card(CardEvent::Wheel { delta, .. }) if self.open == Some(OpenCard::Question) => {
                 let overflow = self.ui.card.answer_overflow();

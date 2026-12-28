@@ -14,9 +14,10 @@ pub use buds::{bud_art, buds_pages, BudsCard, BudsPage};
 use super::color::media_gradient;
 use super::pill::{
     alert_style, lighten, paint_app_icon, paint_live_mark, store_accent, timer_accent, BUDS_ACCENT, CLAUDE_ACCENT, CLAUDE_ICON, LOW_ACCENT, RAIN_ACCENT, RAIN_ICON, SNOW_ACCENT, SNOW_ICON,
-    SAKINAH_ACCENT, SAKINAH_ICON, WELLBEING_ACCENT, WELLBEING_GLYPH,
+    MAIL_ACCENT, SAKINAH_ACCENT, SAKINAH_ICON, WELLBEING_ACCENT, WELLBEING_GLYPH,
 };
 use crate::activities::away::AwayKind;
+use crate::activities::mail::is_rtl;
 use crate::activities::sakinah::Prayer;
 use crate::activities::sakinah_text::Quote;
 use crate::activities::live::AppIcon;
@@ -313,6 +314,7 @@ pub enum CardContent {
     Wellbeing(Box<WellbeingCard>),
     Away(Box<AwayCard>),
     Prayer(Box<PrayerCard>),
+    Mail(Box<MailCard>),
     Music(Box<MusicCard>),
     Question(Box<QuestionCard>),
 }
@@ -401,6 +403,37 @@ fn prayer_height_dip(c: &PrayerCard) -> f32 {
     let times = if c.times.is_empty() { 0.0 } else { BRIEF_GAP + PRAYER_TIMES };
     let footer = if c.close.is_some() || c.prayed.is_some() { PRAYER_FOOTER } else { 0.0 };
     BRIEF_HEADER + quote + times + footer + 12.0
+}
+
+/// One Gmail message: who, when, the subject, its text.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MailCard {
+    pub from: String,
+    pub address: String,
+    /// "2:45 pm"
+    pub when: String,
+    pub subject: String,
+    /// The subject's lines (1 or 2) and the body's area, in lines, both estimated.
+    pub subject_lines: usize,
+    pub body: String,
+    pub lines: usize,
+    /// The body reads from the right.
+    pub rtl: bool,
+    /// How far the body is scrolled (px).
+    pub scroll: f32,
+    /// Which of the waiting messages this is, and how many there are.
+    pub place: (usize, usize),
+}
+
+// The mail card's parts (DIP): the header, a line of the subject, of the body, the chips.
+const MAIL_HEADER: f32 = 66.0;
+const MAIL_SUBJECT: f32 = 21.0;
+pub const MAIL_LINE: f32 = 19.0;
+pub const MAIL_MAX_LINES: usize = 14;
+const MAIL_FOOTER: f32 = 10.0 + 28.0 + 14.0;
+
+fn mail_height_dip(c: &MailCard) -> f32 {
+    MAIL_HEADER + c.subject_lines as f32 * MAIL_SUBJECT + 8.0 + c.lines.max(1) as f32 * MAIL_LINE + 8.0 + MAIL_FOOTER
 }
 
 /// Dijital Denge: today's total, the week, the apps used longest.
@@ -886,6 +919,9 @@ pub enum CardAction {
     /// Sakinah: this day's prayer is prayed; its reminder's close chip.
     PrayerPrayed(i64, Prayer),
     PrayerClose,
+    /// Gmail: the message before (-1) or after; the one shown, in the browser.
+    MailStep(i32),
+    MailOpen,
 }
 
 /// Card size in DIP.
@@ -923,6 +959,7 @@ pub fn card_size_dip(c: &CardContent) -> (f32, f32) {
         CardContent::Away(c) => (370.0, BRIEF_HEADER + BRIEF_GAP + away_panel_dip(c) + 12.0),
         CardContent::Music(c) => (370.0, music_height_dip(c)),
         CardContent::Prayer(c) => (370.0, prayer_height_dip(c)),
+        CardContent::Mail(c) => (370.0, mail_height_dip(c)),
         CardContent::Question(c) => (370.0, question_height_dip(c)),
     }
 }
@@ -982,6 +1019,7 @@ pub fn card_radius_dip(c: &CardContent) -> f32 {
         | CardContent::Wellbeing(_)
         | CardContent::Away(_)
         | CardContent::Prayer(_)
+        | CardContent::Mail(_)
         | CardContent::Music(_) => 36.0,
         CardContent::Media(_) | CardContent::Match(_) => 32.0,
     }
@@ -1029,6 +1067,7 @@ pub fn card_accent(c: &CardContent) -> (u8, u8, u8) {
         CardContent::Game(g) => store_accent(g.store),
         CardContent::Wellbeing(_) => WELLBEING_ACCENT,
         CardContent::Prayer(_) => SAKINAH_ACCENT,
+        CardContent::Mail(_) => MAIL_ACCENT,
         CardContent::Music(c) => c.accent,
     }
 }
@@ -1149,6 +1188,7 @@ pub fn paint_card(ink: &Ink, c: &CardContent, s: &Scale, w: f32, h: f32) -> Resu
         CardContent::Away(c) => p.away(c),
         CardContent::Music(c) => p.music(c),
         CardContent::Prayer(c) => p.prayer(c),
+        CardContent::Mail(c) => p.mail(c, &mut out.answer),
         CardContent::Question(c) => p.question(c, &mut out.answer),
     }?;
     Ok(out)
@@ -2084,6 +2124,71 @@ impl Painter<'_, '_> {
         Ok(())
     }
 
+    /// The sender with an envelope, the subject, the text (scrolled; `overflow`: how far it runs
+    /// past its area), then "Open in Gmail" and the steps through the others.
+    fn mail(&mut self, c: &MailCard, overflow: &mut Option<f32>) -> Result<()> {
+        let d = |v: f32| v * self.s.0;
+        let (r, g, b) = MAIL_ACCENT;
+        let mark = rect(d(20.0), d(16.0), d(36.0), d(36.0));
+        self.ink.rrect(mark, d(18.0), rgba(r, g, b, 1.0))?;
+        self.ink.text(&glyph(Icon::Mail).to_string(), mark, &TextStyle::new(Face::Icons, Weight::Regular, d(17.0), white(1.0)).centered())?;
+        let small = TextStyle::new(Face::Text, Weight::Regular, d(12.0), white(0.6)).ellipsis();
+        let right = self.w - d(20.0);
+        let tw = self.ink.measure(&c.when, &small)? + d(1.0);
+        self.ink.text(&c.when, rect(right - tw, d(15.0), tw, d(20.0)), &small.trailing())?;
+        let x = d(66.0);
+        let name = TextStyle::new(Face::Text, Weight::SemiBold, d(14.5), white(1.0)).ellipsis();
+        self.ink.text(&c.from, rect(x, d(15.0), right - tw - d(10.0) - x, d(20.0)), &name)?;
+        self.ink.text(&c.address, rect(x, d(34.0), right - x, d(18.0)), &small)?;
+
+        let wide = self.w - d(40.0);
+        let subject_h = c.subject_lines as f32 * MAIL_SUBJECT;
+        let subject = TextStyle::new(Face::Text, Weight::SemiBold, d(15.0), white(1.0)).rtl(is_rtl(&c.subject)).top().wrap().ellipsis();
+        self.ink.text(&c.subject, rect(d(20.0), d(MAIL_HEADER), wide, d(subject_h)), &subject)?;
+
+        let area = rect(d(20.0), d(MAIL_HEADER + subject_h + 8.0), wide, d(c.lines.max(1) as f32 * MAIL_LINE + 8.0));
+        let words = TextStyle::new(Face::Text, Weight::Regular, d(13.5), white(0.88)).rtl(c.rtl).top().wrap();
+        *overflow = Some(self.scrolled(&c.body, area, &words, Some(c.scroll))?);
+
+        let label = TextStyle::new(Face::Text, Weight::Medium, d(12.0), white(0.85));
+        let y = area.bottom + d(10.0);
+        let open = rect(d(20.0), y, self.ink.measure("Open in Gmail", &label)?.ceil() + d(28.0), d(28.0));
+        self.ink.rrect(open, d(14.0), white(0.09))?;
+        self.ink.text("Open in Gmail", open, &label.centered())?;
+        self.hits.push((open, CardAction::MailOpen));
+        let (at, of) = c.place;
+        if of > 1 {
+            let place = crate::text::fill("{} of {}", &[&(at + 1), &of]);
+            let pw = self.ink.measure(&place, &label)?.ceil() + d(16.0);
+            let next = rect(right - d(28.0), y, d(28.0), d(28.0));
+            let words = rect(next.left - pw, y, pw, d(28.0));
+            let back = rect(words.left - d(28.0), y, d(28.0), d(28.0));
+            self.ink.text(&place, words, &label.centered())?;
+            for (area, icon, by, on) in [(back, Icon::Back, -1, at > 0), (next, Icon::ChevronRight, 1, at + 1 < of)] {
+                self.ink.rrect(area, d(14.0), white(if on { 0.09 } else { 0.04 }))?;
+                self.ink.text(&glyph(icon).to_string(), area, &TextStyle::new(Face::Icons, Weight::Regular, d(11.0), white(if on { 0.85 } else { 0.3 })).centered())?;
+                if on {
+                    self.hits.push((area, CardAction::MailStep(by)));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Wrapped text in `area`, `scroll` px down (`None`: at its end); how far it runs past it.
+    fn scrolled(&self, text: &str, area: D2D_RECT_F, words: &TextStyle, scroll: Option<f32>) -> Result<f32> {
+        let (aw, ah) = (area.right - area.left, area.bottom - area.top);
+        let h = self.ink.text_height(text, aw, words)?;
+        let overflow = (h - ah).max(0.0);
+        // Scrolled by whole lines, so the top line is never cut (the last shows all the same).
+        let line = self.ink.text_height("Ag", aw, words)?.max(1.0);
+        let offset = ((scroll.unwrap_or(overflow).clamp(0.0, overflow) / line).ceil() * line).min((h - line).max(0.0));
+        unsafe { self.ink.dc.PushAxisAlignedClip(&area, windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED) };
+        let drawn = self.ink.text(text, rect(area.left, area.top - offset, aw, h + self.s.0 * 2.0), words);
+        unsafe { self.ink.dc.PopAxisAlignedClip() };
+        drawn.map(|()| overflow)
+    }
+
     /// A row's mark: its kind's colour and glyph, as its own pill draws it.
     fn away_mark(&self, kind: AwayKind, dot: D2D_RECT_F) -> Result<()> {
         let side = dot.right - dot.left;
@@ -2249,23 +2354,13 @@ impl Painter<'_, '_> {
 
         let top = QUESTION_HEADER + QUESTION_FIELD + 12.0;
         let area = rect(d(20.0), d(top), self.w - d(40.0), d(c.lines.clamp(1, QUESTION_MAX_LINES) as f32 * QUESTION_LINE + 8.0));
-        let (aw, ah) = (area.right - area.left, area.bottom - area.top);
         let (text, alpha) = match c.show {
             QuestionShow::Thinking => ("Thinking…", 0.6),
             QuestionShow::Problem => (c.answer.as_str(), 0.7),
             _ => (c.answer.as_str(), 0.92),
         };
         let words = TextStyle::new(Face::Text, Weight::Regular, d(13.5), white(alpha)).top().wrap();
-        let h = self.ink.text_height(text, aw, &words)?;
-        let overflow = (h - ah).max(0.0);
-        // Scrolled by whole lines, so the top line is never cut (the last shows all the same).
-        let line = self.ink.text_height("Ag", aw, &words)?.max(1.0);
-        let offset = ((c.scroll.unwrap_or(overflow).clamp(0.0, overflow) / line).ceil() * line).min((h - line).max(0.0));
-        *answer = Some(overflow);
-        unsafe { self.ink.dc.PushAxisAlignedClip(&area, windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED) };
-        let drawn = self.ink.text(text, rect(area.left, area.top - offset, aw, h + d(2.0)), &words);
-        unsafe { self.ink.dc.PopAxisAlignedClip() };
-        drawn?;
+        *answer = Some(self.scrolled(text, area, &words, c.scroll)?);
 
         if let Some(label) = &c.copy {
             let style = TextStyle::new(Face::Text, Weight::Medium, d(12.0), white(0.85));

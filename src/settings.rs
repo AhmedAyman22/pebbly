@@ -376,6 +376,17 @@ pub struct Settings {
     pub sakinah_follow_min: u32,
     /// The next prayer and the time left, in the pill when nothing else is on.
     pub sakinah_countdown: bool,
+    // Gmail
+    /// New mail in the pill; nobody gets it without signing in.
+    pub mail_on: bool,
+    /// The account signed in, "" for none (its app password is in mail.bin, encrypted).
+    pub mail_address: String,
+    /// Only the inbox's Primary tab: no promotions, social or updates.
+    pub mail_primary: bool,
+    /// The pill says who wrote and the subject; off, only that there is new mail.
+    pub mail_details: bool,
+    /// A sound in C:\Windows\Media without ".wav", or "none".
+    pub mail_sound: String,
     // About
     /// Ask GitHub once a day whether a newer release is out.
     pub update_check: bool,
@@ -509,6 +520,11 @@ impl Default for Settings {
             sakinah_follow: true,
             sakinah_follow_min: 30,
             sakinah_countdown: true,
+            mail_on: false,
+            mail_address: String::new(),
+            mail_primary: false,
+            mail_details: true,
+            mail_sound: "none".into(),
             update_check: true,
             fullscreen_hide: true,
             fullscreen_exceptions: Vec::new(),
@@ -943,6 +959,13 @@ mod tests {
         let s = parse(r#"{"sakinah_on": true, "sakinah_language": "arabic", "sakinah_method": "umm_al_qura", "sakinah_adjust_min": [0, 90, 0, -2, 0], "sakinah_before_min": 0}"#);
         assert_eq!((s.sakinah_language, s.sakinah_method), (SakinahLanguage::Arabic, PrayerMethod::UmmAlQura));
         assert_eq!((s.sakinah_adjust_min, s.sakinah_before_min), ([0, 30, 0, -2, 0], 1));
+    }
+
+    #[test]
+    fn gmail_waits_for_a_sign_in() {
+        let old = parse(r#"{"enabled": true}"#);
+        assert!(!old.mail_on && old.mail_address.is_empty(), "an update brings it to nobody");
+        assert!(old.mail_details && !old.mail_primary);
     }
 
     #[test]

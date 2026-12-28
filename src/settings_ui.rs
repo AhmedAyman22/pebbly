@@ -6,7 +6,7 @@ use crate::activities::buds::Paired;
 use crate::settings::BudsDevice;
 
 /// Sidebar order; `SearchHit::page` and the window's `Store.page` index this.
-pub const PAGES: [&str; 13] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah"];
+pub const PAGES: [&str; 14] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah", "Gmail"];
 
 /// One searchable row: page, row key (the window scrolls to it), section, title, description,
 /// extra words people might type.
@@ -134,6 +134,11 @@ pub const INDEX: &[Entry] = &[
     e(12, "sakinah-before", "Before and after", "Heads-up before prayer", "A moment in the pill some minutes before", "before prayer minutes early heads-up"),
     e(12, "sakinah-follow", "Before and after", "Prayed button", "Without it, one more reminder later", "prayed follow-up again late delay reminder"),
     e(12, "sakinah-pause", "Media", "Pause media at the adhan", "Whatever plays pauses as the prayer's time comes in, for the prayers you choose", "pause music video spotify youtube adhan azan prayer"),
+    e(13, "mail-on", "Gmail", "New Gmail messages", "Who wrote and the subject in the pill as a message comes; its card shows the text", "gmail email e-mail mail inbox notification message google"),
+    e(13, "mail-account", "Gmail", "Gmail account", "Signs in with an app password, kept encrypted on this PC", "gmail sign in login account app password connect disconnect"),
+    e(13, "mail-primary", "Gmail", "Primary tab only", "No promotions, social or updates", "gmail primary promotions social updates tab category newsletter"),
+    e(13, "mail-details", "Gmail", "Sender and subject in the pill", "Off, the pill only says there is new mail", "gmail privacy hide sender subject preview"),
+    e(13, "mail-sound", "Gmail", "New mail sound", "Windows' alarm and ring sounds", "gmail mail sound chime"),
 ];
 
 /// Lower case, one character for one (so match positions carry over).
@@ -390,7 +395,15 @@ mod tests {
         assert!(rows("full screen", 9).contains(&"island-on"), "{:?}", rows("full screen", 9));
         assert!(rows("screen time", 10).contains(&"wellbeing-on"), "{:?}", rows("screen time", 10));
         assert!(rows("limit", 10).contains(&"wellbeing-limits"), "{:?}", rows("limit", 10));
-        assert_eq!(LAST_PAGE, 12);
+        assert_eq!(LAST_PAGE, 13);
+    }
+
+    #[test]
+    fn search_finds_gmail() {
+        for (q, row) in [("gmail", "mail-on"), ("e-mail", "mail-on"), ("app password", "mail-account"), ("promotions", "mail-primary")] {
+            assert!(search(q).iter().any(|h| h.row == row && h.page == 13), "{q}");
+        }
+        assert_eq!(PAGES[13], "Gmail");
     }
 
     #[test]

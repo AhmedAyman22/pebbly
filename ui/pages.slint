@@ -2690,7 +2690,13 @@ export component FeaturesBody inherits VerticalLayout {
     }
     H4 {
         title: "Claude and other apps";
-        count: "3 features";
+        count: "4 features";
+    }
+    FeatureRow {
+        title: "Gmail";
+        sub: Store.mail-address != "" ? "new messages, with their text" : "new messages; sign in on its page";
+        glyph: "\u{E715}";
+        on <=> Store.mail-on;
     }
     FeatureRow {
         title: "Ask Claude";
@@ -2804,10 +2810,11 @@ export component FeaturesInspector inherits VerticalLayout {
         Store.headsets-on = on;
         Store.wellbeing-on = on;
         // Other apps get in only when the user turns that on by itself.
-        // Sakinah is for who asks for it.
+        // Sakinah is for who asks for it, and Gmail needs a sign-in.
         if !on {
             Store.api-on = false;
             Store.sakinah-on = false;
+            Store.mail-on = false;
         }
         Ui.changed();
     }
@@ -2832,10 +2839,197 @@ export component FeaturesInspector inherits VerticalLayout {
         }
         Rectangle { height: 8px; }
         Text {
-            text: "App notifications and Sakinah stay off until you turn them on yourself.";
+            text: "App notifications, Sakinah and Gmail stay off until you turn them on yourself.";
             font-size: 12.5px;
             color: Theme.text2;
             wrap: word-wrap;
+        }
+    }
+}
+
+// ================================================================== 13 Gmail
+/// A labelled box to type in; `secret` shows dots.
+component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> secret;
+    in-out property <string> value <=> input.text;
+    callback accepted;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-bottom: 10px;
+    spacing: 5px;
+    Text {
+        text: root.label;
+        font-size: 13px;
+        color: Theme.text2;
+    }
+    Rectangle {
+        height: 36px;
+        border-radius: 8px;
+        background: Theme.field;
+        border-width: 1px;
+        border-color: input.has-focus ? Theme.acc : hover.has-hover ? Theme.text3 : Theme.field-edge;
+        hover := TouchArea {
+            mouse-cursor: text;
+            clicked => { input.focus(); }
+        }
+        if input.text == "": Text {
+            x: 12px;
+            width: parent.width - 24px;
+            height: parent.height;
+            text: root.hint;
+            font-size: 14px;
+            color: Theme.text3;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        input := TextInput {
+            x: 12px;
+            width: parent.width - 24px;
+            height: parent.height;
+            font-size: 14px;
+            color: Theme.strong;
+            vertical-alignment: center;
+            single-line: true;
+            input-type: root.secret ? InputType.password : InputType.text;
+            accepted => { root.accepted(); }
+        }
+    }
+}
+
+component Say inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> color: Theme.text2;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-bottom: 12px;
+    Text {
+        text: root.text;
+        font-size: 13px;
+        color: root.color;
+        wrap: word-wrap;
+    }
+}
+
+/// The account: signing in with an app password, or the one signed in.
+export component MailBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "Account";
+        count: Store.mail-address != "" ? Store.mail-status : "not signed in";
+    }
+    if Store.mail-address != "": LRow {
+        title: Store.mail-address;
+        sub: "";
+        lead: 1;
+        glyph: "\u{E715}";
+        IconButton {
+            glyph: "\u{E711}";
+            tip: "Sign out";
+            clicked => { Store.action("mail-disconnect"); }
+        }
+    }
+    if Store.mail-address != "": Say {
+        text: "Pebbly only reads your inbox: it never sends, deletes or marks anything as read. After signing out here, delete the app password in your Google account too: it opens the whole mailbox to whoever has it.";
+    }
+    if Store.mail-address == "": VerticalLayout {
+        alignment: start;
+        function connect() {
+            if !Store.mail-busy {
+                Store.mail-connect(address.value, password.value);
+            }
+        }
+        Say { text: "Google gives apps like Pebbly a password of their own: 16 letters, made in your Google account. It needs 2-Step Verification to be on. Most work and school accounts don't allow it."; }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-bottom: 14px;
+            WideButton {
+                text: "1. Create an app password at Google";
+                clicked => { Store.action("app-passwords"); }
+            }
+        }
+        address := Field {
+            label: "2. Your Gmail address";
+            hint: "you@gmail.com";
+            accepted => { connect(); }
+        }
+        password := Field {
+            label: "3. The app password";
+            hint: "abcd efgh ijkl mnop";
+            secret: true;
+            accepted => { connect(); }
+        }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-top: 4px;
+            padding-bottom: 12px;
+            WideButton {
+                text: Store.mail-busy ? "Signing in…" : "Sign in";
+                clicked => { connect(); }
+            }
+        }
+        if Store.mail-error != "": Say {
+            text: Store.mail-error;
+            color: Theme.strong;
+        }
+        Say { text: "The password is kept encrypted on this PC and goes only to Gmail."; }
+    }
+    Tail { }
+}
+
+export component MailInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "Gmail";
+        first: true;
+        IRow {
+            label: "New messages";
+            note: Store.mail-address != "" ? "In the pill as they come" : "Sign in first";
+            Toggle {
+                checked <=> Store.mail-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.mail-on ? 1 : 0.4;
+            label: "Primary tab only";
+            note: "No promotions or social";
+            Toggle {
+                checked <=> Store.mail-primary;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.mail-on ? 1 : 0.4;
+            label: "Sender and subject";
+            note: Store.mail-details ? "Shown in the pill" : "Only that there is new mail";
+            Toggle {
+                checked <=> Store.mail-details;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.mail-on ? 1 : 0.4;
+            label: "Sound";
+            HorizontalLayout {
+                spacing: 4px;
+                IconButton {
+                    glyph: "\u{E768}";
+                    clicked => { Store.preview-sound(Store.mail-sound); }
+                }
+                Select {
+                    options: Store.goal-sounds;
+                    current-text: Store.mail-sound;
+                    box-width: 112px;
+                    picked(i) => {
+                        Store.mail-sound = Store.goal-sounds[i];
+                        Ui.changed();
+                    }
+                }
+            }
         }
     }
 }

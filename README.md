@@ -52,6 +52,7 @@ the mouse away and it goes back into the pill.
 | **Live match** | The score, minute and goals of the football and basketball teams you follow. |
 | **Weather** | The clock and the weather when nothing else is on; alerts for rain, snow, storms, strong wind, extreme heat, frost and poor air quality. |
 | **Sakinah** (سكينة) | Prayer times where you are, with a reminder as each prayer comes in. Off until you turn it on ([below](#sakinah)). |
+| **Gmail** | A new message's sender and subject in the pill, its text on the card. Off until you sign in ([below](#gmail)). |
 | **Galaxy Buds** | Both earbuds' and the case's charge, noise control; opening the case offers to connect them to the PC. |
 | **Claude Code** | What Claude is doing, its task list and its permission requests; **Ask Claude** asks a question right in the card. |
 | **Games** | Steam and Epic Games downloads, updates, pauses and play time. |
@@ -116,6 +117,20 @@ A prayer companion, off until you turn it on (Settings → Sakinah). Each part h
 The times are worked out on the PC from your location or a city you pick, by your country's usual
 method or another one, and each prayer can be moved by up to 30 minutes to match your mosque. Far
 north and south, where the sun may not set or rise, they are estimates: follow your mosque there.
+
+### Gmail
+
+Off until you sign in (Settings → Gmail). A new message leads the pill for a few seconds, then waits
+behind what else is on until you open it: a click shows the sender, the subject and the text (the
+wheel scrolls it), with **Open in Gmail** and arrows for the other new ones. It can also keep to the
+Primary tab, play a sound, or say only that there is new mail.
+
+Sign in with an [app password](https://support.google.com/accounts/answer/185833), not your normal
+one: 16 letters made in your Google account, which needs 2-Step Verification. Google doesn't offer
+them for most work and school accounts, with Advanced Protection, or when 2-Step Verification uses
+only security keys; changing your Google password ends them. Pebbly opens the inbox read-only and
+never marks a message as read, but an app password itself opens the whole mailbox: delete it in your
+Google account when you stop using it.
 
 ## Settings
 
@@ -235,6 +250,7 @@ release page opens instead. Settings → About → Check for updates turns the d
 | Log | `%LOCALAPPDATA%\Pebbly\log.txt`: when and why the pill hid is here too (`pill: hidden (nothing active)` and the like) |
 | Team crests | `%LOCALAPPDATA%\Pebbly\crests\` |
 | Sakinah | `%LOCALAPPDATA%\Pebbly\sakinah.json` (which of the last prayers you marked), `sakinah-place.json` (the last place found) |
+| Gmail | `%LOCALAPPDATA%\Pebbly\mail.bin` (the address and app password, encrypted for your Windows account), `mail-state.json` (whether it is connected); the messages are not kept |
 | The week's music | `%LOCALAPPDATA%\Pebbly\music.json` (the last seven days only) |
 | What the shelf makes | Shrunk pictures and zips go next to their originals; when that folder can't be written to, into `%LOCALAPPDATA%\Pebbly\Raf\` |
 
@@ -248,6 +264,7 @@ Where Pebbly connects; none of them needs an API key:
 | Weather | Open-Meteo (`api.open-meteo.com`, `geocoding-api.open-meteo.com`) | The chosen city's coordinates |
 | The place's name | OpenStreetMap (`nominatim.openstreetmap.org`) | With **Use my location**, coordinates rounded to about 1 km (the location comes from Windows, which asks first) |
 | Sakinah | The two above, for its own city or **Use my location**; the prayer times need no network | The same |
+| Gmail | `imap.gmail.com` (port 993), once you sign in | Your address and app password; new messages are read from it |
 | Matches | ESPN (`site.api.espn.com`), EuroLeague/EuroCup (`feeds.incrowdsports.com`, `live.euroleague.net`) | Score requests for the teams you follow; crests come from these sources too |
 | Updates | GitHub (`api.github.com`) | Only the latest release request |
 | Ask Claude | Claude Code on the PC (`claude -p`, with no tools) | Your question; Claude Code sends it to Anthropic with your own session |

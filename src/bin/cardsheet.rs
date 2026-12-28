@@ -5,7 +5,7 @@ use pebbly::activities::buds::{BudsSnapshot, Charging, Fit, FitTest, NoiseContro
 use pebbly::activities::buds_controls::{AmbientCustom, Buds2Settings, Equalizer, Health};
 use pebbly::activities::sakinah::{Prayer, PRAYERS};
 use pebbly::activities::sakinah_text;
-use pebbly::render::card::{PrayerCard, PrayerTime};
+use pebbly::render::card::{MailCard, PrayerCard, PrayerTime};
 use pebbly::settings::{BudsPcAction, PrayerText, SakinahLanguage};
 use pebbly::activities::buds_nearby::Offer;
 use pebbly::activities::media::{Caps, MediaSnapshot, Timeline};
@@ -44,6 +44,23 @@ fn prayer_card(l: SakinahLanguage, reminder: bool) -> CardContent {
         times: if reminder { Vec::new() } else { times },
         close: reminder.then(|| sakinah_text::close(l).into()),
         prayed: Some((if reminder { sakinah_text::prayed(l).into() } else { sakinah_text::prayed_one(Prayer::Asr, l) }, 0, Prayer::Asr)),
+    }))
+}
+
+/// A Gmail message, alone or among others.
+fn mail_card(from: &str, subject: &str, body: &str, place: (usize, usize)) -> CardContent {
+    use pebbly::activities::question::lines_estimate;
+    CardContent::Mail(Box::new(MailCard {
+        from: from.into(),
+        address: "omar.adel@example.com".into(),
+        when: "2:45 pm".into(),
+        subject: subject.into(),
+        subject_lines: lines_estimate(subject, 38).min(2),
+        body: body.into(),
+        lines: lines_estimate(body, 50).min(14),
+        rtl: pebbly::activities::mail::is_rtl(body),
+        scroll: 0.0,
+        place,
     }))
 }
 
@@ -449,6 +466,9 @@ fn main() -> Result<()> {
         prayer_card(SakinahLanguage::Arabic, true),
         prayer_card(SakinahLanguage::English, false),
         prayer_card(SakinahLanguage::Arabic, false),
+        mail_card("Omar Adel", "Lunch tomorrow?", "Hi Ahmed,\n\nAre you free for lunch tomorrow at one? There is a new place near the office.\n\nOmar", (0, 3)),
+        mail_card("عمر عادل", "موعد الاجتماع", "مرحبًا أحمد،\n\nتم نقل الاجتماع إلى الساعة العاشرة صباح الغد. هل يناسبك هذا الموعد؟\n\nعمر", (1, 3)),
+        mail_card("GitHub", "[AhmedAyman22/pebbly] A long subject line that has to go on in a second line and then ends in an ellipsis", &"A long message goes on past the end of its card, and the wheel scrolls the rest of it into view. ".repeat(14), (0, 1)),
         question(QuestionShow::Idle, "", ""),
         question(QuestionShow::Thinking, "How do I reverse a Vec in Rust?", ""),
         question(
