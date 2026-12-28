@@ -98,7 +98,7 @@ impl PillGroup {
 /// The features' main switches by name, as a profile keeps them. App notifications aren't here:
 /// only the user turns those on. A profile saved before a feature came leaves it as it is.
 type Switch = (&'static str, fn(&mut Settings) -> &mut bool);
-const SWITCHES: [Switch; 26] = [
+const SWITCHES: [Switch; 27] = [
     ("media", |s| &mut s.media_enabled),
     ("spotify", |s| &mut s.spotify_on),
     ("lyrics", |s| &mut s.media_lyrics),
