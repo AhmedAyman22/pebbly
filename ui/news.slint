@@ -70,7 +70,7 @@ component Badge inherits Rectangle {
     }
 }
 
-/// A card over its pill in the taskbar. Dark in both themes, as they are on the desktop.
+/// A card under its pill at the top of the screen. Dark in both themes, as they are on the desktop.
 component Picture inherits Rectangle {
     in property <NewsSlide> slide;
     border-radius: 18px;
@@ -79,7 +79,7 @@ component Picture inherits Rectangle {
 
     // The card.
     Rectangle {
-        y: (parent.height - bar.height - self.height) / 2;
+        y: bar.height + (parent.height - bar.height - self.height) / 2;
         width: 380px;
         height: 172px;
         border-radius: 22px;
@@ -134,11 +134,10 @@ component Picture inherits Rectangle {
             }
         }
     }
-    // The taskbar with the pill.
+    // The screen's top edge with the pill.
     bar := Rectangle {
-        y: parent.height - self.height;
-        height: 58px;
-        background: Theme.dark ? #00000066 : #FFFFFF80;
+        y: 0;
+        height: 72px;
         Rectangle {
             width: pill.preferred-width;
             height: 40px;
