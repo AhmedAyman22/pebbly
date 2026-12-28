@@ -18,6 +18,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use super::media::MediaSnapshot;
+use super::music;
 use crate::platform::http::request;
 use crate::platform::log::log;
 
@@ -99,6 +101,33 @@ pub struct Track {
     pub artist: String,
 }
 
+/// The song a card shows, as Windows names it (the media session has no Spotify id).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Song {
+    pub title: String,
+    pub artist: String,
+}
+
+impl Song {
+    pub fn of(m: &MediaSnapshot) -> Song {
+        Song { title: m.title.clone(), artist: m.artist.clone() }
+    }
+
+    fn key(&self) -> String {
+        music::key(&self.title, &self.artist)
+    }
+
+    /// Whether the Web API's track is this one. The API lists every artist, the card may name
+    /// only the first; a card with no artist goes by its title.
+    fn is(&self, track: &Track) -> bool {
+        let tidy = |s: &str| s.trim().to_lowercase();
+        let (card, api) = (tidy(&self.artist), tidy(&track.artist));
+        let first = api.split(", ").next().unwrap_or_default();
+        let same_artist = card.is_empty() || card.strip_prefix(first).is_some_and(|rest| !rest.starts_with(char::is_alphanumeric));
+        tidy(&self.title) == tidy(&track.name) && same_artist
+    }
+}
+
 /// The queue page's list: what plays next, whether it's being read, and a problem to show.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Queue {
@@ -128,14 +157,27 @@ pub struct Search {
 /// The last state seen or set, for the card's two buttons (the media session doesn't tell).
 static PLAYER: Mutex<Option<Player>> = Mutex::new(None);
 /// What Pebbly learned of the user's Spotify, kept across restarts in spotify-state.json: each
-/// song's heart (by the card's title) and the last volume, shown while Spotify is idle and its
-/// Web API knows nothing.
+/// song's heart (by title and artist) and the last volume, shown while Spotify is idle and its
+/// Web API knows nothing. Files up to 0.7.1 kept hearts by title alone, under "liked": which
+/// song those meant can't be told, so they are left behind and Spotify is asked again.
 #[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 struct Remembered {
     // ponytail: grows by one entry per song seen; prune when the file gets big.
-    liked: std::collections::HashMap<String, bool>,
+    hearts: std::collections::HashMap<String, bool>,
     volume: Option<u8>,
 }
+
+impl Remembered {
+    fn heart(&self, song: &Song) -> Option<bool> {
+        self.hearts.get(&song.key()).copied()
+    }
+
+    fn set_heart(&mut self, song: &Song, on: bool) {
+        self.hearts.insert(song.key(), on);
+    }
+}
+
 static REMEMBERED: Mutex<Option<Remembered>> = Mutex::new(None);
 
 fn state_path() -> PathBuf {
@@ -176,14 +218,14 @@ pub fn player() -> Option<Player> {
     PLAYER.lock().ok().and_then(|p| *p)
 }
 
-/// Whether the track called `title` is in the user's liked songs; `None` when not known.
-pub fn liked(title: &str) -> Option<bool> {
-    remembered(false, |r| r.liked.get(title).copied()).flatten()
+/// Whether `song` is in the user's liked songs; `None` when not known.
+pub fn liked(song: &Song) -> Option<bool> {
+    remembered(false, |r| r.heart(song)).flatten()
 }
 
-fn set_liked(title: &str, on: bool) {
-    if liked(title) != Some(on) {
-        remembered(true, |r| r.liked.insert(title.to_string(), on));
+fn set_liked(song: &Song, on: bool) {
+    if liked(song) != Some(on) {
+        remembered(true, |r| r.set_heart(song, on));
     }
 }
 
@@ -213,11 +255,11 @@ pub fn run(job: impl FnOnce() -> Result<(), String> + Send + 'static) {
     });
 }
 
-/// The heart. `title` is the card's: the heart turns at once and turns back if Spotify says no.
-pub fn toggle_like(title: String) -> Result<(), String> {
-    let shown = liked(&title);
+/// The heart. `song` is the card's: the heart turns at once and turns back if Spotify says no.
+pub fn toggle_like(song: Song) -> Result<(), String> {
+    let shown = liked(&song);
     if let Some(on) = shown {
-        set_liked(&title, !on);
+        set_liked(&song, !on);
         crate::platform::windows::post_media();
     }
     let done = (|| {
@@ -226,12 +268,12 @@ pub fn toggle_like(title: String) -> Result<(), String> {
         let track = track.ok_or("Spotify's player has no track")?;
         let saved = is_saved(&token, &track.uri)?;
         call(if saved { "DELETE" } else { "PUT" }, &token, &format!("/v1/me/library?uris={}", pct(&track.uri)))?;
-        set_liked(&title, !saved);
+        set_liked(&song, !saved);
         Ok(())
     })();
     if done.is_err() {
         if let Some(on) = shown {
-            set_liked(&title, on);
+            set_liked(&song, on);
         }
     }
     done
@@ -412,9 +454,9 @@ fn send_wanted<T>(want: &Mutex<Option<u8>>, sending: &AtomicBool, connect: impl 
     done
 }
 
-/// Reads the player's state and the heart for the card showing `title`, if the user has connected
+/// Reads the player's state and the heart for the card showing `song`, if the user has connected
 /// already (never opens the browser) and Spotify has a player going.
-pub fn sync(title: String) -> Result<(), String> {
+pub fn sync(song: Song) -> Result<(), String> {
     if load_refresh().is_none() {
         return Ok(());
     }
@@ -425,22 +467,17 @@ pub fn sync(title: String) -> Result<(), String> {
         let Some((now, track)) = active_player(&token)? else { return Ok(()) };
         set_player(now);
         let Some(t) = track else { return Ok(()) };
-        if !same_title(&t.name, &title) && attempt < 4 {
+        if !song.is(&t) && attempt < 4 {
             std::thread::sleep(Duration::from_millis(600));
             continue;
         }
         // A login from before the heart can't read it: the heart shows empty until it's pressed.
         if granted(LIBRARY_SCOPE) {
-            set_liked(&title, is_saved(&token, &t.uri)?);
+            set_liked(&song, is_saved(&token, &t.uri)?);
         }
         break;
     }
     Ok(())
-}
-
-/// Whether the Web API's track name and the card's title are the same song's.
-fn same_title(api: &str, card: &str) -> bool {
-    api.trim().to_lowercase() == card.trim().to_lowercase()
 }
 
 fn is_saved(token: &str, uri: &str) -> Result<bool, String> {
@@ -1028,10 +1065,39 @@ mod tests {
         assert!(parse_queue(b"{}").is_none());
     }
 
+    fn song(title: &str, artist: &str) -> Song {
+        Song { title: title.into(), artist: artist.into() }
+    }
+
     #[test]
-    fn titles_match_whatever_their_case_and_spaces() {
-        assert!(same_title("Midnight City", " midnight city "));
-        assert!(!same_title("Midnight City", "Midnight Train"));
+    fn a_card_is_its_track_whatever_the_case_and_spaces() {
+        let track = Track { uri: "spotify:track:a".into(), name: "Midnight City".into(), artist: "M83, Guest".into() };
+        assert!(song(" midnight city ", "m83 ").is(&track), "the first artist alone");
+        assert!(song("Midnight City", "M83, Guest").is(&track));
+        assert!(song("Midnight City", "").is(&track), "no artist on the card");
+        assert!(!song("Midnight Train", "M83").is(&track));
+        assert!(!song("Midnight City", "Someone").is(&track), "another song of that name");
+        assert!(!song("Midnight City", "M83000").is(&track));
+        let comma = Track { artist: "Tyler, The Creator".into(), ..track };
+        assert!(song("Midnight City", "Tyler, The Creator").is(&comma));
+    }
+
+    #[test]
+    fn songs_of_one_name_keep_their_own_hearts() {
+        let (adele, lionel) = (song("Hello", "Adele"), song("Hello", "Lionel Richie"));
+        let mut r = Remembered::default();
+        r.set_heart(&adele, true);
+        assert_eq!(r.heart(&lionel), None, "not the other's");
+        r.set_heart(&lionel, false);
+        let r: Remembered = serde_json::from_slice(&serde_json::to_vec(&r).unwrap()).unwrap();
+        assert_eq!((r.heart(&adele), r.heart(&lionel)), (Some(true), Some(false)), "after a restart too");
+    }
+
+    #[test]
+    fn a_file_with_hearts_by_title_keeps_only_its_volume() {
+        let r: Remembered = serde_json::from_slice(br#"{"liked":{"Hello":true},"volume":64}"#).unwrap();
+        assert_eq!(r.volume, Some(64));
+        assert_eq!(r.heart(&song("Hello", "Adele")), None);
     }
 
     #[test]
