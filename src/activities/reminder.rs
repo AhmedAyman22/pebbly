@@ -33,7 +33,7 @@ pub(super) fn day_count(year: i64, month: i64, day: i64) -> Option<i64> {
 }
 
 /// The day of `month`, or its last one when the month is shorter (the 31st, 29 February).
-fn day_or_last(year: i64, month: i64, day: i64) -> i64 {
+pub(super) fn day_or_last(year: i64, month: i64, day: i64) -> i64 {
     (0..4).find_map(|back| day_count(year, month, day - back)).unwrap_or(0)
 }
 
@@ -53,6 +53,9 @@ pub enum Every {
 pub struct Repeat {
     pub every: Every,
     pub secs: i64,
+    /// The last moment it may come (local); none, it never ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<i64>,
 }
 
 impl Repeat {
@@ -87,22 +90,31 @@ impl Repeat {
         }
     }
 
+    /// Whether it still comes on a day (a night's small hours belong to the day before them).
+    pub(super) fn reaches(&self, d: i64) -> bool {
+        self.until.is_none_or(|u| d * DAY + self.secs.min(DAY - 1) <= u)
+    }
+
     /// The occurrences around `now`, counted from the one at `at` (UTC): the last one come by
-    /// then (`at` itself if none has since), and the first one after.
-    pub(super) fn around(&self, at: i64, now: i64, zone: Zone) -> (i64, i64) {
+    /// then (`at` itself if none has since), and the first one after, `None` past its end.
+    pub(super) fn around(&self, at: i64, now: i64, zone: Zone) -> (i64, Option<i64>) {
         if let Every::Minutes(n) = self.every {
             let step = n.max(1) * 60;
-            let last = at + (now - at).max(0) / step * step;
-            return (last, last + step);
+            let end = self.until.map(|u| zone(u, true));
+            let last = at + (end.map_or(now, |e| e.min(now)) - at).max(0) / step * step;
+            return (last, Some(last + step).filter(|next| end.is_none_or(|e| *next <= e)));
         }
         // To the nearest day: a clock change may have moved it by an hour.
         let mut d = (zone(at, false) - self.secs + DAY / 2).div_euclid(DAY);
         let mut last = at;
         loop {
             d = self.day_after(d);
+            if !self.reaches(d) {
+                return (last, None);
+            }
             let next = zone(d * DAY + self.secs, true);
             if next > now && next > last {
-                return (last, next);
+                return (last, Some(next));
             }
             last = next.max(last);
         }
@@ -122,6 +134,25 @@ impl Repeat {
             Every::Years { n, month, day } => format!("{} on {day} {}", nth(n, "year"), MONTHS[(month - 1).clamp(0, 11) as usize]),
         };
         format!("{what} {}", clock_text(self.secs).0)
+    }
+
+    /// The label and its end: "Every day 17:00 until 5 Jan", "Every 2 hours until 18:00".
+    pub fn label_until(&self, now_local: i64) -> String {
+        let Some(until) = self.until else { return self.label() };
+        let (day, today) = (until.div_euclid(DAY), now_local.div_euclid(DAY));
+        let (y, m, d) = civil_from_days(day);
+        let mut end = Vec::new();
+        let all_day = until.rem_euclid(DAY) == DAY - 1;
+        if all_day || day != today {
+            end.push(format!("{d} {}", MONTHS[(m - 1) as usize]));
+            if (day - today).abs() > 180 {
+                end.push(y.to_string());
+            }
+        }
+        if !all_day {
+            end.push(clock_text(until).0);
+        }
+        format!("{} until {}", self.label(), end.join(" "))
     }
 }
 
@@ -239,14 +270,15 @@ impl Reminders {
         self.items.retain(|r| r.id != id);
     }
 
-    /// Done for this time: a repeating one waits for its next.
+    /// Done for this time: a repeating one waits for its next, and goes after its last.
     pub fn done(&mut self, id: u64, now_utc: i64, zone: Zone) {
-        match self.items.iter_mut().find(|r| r.id == id) {
-            Some(Reminder { repeat: Some(rep), at_utc, snoozed_utc, rung, .. }) => {
-                (*at_utc, *snoozed_utc, *rung) = (rep.around(*at_utc, now_utc, zone).1, None, false);
+        let Some(r) = self.items.iter_mut().find(|r| r.id == id) else { return };
+        match r.repeat.and_then(|rep| rep.around(r.at_utc, now_utc, zone).1) {
+            Some(next) => {
+                (r.at_utc, r.snoozed_utc, r.rung) = (next, None, false);
                 self.sort();
             }
-            _ => self.remove(id),
+            None => self.remove(id),
         }
     }
 
@@ -290,7 +322,7 @@ impl Reminders {
     /// Milliseconds until the next one rings.
     pub fn next_in_ms(&self, now_utc: i64, zone: Zone) -> Option<u64> {
         let next = |r: &Reminder| {
-            let again = r.repeat.filter(|_| r.at_utc <= now_utc).map(|rep| rep.around(r.at_utc, now_utc, zone).1);
+            let again = r.repeat.filter(|_| r.at_utc <= now_utc).and_then(|rep| rep.around(r.at_utc, now_utc, zone).1);
             match (r.rung, again) {
                 (true, again) => again,
                 (false, again) => Some(again.map_or(r.due_utc(), |a| a.min(r.due_utc()))),
@@ -312,11 +344,11 @@ mod tests {
 
     /// The first few times from `at` on, as dates.
     fn times(every: Every, at: i64, n: usize) -> Vec<(i64, i64, i64)> {
-        let rep = Repeat { every, secs: at.rem_euclid(DAY) };
+        let rep = Repeat { every, secs: at.rem_euclid(DAY), until: None };
         let mut t = at;
         (0..n)
             .map(|_| {
-                t = rep.around(t, t, UTC).1;
+                t = rep.around(t, t, UTC).1.unwrap();
                 assert_eq!(t.rem_euclid(DAY), at.rem_euclid(DAY));
                 civil_from_days(t.div_euclid(DAY))
             })
@@ -353,10 +385,10 @@ mod tests {
             true => t - if t >= change { 3600 } else { 0 },
             false => t + if t >= change { 3600 } else { 0 },
         };
-        let rep = Repeat { every: Every::Days(1), secs: 9 * 3600 };
+        let rep = Repeat { every: Every::Days(1), secs: 9 * 3600, until: None };
         let mut at = day(2026, 12, 30) + 9 * 3600;
         for _ in 0..4 {
-            at = rep.around(at, at, &zone).1;
+            at = rep.around(at, at, &zone).1.unwrap();
             assert_eq!(zone(at, false).rem_euclid(DAY), 9 * 3600);
         }
         assert_eq!(zone(at, false).div_euclid(DAY), day(2027, 1, 3) / DAY);
@@ -364,7 +396,7 @@ mod tests {
 
     #[test]
     fn labels() {
-        let say = |every| Repeat { every, secs: 9 * 3600 }.label();
+        let say = |every| Repeat { every, secs: 9 * 3600, until: None }.label();
         assert_eq!(say(Every::Days(1)), "Every day 09:00");
         assert_eq!(say(Every::Days(2)), "Every 2 days 09:00");
         assert_eq!(say(Every::Minutes(90)), "Every 90 minutes");
@@ -402,7 +434,7 @@ mod tests {
 
     #[test]
     fn a_repeating_one_comes_again() {
-        let hourly = Some(Repeat { every: Every::Minutes(60), secs: 0 });
+        let hourly = Some(Repeat { every: Every::Minutes(60), secs: 0, until: None });
         let mut r = Reminders::default();
         r.add("water".into(), 3_600, hourly);
         assert_eq!(r.ring(3_600, UTC).len(), 1);
@@ -438,7 +470,7 @@ mod tests {
         assert_eq!(Reminders::load(&path), Reminders::default(), "no file");
         let mut r = Reminders::default();
         r.add("call Omar".into(), 1_000, None);
-        r.add("pay rent".into(), 9_000, Some(Repeat { every: Every::Months { n: 1, day: 1 }, secs: 9_000 }));
+        r.add("pay rent".into(), 9_000, Some(Repeat { every: Every::Months { n: 1, day: 1 }, secs: 9_000, until: None }));
         r.ring(1_000, UTC);
         r.save(&path).unwrap();
         let mut back = Reminders::load(&path);
@@ -450,5 +482,53 @@ mod tests {
         assert_eq!(Reminders::load(&path), Reminders::default());
         assert!(path.with_extension("json.bad").exists(), "kept, not written over");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_repeating_one_ends() {
+        let utc = |t: i64, _: bool| t;
+        let at = |d: i64| d * DAY + 9 * 3600;
+        // Until the end of day 102.
+        let daily = Repeat { every: Every::Days(1), secs: 9 * 3600, until: Some(103 * DAY - 1) };
+        let mut r = Reminders::default();
+        r.add("pills".into(), at(100), Some(daily));
+        for d in 100..=102 {
+            assert_eq!(r.ring(at(d), &utc).len(), 1, "day {d}");
+            assert_eq!(r.items().len(), 1);
+            r.done(1, at(d) + 60, &utc);
+        }
+        assert!(r.items().is_empty());
+
+        // Not done by its end, or the PC was off since: its last time still shows, once.
+        r.add("pills".into(), at(100), Some(daily));
+        let rang = r.ring(at(150), &utc);
+        assert_eq!(rang.iter().map(|x| x.at_utc).collect::<Vec<_>>(), [at(102)]);
+        assert_eq!(r.next_in_ms(at(150), &utc), None);
+        assert!(r.ring(at(151), &utc).is_empty());
+        r.done(1, at(151), &utc);
+        assert!(r.items().is_empty());
+
+        // By the hour, up to and with its end.
+        let hourly = Repeat { every: Every::Minutes(60), secs: 0, until: Some(at(100) + 7200) };
+        assert_eq!(hourly.around(at(100), at(100) + 3600, &utc), (at(100) + 3600, Some(at(100) + 7200)));
+        assert_eq!(hourly.around(at(100), at(100) + 9 * 3600, &utc), (at(100) + 7200, None));
+        // A night's small hours are its last day's.
+        let night = Repeat { every: Every::Days(1), secs: DAY, until: Some(103 * DAY - 1) };
+        assert!(night.reaches(102) && !night.reaches(103));
+    }
+
+    #[test]
+    fn the_end_in_the_label_and_on_disk() {
+        let day = day_count(2027, 1, 5).unwrap();
+        let now = (day - 8) * DAY;
+        let say = |every, until| Repeat { every, secs: 9 * 3600, until }.label_until(now);
+        assert_eq!(say(Every::Days(1), None), "Every day 09:00");
+        assert_eq!(say(Every::Days(1), Some((day + 1) * DAY - 1)), "Every day 09:00 until 5 Jan");
+        assert_eq!(say(Every::Days(1), Some((day + 366) * DAY - 1)), "Every day 09:00 until 5 Jan 2028");
+        assert_eq!(say(Every::Minutes(120), Some(now + 18 * 3600)), "Every 2 hours until 18:00");
+        assert_eq!(say(Every::Minutes(120), Some(day * DAY + 18 * 3600)), "Every 2 hours until 5 Jan 18:00");
+        // One saved before there were ends.
+        let old: Repeat = serde_json::from_str(r#"{"every":{"days":1},"secs":32400}"#).unwrap();
+        assert_eq!(old.until, None);
     }
 }

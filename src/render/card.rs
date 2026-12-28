@@ -2729,13 +2729,14 @@ impl Painter<'_, '_> {
         self.ink.rrect(rect(d(20.0), d(y), self.w - d(40.0), d(1.0).max(1.0)), 0.0, white(0.10))?;
         y += 6.0;
         let text = TextStyle::new(Face::Text, Weight::Medium, d(13.0), white(0.95)).ellipsis();
-        let when = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).trailing().tabular();
+        let when = TextStyle::new(Face::Text, Weight::Regular, d(12.5), white(0.7)).trailing().tabular().ellipsis();
         let cross = TextStyle::new(Face::Icons, Weight::Regular, d(11.0), white(0.6)).centered();
         for row in &c.rows {
             let close = rect(self.w - d(46.0), d(y), d(34.0), d(REMIND_ROW));
             self.ink.text(&glyph(Icon::Close).to_string(), close, &cross)?;
             self.hits.push((close, CardAction::ReminderRemove(row.id)));
-            let tw = self.ink.measure(&row.when, &when)? + d(1.0);
+            // A long repeat leaves its text some room.
+            let tw = (self.ink.measure(&row.when, &when)? + d(1.0)).min(d(210.0));
             let left = close.left - d(4.0) - tw;
             self.ink.text(&row.when, rect(left, d(y), tw, d(REMIND_ROW)), &when)?;
             self.ink.text(&row.text, rect(d(28.0), d(y), (left - d(12.0) - d(28.0)).max(0.0), d(REMIND_ROW)), &text)?;
