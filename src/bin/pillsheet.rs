@@ -115,6 +115,7 @@ fn main() -> Result<()> {
         ("Wind", PillContent::WeatherAlert { kind: AlertKind::Wind, head: "Strong wind".into(), detail: "65 km/sa · 21:00".into() }),
         ("Prayer", PillContent::Prayer { rtl: false, head: "Maghrib Prayer".into(), detail: "began 40 min ago".into() }),
         ("Prayer, Arabic", PillContent::Prayer { rtl: true, head: "العشاء".into(), detail: "بعد ساعتين و١٤ دقيقة".into() }),
+        ("Dhikr", PillContent::Dhikr { text: pebbly::activities::sakinah_adhkar::short(0).arabic }),
         ("Heat", PillContent::WeatherAlert { kind: AlertKind::Heat, head: "Extreme heat".into(), detail: "37° today".into() }),
         ("Frost", PillContent::WeatherAlert { kind: AlertKind::Frost, head: "Frost".into(), detail: "gece -3°".into() }),
         ("Hava kalitesi", PillContent::WeatherAlert { kind: AlertKind::Air, head: "Very poor air quality".into(), detail: "AQI 88".into() }),

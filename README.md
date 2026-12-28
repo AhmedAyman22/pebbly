@@ -52,7 +52,7 @@ the mouse away and it goes back into the pill.
 | **Timer and stopwatch** | Started from the picker (Win+Alt+N) or the tray menu; when time is up an alarm rings and the card opens. |
 | **Live match** | The score, minute and goals of the football and basketball teams you follow. |
 | **Weather** | The clock and the weather when nothing else is on; alerts for rain, snow, storms, strong wind, extreme heat, frost and poor air quality. |
-| **Sakinah** (سكينة) | Prayer times where you are, with a reminder as each prayer comes in. Off until you turn it on ([below](#sakinah)). |
+| **Sakinah** (سكينة) | Prayer times where you are, with a reminder as each prayer comes in, and the adhkar. Off until you turn it on ([below](#sakinah)). |
 | **Galaxy Buds** | Both earbuds' and the case's charge, noise control; opening the case offers to connect them to the PC. |
 | **Claude Code** | What Claude is doing, its task list and its permission requests; **Ask Claude** asks a question right in the card. |
 | **Games** | Steam and Epic Games downloads, updates, pauses and play time. |
@@ -132,7 +132,13 @@ A prayer companion, off until you turn it on (Settings → Sakinah). Each part h
 - A **heads-up** some minutes before, and a **Prayed** button: without it, one more reminder.
 - **Pause at the adhan** pauses whatever plays, for the prayers you choose; it can play again after.
 - The next prayer and the time left in the pill when nothing else is on; a click shows the day's.
-- English or Arabic.
+- **Morning and evening adhkar**, once a day each in their time: a card to go through one by one,
+  counting how many times each is said. Closed halfway, it goes on from there (a click on the
+  next prayer, then **Morning adhkar** or **Evening adhkar**).
+- **Through the day**, a short dhikr in the pill: light (every 3 hours), moderate (every hour) or
+  frequent (every 30 minutes), only while you use the PC, never over a full screen or in the quiet
+  hours.
+- English or Arabic. The adhkar are always in Arabic, with their meaning under them in English.
 
 The times are worked out on the PC from your location or a city you pick, by your country's usual
 method or another one, and each prayer can be moved by up to 30 minutes to match your mosque. Far
@@ -270,7 +276,7 @@ release page opens instead. Settings → About → Check for updates turns the d
 | Settings | `%APPDATA%\Pebbly\settings.json` |
 | Log | `%LOCALAPPDATA%\Pebbly\log.txt`: when and why the pill hid is here too (`pill: hidden (nothing active)` and the like) |
 | Team crests | `%LOCALAPPDATA%\Pebbly\crests\` |
-| Sakinah | `%LOCALAPPDATA%\Pebbly\sakinah.json` (which of the last prayers you marked), `sakinah-place.json` (the last place found) |
+| Sakinah | `%LOCALAPPDATA%\Pebbly\sakinah.json` (which of the last prayers you marked, and how far the day's adhkar are), `sakinah-place.json` (the last place found) |
 | The week's music | `%LOCALAPPDATA%\Pebbly\music.json` (the last seven days only) |
 | What the shelf makes | Shrunk pictures and zips go next to their originals; when that folder can't be written to, into `%LOCALAPPDATA%\Pebbly\Raf\` |
 
@@ -400,7 +406,9 @@ Not covered by this license:
   `ui\fonts\Inter-OFL.txt`).
 - Sakinah's Arabic verses are from the [Tanzil Project](https://tanzil.net)'s Quran text, unchanged
   (CC BY 3.0), in the Amiri font (SIL Open Font License, `assets/sakinah/Amiri-OFL.txt`). The
-  English is from Marmaduke Pickthall's 1930 translation.
+  English is from Marmaduke Pickthall's 1930 translation. Each hadith is named beside its words;
+  their English is Pebbly's own. The Arabic of the adhkar is after
+  [Morning-And-Evening-Adhkar-DB](https://github.com/Seen-Arabic/Morning-And-Evening-Adhkar-DB) (MIT).
 
 ---
 
