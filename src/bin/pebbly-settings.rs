@@ -20,7 +20,7 @@ use pebbly::platform::audio::{list_outputs, picker_order};
 use pebbly::platform::fullscreen::visible_apps;
 use pebbly::render::card::output_subline;
 use pebbly::settings::{
-    self, AnimationSpeed, CardSize, FollowedTeam, Hotkey, Marquee, PillButtons, PillSize, PrayerMethod, PrayerText, QuestionHotkey, SakinahLanguage, Settings, Theme as Look, TrayClick, WeatherCity,
+    self, AnimationSpeed, CardSize, FollowedTeam, Hotkey, Marquee, PillButtons, PillGroup, PillSize, Profile, PrayerMethod, PrayerText, QuestionHotkey, SakinahLanguage, Settings, Theme as Look, TrayClick, WeatherCity,
 };
 use pebbly::activities::buds::Paired;
 use pebbly::settings_ui::{app_badge, at_arg, badge_letter, buds_choices, exception_name, page_arg, search, stand_in_colour, team_code, tidy_presets};
@@ -506,6 +506,26 @@ fn show_buds(st: &Store, b: &Bridge) {
 }
 
 /// Puts every setting into the window.
+/// The pill's order as its list shows it.
+fn order_rows(s: &Settings) -> Vec<OrderRow> {
+    let row = |g: &PillGroup| match g {
+        PillGroup::Timer => ("Timer", "and the stopwatch", "\u{E823}"),
+        PillGroup::Match => ("Live match", "the teams you follow", "\u{E7C1}"),
+        PillGroup::Music => ("Music", "while it plays", "\u{E8D6}"),
+        PillGroup::Live => ("Live activities", "Claude Code and other apps", "\u{E945}"),
+        PillGroup::Games => ("Games", "downloads and play time", "\u{E7FC}"),
+        PillGroup::Files => ("Files", "the shelf and file copies", "\u{E7B8}"),
+        PillGroup::Headphones => ("Headphones", "Galaxy Buds and others", "\u{E7F6}"),
+        PillGroup::Privacy => ("Microphone and camera", "while an app uses them", "\u{E720}"),
+    };
+    s.pill_order.iter().map(row).map(|(title, sub, glyph)| OrderRow { title: title.into(), sub: sub.into(), glyph: glyph.into() }).collect()
+}
+
+/// The file's settings when another profile came into it (picked from the tray), or other switches.
+fn switched(saved: &Settings, disk: Option<Settings>) -> Option<Settings> {
+    disk.filter(|d| d.profile != saved.profile || d.switches() != saved.switches())
+}
+
 fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     let st = ui.global::<Store>();
     st.set_enabled(s.enabled);
@@ -513,6 +533,15 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_pill_offset(s.pill_offset_dip as f32);
     st.set_pill_opacity(s.pill_opacity_pct as f32);
     st.set_pill_slivers(s.pill_slivers);
+    st.set_pill_order_on(s.pill_order_on);
+    st.set_pill_order(model(order_rows(s)));
+    st.set_profiles(model(Profile::ALL.iter().map(|p| p.name().into()).collect()));
+    st.set_profile(index_of(&Profile::ALL, &s.profile, 0));
+    st.set_quiet_on(s.quiet_on);
+    st.set_quiet_from(s.quiet_from_min as f32);
+    st.set_quiet_to(s.quiet_to_min as f32);
+    st.set_quiet_timer(s.quiet_timer);
+    st.set_quiet_prayer(s.quiet_prayer);
     st.set_accent(s.accent_color.to_uppercase().into());
     st.set_wallpaper_accent(s.accent_from_wallpaper);
     show_accent(&st);
@@ -540,6 +569,7 @@ fn fill(ui: &SettingsWindow, s: &Settings, live_apps: &[String]) {
     st.set_pill_artist(s.media_pill_artist);
     st.set_media_waveform(s.media_waveform);
     st.set_spotify_on(s.spotify_on);
+    st.set_spotify_signed_in(pebbly::activities::spotify::signed_in());
     st.set_media_lyrics(s.media_lyrics);
     st.set_pill_lyrics(s.media_pill_lyrics);
     st.set_card_wave(s.media_card_wave);
@@ -669,6 +699,12 @@ fn read(ui: &SettingsWindow, base: &Settings) -> Settings {
         pill_offset_dip: st.get_pill_offset().round() as i32,
         pill_opacity_pct: st.get_pill_opacity().round() as u8,
         pill_slivers: st.get_pill_slivers(),
+        pill_order_on: st.get_pill_order_on(),
+        quiet_on: st.get_quiet_on(),
+        quiet_from_min: st.get_quiet_from().round() as u32,
+        quiet_to_min: st.get_quiet_to().round() as u32,
+        quiet_timer: st.get_quiet_timer(),
+        quiet_prayer: st.get_quiet_prayer(),
         accent_color: st.get_accent().to_string(),
         accent_from_wallpaper: st.get_wallpaper_accent(),
         use_cover_color: st.get_cover_color(),
@@ -1040,6 +1076,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 show_located(&ui.global::<Store>());
                 show_prayer_times(&ui, &bridge.borrow().settings);
                 show_mail(&ui.global::<Store>());
+                // The first press of a Spotify button signs in, over in Pebbly.
+                ui.global::<Store>().set_spotify_signed_in(pebbly::activities::spotify::signed_in());
             }
         });
     }
@@ -1108,7 +1146,53 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     };
 
+    // A profile picked from the tray changes the switches under this window: show them.
+    let switches_poll = slint::Timer::default();
+    {
+        let (ui_weak, bridge, timer) = (ui.as_weak(), bridge.clone(), save_timer.clone());
+        switches_poll.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || {
+            // A change here is about to be saved, over the file as it is then.
+            let Some(ui) = ui_weak.upgrade().filter(|_| !timer.running()) else { return };
+            let Some(disk) = switched(&bridge.borrow().saved, settings::try_load()) else { return };
+            let page = ui.global::<Store>().get_page();
+            fill(&ui, &disk, &live_media_apps());
+            ui.global::<Store>().set_page(page);
+            let mut b = bridge.borrow_mut();
+            b.settings = disk.clone();
+            b.saved = disk;
+        });
+    }
+
     let st = ui.global::<Store>();
+    {
+        let (ui_weak, bridge, schedule_save) = (ui.as_weak(), bridge.clone(), schedule_save.clone());
+        st.on_profile_picked(move |i| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let next = {
+                let mut b = bridge.borrow_mut();
+                let mut next = read(&ui, &b.settings);
+                next.switch_profile(pick(&Profile::ALL, i, Profile::Mine));
+                b.settings = next.clone();
+                next
+            };
+            fill(&ui, &next, &live_media_apps());
+            schedule_save();
+        });
+    }
+    {
+        let (ui_weak, bridge, schedule_save) = (ui.as_weak(), bridge.clone(), schedule_save.clone());
+        st.on_order_moved(move |i, by| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let mut b = bridge.borrow_mut();
+            let order = &mut b.settings.pill_order;
+            let (Ok(from), Ok(to)) = (usize::try_from(i), usize::try_from(i + by)) else { return };
+            if from < order.len() && to < order.len() {
+                order.swap(from, to);
+                ui.global::<Store>().set_pill_order(model(order_rows(&b.settings)));
+                schedule_save();
+            }
+        });
+    }
     {
         let (ui_weak, bridge, schedule_save) = (ui.as_weak(), bridge.clone(), schedule_save.clone());
         st.on_changed(move || {
@@ -1472,6 +1556,14 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 open_path(&path);
             }
+            "spotify-sign-out" => {
+                // The files here; the running Pebbly forgets what it holds.
+                pebbly::activities::spotify::sign_out();
+                pebbly::platform::ipc::send(&pebbly::platform::ipc::Command::SpotifySignOut);
+                if let Some(ui) = ui_weak.upgrade() {
+                    ui.global::<Store>().set_spotify_signed_in(pebbly::activities::spotify::signed_in());
+                }
+            }
             // The window asked first (its own dialog).
             "reset" => {
                 mail_worker::forget_login();
@@ -1813,6 +1905,18 @@ mod tests {
         assert_eq!(written.match_teams, next.match_teams, "the team");
         assert!(!written.autostart, "the tray's change stays");
         assert_eq!(to_save(&saved, &next, None), next, "no file: the window's");
+    }
+
+    #[test]
+    fn a_profile_from_the_tray_is_shown_and_an_edit_here_lands_in_it() {
+        let saved = Settings::default();
+        let mut disk = saved.clone();
+        assert!(switched(&saved, Some(disk.clone())).is_none(), "nothing new in the file");
+        disk.switch_profile(Profile::Work);
+        assert_eq!(switched(&saved, Some(disk.clone())), Some(disk.clone()));
+        let next = Settings { weather_on: false, ..saved.clone() };
+        let written = to_save(&saved, &next, Some(disk));
+        assert!(written.profile == Profile::Work && !written.match_enabled && !written.weather_on, "both stay");
     }
 
     #[test]

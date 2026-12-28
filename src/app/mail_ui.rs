@@ -79,7 +79,7 @@ impl App {
             self.mail.moment = Some(now_ms());
         }
         let sound = settings::current().mail_sound.clone();
-        if new && sound != "none" && !self.fullscreen && !self.away_log.locked() {
+        if new && sound != "none" && !self.fullscreen && !self.away_log.locked() && !quiet_now() {
             play_windows_sound(&sound);
         }
         if open && self.mail.waiting.is_empty() {
