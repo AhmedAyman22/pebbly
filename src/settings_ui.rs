@@ -6,7 +6,7 @@ use crate::activities::buds::Paired;
 use crate::settings::BudsDevice;
 
 /// Sidebar order; `SearchHit::page` and the window's `Store.page` index this.
-pub const PAGES: [&str; 14] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah", "Jira"];
+pub const PAGES: [&str; 15] = ["Appearance", "General", "Media", "Timer", "Galaxy Buds", "Live match", "Full screen", "About", "System", "Games", "Digital Wellbeing", "Features", "Sakinah", "Jira", "Gmail"];
 
 /// One searchable row: page, row key (the window scrolls to it), section, title, description,
 /// extra words people might type.
@@ -145,6 +145,8 @@ pub const INDEX: &[Entry] = &[
     e(12, "sakinah-reminders", "Reminder", "Remind at each prayer", "A card with a verse or a hadith on praying on time, for the prayers you choose", "reminder prayer verse quran hadith card sound"),
     e(12, "sakinah-before", "Before and after", "Heads-up before prayer", "A moment in the pill some minutes before", "before prayer minutes early heads-up"),
     e(12, "sakinah-follow", "Before and after", "Prayed button", "Without it, one more reminder later", "prayed follow-up again late delay reminder"),
+    e(12, "sakinah-adhkar", "Adhkar", "Morning and evening adhkar", "A card to go through, with how many times each is said", "adhkar azkar dhikr morning evening أذكار اذكار الصباح المساء ذكر"),
+    e(12, "sakinah-dhikr", "Adhkar", "Dhikr through the day", "A short dhikr in the pill: light, moderate or frequent", "adhkar azkar dhikr tasbih often frequency أذكار اذكار ذكر"),
     e(12, "sakinah-pause", "Media", "Pause media at the adhan", "Whatever plays pauses as the prayer's time comes in, for the prayers you choose", "pause music video spotify youtube adhan azan prayer"),
     e(13, "jira-on", "Jira", "Jira tasks", "Your open tasks on a card: pick the one you're working on, change its status and details", "jira atlassian task issue ticket work status"),
     e(13, "jira-pill", "Jira", "My task in the pill", "The task you're working on waits in the pill", "jira task pill current"),
@@ -152,6 +154,12 @@ pub const INDEX: &[Entry] = &[
     e(13, "jira-focus", "Focus sessions", "Focus sessions", "A countdown on the task you're working on, in the pill", "jira focus pomodoro timer session work concentrate length"),
     e(13, "jira-focus-log", "Focus sessions", "Log the time to the task", "A session's minutes go into the task's work log in Jira", "jira focus time tracking worklog log hours"),
     e(13, "jira-sign-in", "Sign in", "Sign in to Jira", "With your site, your email and an API token", "jira atlassian login token account sign out"),
+    e(14, "mail-on", "Gmail", "New Gmail messages", "Who wrote and the subject in the pill as a message comes; its card shows the text", "gmail email e-mail mail inbox notification message google"),
+    e(14, "mail-account", "Gmail", "Gmail account", "Signs in with an app password, kept encrypted on this PC", "gmail sign in login account app password connect disconnect"),
+    e(14, "mail-in-brief", "Gmail", "Unread mail in Now Brief", "How many are unread and who wrote, on the morning card", "brief morning summary unread gmail"),
+    e(14, "mail-primary", "Gmail", "Primary tab only", "No promotions, social or updates", "gmail primary promotions social updates tab category newsletter"),
+    e(14, "mail-details", "Gmail", "Sender and subject in the pill", "Off, the pill only says there is new mail", "gmail privacy hide sender subject preview"),
+    e(14, "mail-sound", "Gmail", "New mail sound", "Windows' alarm and ring sounds", "gmail mail sound chime"),
 ];
 
 /// Lower case, one character for one (so match positions carry over).
@@ -408,7 +416,7 @@ mod tests {
         assert!(rows("full screen", 9).contains(&"island-on"), "{:?}", rows("full screen", 9));
         assert!(rows("screen time", 10).contains(&"wellbeing-on"), "{:?}", rows("screen time", 10));
         assert!(rows("limit", 10).contains(&"wellbeing-limits"), "{:?}", rows("limit", 10));
-        assert_eq!(LAST_PAGE, 13);
+        assert_eq!(LAST_PAGE, 14);
     }
 
     #[test]
@@ -419,8 +427,16 @@ mod tests {
     }
 
     #[test]
+    fn search_finds_gmail() {
+        for (q, row) in [("gmail", "mail-on"), ("e-mail", "mail-on"), ("app password", "mail-account"), ("promotions", "mail-primary")] {
+            assert!(search(q).iter().any(|h| h.row == row && h.page == 14), "{q}");
+        }
+        assert_eq!(PAGES[14], "Gmail");
+    }
+
+    #[test]
     fn search_finds_sakinah() {
-        for (q, row) in [("prayer", "sakinah-on"), ("adhan", "sakinah-pause"), ("صلاة", "sakinah-on"), ("arabic", "sakinah-language"), ("hanafi", "sakinah-method"), ("hadith", "sakinah-reminders")] {
+        for (q, row) in [("prayer", "sakinah-on"), ("adhan", "sakinah-pause"), ("اذكار", "sakinah-adhkar"), ("dhikr", "sakinah-dhikr"), ("صلاة", "sakinah-on"), ("arabic", "sakinah-language"), ("hanafi", "sakinah-method"), ("hadith", "sakinah-reminders")] {
             assert!(search(q).iter().any(|h| h.row == row && h.page == 12), "{q}");
         }
         assert_eq!(PAGES[12], "Sakinah");

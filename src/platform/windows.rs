@@ -135,6 +135,8 @@ pub enum UiEvent {
     Calendar,
     /// Jira answered (its mailbox has it).
     Jira,
+    /// Gmail's worker has something (its mailbox has it).
+    Mail,
 }
 
 /// Callback message of the tray icon.
@@ -163,10 +165,10 @@ pub const WM_SHELF_TOOL: u32 = WM_APP + 21;
 pub const WM_TRANSFER: u32 = WM_APP + 22;
 pub const WM_QUESTION: u32 = WM_APP + 23;
 pub const WM_SAKINAH: u32 = WM_APP + 24;
-// 25 to 29: left to features on other branches.
-pub const WM_CALENDAR: u32 = WM_APP + 30;
-// WM_APP + 25 is the mail's, on its own branch.
+pub const WM_MAIL: u32 = WM_APP + 25;
 pub const WM_JIRA: u32 = WM_APP + 26;
+// 27 to 29: left to features on other branches.
+pub const WM_CALENDAR: u32 = WM_APP + 30;
 
 static MAIN_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 static TASKBAR_CREATED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -276,6 +278,10 @@ pub fn post_calendar() {
 
 pub fn post_jira() {
     post_main(WM_JIRA);
+}
+
+pub fn post_mail() {
+    post_main(WM_MAIL);
 }
 
 pub fn post_question() {
@@ -519,13 +525,14 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
             None => LRESULT(0),
         },
         WM_EFFECTS | WM_MEDIA | WM_OUTPUT | WM_BUDS | WM_VOLUME | WM_SETTINGS_FILE | WM_MATCHES | WM_LYRICS | WM_PRIVACY | WM_HEADSETS | WM_WEATHER | WM_SHELF | WM_CAPTURE | WM_UPDATE
-        | WM_TASKBAR_ITEMS | WM_WALLPAPER | WM_GAMES | WM_WELLBEING | WM_API | WM_SHELF_TOOL | WM_TRANSFER | WM_QUESTION | WM_SAKINAH | WM_CALENDAR | WM_JIRA => {
+        | WM_TASKBAR_ITEMS | WM_WALLPAPER | WM_GAMES | WM_WELLBEING | WM_API | WM_SHELF_TOOL | WM_TRANSFER | WM_QUESTION | WM_SAKINAH | WM_CALENDAR | WM_JIRA | WM_MAIL => {
             push_event(match msg {
                 WM_API => UiEvent::Api,
                 WM_QUESTION => UiEvent::Question,
                 WM_SAKINAH => UiEvent::Sakinah,
                 WM_CALENDAR => UiEvent::Calendar,
                 WM_JIRA => UiEvent::Jira,
+                WM_MAIL => UiEvent::Mail,
                 WM_SHELF_TOOL => UiEvent::ShelfTool,
                 WM_TRANSFER => UiEvent::Transfer,
                 WM_WELLBEING => UiEvent::Wellbeing,

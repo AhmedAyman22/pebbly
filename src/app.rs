@@ -103,6 +103,7 @@ mod buds_offer;
 mod buds_ui;
 mod calendar_ui;
 mod jira_ui;
+mod mail_ui;
 mod sakinah_ui;
 use crate::platform::dragdrop::{self, DropZone};
 use crate::platform::log::log;
@@ -998,6 +999,7 @@ pub struct App {
     sakinah: sakinah_ui::Sakinah,
     meetings: calendar_ui::Meetings,
     jira: jira_ui::Jira,
+    mail: mail_ui::MailUi,
     /// Files dropped on the pill; `shelf_ms` is when the last ones came.
     shelf: Shelf,
     shelf_ms: u64,
@@ -1251,6 +1253,7 @@ impl App {
             sakinah: sakinah_ui::Sakinah::start(),
             meetings: calendar_ui::Meetings::start(),
             jira: jira_ui::Jira::start(),
+            mail: mail_ui::MailUi::start(),
             shelf: Shelf::default(),
             shelf_ms: 0,
             shelf_thumbs: HashMap::new(),
@@ -1346,6 +1349,7 @@ impl App {
             self.ui.card_window.set_focusable(false);
         }
         self.leave_question();
+        self.leave_mail();
         self.leave_output_page();
         self.leave_buds_card();
         self.leave_jira();
@@ -1525,6 +1529,7 @@ impl App {
         p.extend(self.prayer_moment(now));
         p.extend(self.meeting_presence(now));
         p.extend(self.jira_presence());
+        p.extend(self.mail_presence(now));
         // A copy under way, else the last one's end for a moment.
         match (self.transfer.filter(|_| s.transfer_on), self.transfer_done.filter(|_| s.transfer_on)) {
             (Some(_), _) => p.push(Presence { kind: ActivityKind::Transfer, state: PresenceState::Running, changed_ms: self.transfer_since }),
@@ -1725,10 +1730,9 @@ impl App {
         fit_brief(BriefCard { greeting, date: date_line(local), weather, day: self.brief_day(), prayers: self.brief_prayers(), matches, music, screen, away }, CARD_FRAME_H_DIP)
     }
 
-    /// The brief's day section: a row from each source that is on and has answered. Gmail
-    /// adds its own here (`brief::mail_row`).
+    /// The brief's day section: a row from each source that is on and has answered.
     fn brief_day(&self) -> Vec<DayRow> {
-        self.brief_meetings().into_iter().chain(self.brief_tasks()).collect()
+        self.brief_meetings().into_iter().chain(self.brief_tasks()).chain(self.brief_mail()).collect()
     }
 
     /// The brief's screen time: yesterday's in the morning before much of today's, else today's;
@@ -1958,6 +1962,7 @@ impl App {
             ActivityKind::Prayer => self.prayer_pill(now),
             ActivityKind::Meeting => self.meeting_pill(),
             ActivityKind::Jira => Some(self.jira_pill()),
+            ActivityKind::Mail => self.mail_pill(now),
             ActivityKind::Away => self.away.as_ref().map(|r| PillContent::Away { count: away::count_text(r.items.len()) }),
             ActivityKind::Transfer => match (self.transfer, self.transfer_done) {
                 (Some(t), _) => Some(PillContent::Transfer { kind: t.kind, pct: t.pct, detail: pill_detail(t.pct, t.left_s), done: false }),
@@ -2062,7 +2067,8 @@ impl App {
             }),
             OpenCard::Activity(ActivityKind::Buds) => self.buds.map(|(b, _)| CardContent::Buds(self.buds_card(b, self.buds_page, now))).or_else(|| self.offer_card(now)),
             OpenCard::Activity(ActivityKind::Match(key)) => self.match_of(key).map(|m| CardContent::Match(Box::new(self.match_card(m, now)))),
-            OpenCard::Activity(ActivityKind::Prayer) => self.prayer_card().map(|c| CardContent::Prayer(Box::new(c))),
+            OpenCard::Activity(ActivityKind::Prayer) => self.sakinah_card(),
+            OpenCard::Activity(ActivityKind::Mail) => self.mail_card().map(|c| CardContent::Mail(Box::new(c))),
             OpenCard::Activity(ActivityKind::Meeting) => self.meeting_card().map(|c| CardContent::Meeting(Box::new(c))),
             OpenCard::Activity(ActivityKind::Jira) => self.jira_card().map(|c| CardContent::Jira(Box::new(c))),
             // A moment has no card.
@@ -2871,6 +2877,9 @@ impl App {
         if let Some(ms) = self.jira_wake_in(now) {
             sooner(ms);
         }
+        if let Some(ms) = self.mail_wake_in(now) {
+            sooner(ms);
+        }
         // A new lyric line moving into place: repaint each frame until it lands.
         if let (Some(OpenCard::Activity(ActivityKind::Media(id))), true) = (self.open, self.show_lyrics) {
             if let Some(view) = self.media_of(id).cloned().and_then(|m| {
@@ -3129,6 +3138,14 @@ impl App {
             }
             CardAction::Jira(a) => return self.act_jira(a),
             CardAction::PrayerClose => return self.close_card(),
+            CardAction::MailStep(by) => self.step_mail(by),
+            CardAction::MailOpen => return self.open_in_gmail(),
+            CardAction::AdhkarOpen => self.open_adhkar(),
+            CardAction::AdhkarSay | CardAction::AdhkarSkip | CardAction::AdhkarBack => {
+                if self.step_adhkar(action) {
+                    self.close_card()?;
+                }
+            }
             CardAction::PrayerPrayed(day, prayer) => {
                 self.pray(day, prayer);
                 // The reminder is answered; the day's card marks it and stays.
@@ -3629,6 +3646,10 @@ impl App {
             self.meetings.worker.set_links(crate::activities::calendar_worker::links_of(&new));
         }
         self.jira_changed(&old, &new);
+        let watch = crate::activities::mail_worker::Watch::of(&new);
+        if watch != crate::activities::mail_worker::Watch::of(&old) {
+            self.mail.worker.set(watch);
+        }
         if new.hotkey_picker != old.hotkey_picker {
             if let Err(e) = register_hotkey(self.main.hwnd, new.hotkey_picker) {
                 log(&format!("picker shortcut is taken by another app: {e:?}"));
@@ -4414,6 +4435,9 @@ impl App {
         if which == OpenCard::Activity(ActivityKind::Jira) {
             self.jira_opening();
         }
+        if which == OpenCard::Activity(ActivityKind::Mail) {
+            self.enter_mail();
+        }
         let Some(content) = self.card_content(which, now_ms()) else { return Ok(()) };
         // Spotify's shuffle and repeat, as they are now (nothing happens until the user has
         // connected; the card follows when the answer comes).
@@ -4488,6 +4512,7 @@ impl App {
         }
         self.card_hover = false;
         self.leave_question();
+        self.leave_mail();
         self.leave_output_page();
         self.leave_buds_card();
         self.leave_jira();
@@ -4689,6 +4714,10 @@ impl App {
                 self.weather_worker.set_place(crate::activities::weather_worker::Place::of(&settings::current()));
                 self.sakinah.worker.set_place(crate::activities::sakinah_worker::place_of(&settings::current()));
                 self.meetings.worker.set_links(crate::activities::calendar_worker::links_of(&settings::current()));
+                // The connection didn't outlive the sleep.
+                if matches!(e, UiEvent::Resume) {
+                    self.mail.worker.set(crate::activities::mail_worker::Watch::of(&settings::current()));
+                }
                 // Asleep through a kickoff: the match workers ask again now, not at their old time.
                 self.football.set_teams(followed_team_ids());
                 self.basketball.set_teams(followed_club_ids());
@@ -4738,6 +4767,11 @@ impl App {
                     (Some(ActivityKind::Away), None) => self.toggle_card(OpenCard::Away, true),
                     (Some(ActivityKind::Transfer), None) => {
                         self.show_transfer();
+                        Ok(())
+                    }
+                    // Gmail refused the login: where to sign in again.
+                    (Some(ActivityKind::Mail), None) if self.mail.nothing_to_read() => {
+                        open_settings_at(Some(settings_page_for(ActivityKind::Mail)));
                         Ok(())
                     }
                     (Some(kind), None) => self.toggle_card(OpenCard::Activity(kind), true),
@@ -4955,6 +4989,7 @@ impl App {
                 self.refresh()
             }
             UiEvent::Jira => self.take_jira(),
+            UiEvent::Mail => self.take_mail(),
             UiEvent::QuestionHotkey => self.open_question(),
             UiEvent::Char(unit) if self.open == Some(OpenCard::Question) => self.question_key(unit),
             UiEvent::Char(unit) if self.jira_typing() => self.jira_key(unit),
@@ -5093,6 +5128,7 @@ impl App {
                     None => self.focus_card_app().map(|_| ()),
                 }
             }
+            UiEvent::Card(CardEvent::Wheel { delta, horizontal: false, .. }) if self.open == Some(OpenCard::Activity(ActivityKind::Mail)) => self.scroll_mail(delta),
             // The answer scrolls; back at its end, it follows the words again.
             UiEvent::Card(CardEvent::Wheel { delta, .. }) if self.open == Some(OpenCard::Question) => {
                 let overflow = self.ui.card.answer_overflow();

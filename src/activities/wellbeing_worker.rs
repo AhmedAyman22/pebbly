@@ -138,7 +138,7 @@ fn description(path: &Path) -> Option<String> {
 }
 
 /// Milliseconds since the last key or mouse input (the session's).
-fn idle_ms() -> u64 {
+pub(crate) fn idle_ms() -> u64 {
     let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
     if !unsafe { GetLastInputInfo(&mut info) }.as_bool() {
         return 0;

@@ -63,10 +63,11 @@ pub enum Icon {
     /// The media card's queue button; the queue page's "Add link".
     Queue,
     Add,
+    Mail,
 }
 
 impl Icon {
-    pub const ALL: [Icon; 52] = [
+    pub const ALL: [Icon; 53] = [
         Icon::Play,
         Icon::Pause,
         Icon::Prev,
@@ -119,6 +120,7 @@ impl Icon {
         Icon::HeartFill,
         Icon::Queue,
         Icon::Add,
+        Icon::Mail,
     ];
 }
 
@@ -180,6 +182,7 @@ pub fn glyph(i: Icon) -> char {
         // BulletedList.
         Icon::Queue => '\u{E8FD}',
         Icon::Add => '\u{E710}',
+        Icon::Mail => '\u{E715}',
     }
 }
 

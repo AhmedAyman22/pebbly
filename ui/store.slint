@@ -319,6 +319,26 @@ export global Store {
     in-out property <string> jira-account;
     /// What went wrong signing in ("" for nothing).
     in-out property <string> jira-problem;
+    // Gmail
+    in-out property <bool> mail-on: false;
+    /// The account signed in, "" for none.
+    in-out property <string> mail-address;
+    in-out property <bool> mail-primary: false;
+    in-out property <bool> mail-details: true;
+    in-out property <bool> mail-in-brief: true;
+    in-out property <string> mail-sound: "Muted";
+    /// How the connection stands, and why the last sign-in failed ("" when it didn't).
+    in-out property <string> mail-status;
+    in-out property <string> mail-error;
+    in-out property <bool> mail-busy: false;
+    in-out property <bool> sakinah-morning: true;
+    /// 0 at once, 1 15, 2 30, 3 60 min after.
+    in-out property <int> sakinah-morning-min: 1;
+    in-out property <bool> sakinah-evening: true;
+    in-out property <int> sakinah-evening-min: 1;
+    in-out property <bool> sakinah-dhikr: true;
+    /// 0 light, 1 moderate, 2 frequent.
+    in-out property <int> sakinah-dhikr-pace: 0;
     // Tam ekran
     in-out property <bool> fullscreen-hide: true;
     in-out property <[string]> exceptions;
@@ -335,7 +355,7 @@ export global Store {
     in-out property <bool> update-busy: false;
     // Window state (remembered in settings.json, not settings of Pebbly itself)
     /// 0 Appearance, 1 General, 2 Media, 3 Timer, 4 Galaxy Buds, 5 Live match, 6 Fullscreen, 7 About, 8 System,
-    /// 9 Games, 10 Digital Wellbeing, 11 Features, 12 Sakinah, 13 Jira.
+    /// 9 Games, 10 Digital Wellbeing, 11 Features, 12 Sakinah, 13 Jira, 14 Gmail.
     in-out property <int> page: 0;
     in-out property <bool> preview-collapsed: false;
     /// Windows' own mode (the preview taskbar follows it).
@@ -381,6 +401,8 @@ export global Store {
     callback jira-sign-out();
     /// Atlassian's page where a token is made.
     callback jira-token-page();
+    /// Signs in to Gmail: the address, the app password.
+    callback mail-connect(string, string);
     callback team-added(Team);
     callback team-removed(int);
     /// Puts back the team or exception removed last ("Geri al").
@@ -394,6 +416,7 @@ export global Store {
     pure callback hex-ok(string) -> bool;
     /// Running apps matching what's typed in the exception box, at most five.
     pure callback suggestions(string) -> [Item];
-    /// "log", "file", "reset" (after the in-window confirm).
+    /// "log", "file", "reset" (after the in-window confirm), "app-passwords" (Google's page),
+    /// "mail-disconnect".
     callback action(string);
 }

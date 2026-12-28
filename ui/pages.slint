@@ -2741,6 +2741,69 @@ export component SakinahInspector inherits VerticalLayout {
         }
     }
     ISection {
+        title: "Adhkar";
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Morning adhkar";
+            note: "A card to go through, with counts";
+            Toggle {
+                checked <=> Store.sakinah-morning;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-morning ? 1 : 0.4;
+            label: "Shown";
+            note: "";
+            Select {
+                options: ["At Fajr", "15 min after Fajr", "30 min after Fajr", "1 h after Fajr"];
+                selected <=> Store.sakinah-morning-min;
+                box-width: 150px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Evening adhkar";
+            note: "Until a third of the night";
+            Toggle {
+                checked <=> Store.sakinah-evening;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-evening ? 1 : 0.4;
+            label: "Shown";
+            note: "";
+            Select {
+                options: ["At Asr", "15 min after Asr", "30 min after Asr", "1 h after Asr"];
+                selected <=> Store.sakinah-evening-min;
+                box-width: 150px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on ? 1 : 0.4;
+            label: "Through the day";
+            note: "A short dhikr in the pill";
+            Toggle {
+                checked <=> Store.sakinah-dhikr;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.sakinah-on && Store.sakinah-dhikr ? 1 : 0.4;
+            label: "How often";
+            note: "While at the PC";
+            Select {
+                options: ["Light, every 3 h", "Moderate, every 1 h", "Frequent, every 30 min"];
+                selected <=> Store.sakinah-dhikr-pace;
+                box-width: 150px;
+                picked(i) => { Ui.changed(); }
+            }
+        }
+    }
+    ISection {
         title: "Media";
         IRow {
             opacity: Store.sakinah-on ? 1 : 0.4;
@@ -2854,7 +2917,7 @@ export component FeaturesBody inherits VerticalLayout {
     }
     FeatureRow {
         title: "Sakinah";
-        sub: "prayer times and reminders";
+        sub: "prayer times, reminders and adhkar";
         glyph: "\u{E708}";
         on <=> Store.sakinah-on;
     }
@@ -2916,13 +2979,19 @@ export component FeaturesBody inherits VerticalLayout {
     }
     H4 {
         title: "Claude and other apps";
-        count: "4 features";
+        count: "5 features";
     }
     FeatureRow {
         title: "Jira";
         sub: "the task you're working on; asks you to sign in";
         glyph: "\u{E73A}";
         on <=> Store.jira-on;
+    }
+    FeatureRow {
+        title: "Gmail";
+        sub: Store.mail-address != "" ? "new messages, with their text" : "new messages; sign in on its page";
+        glyph: "\u{E715}";
+        on <=> Store.mail-on;
     }
     FeatureRow {
         title: "Ask Claude";
@@ -3014,11 +3083,12 @@ export component FeaturesInspector inherits VerticalLayout {
         Store.headsets-on = on;
         Store.wellbeing-on = on;
         // Other apps get in only when the user turns that on by itself.
-        // Sakinah and Jira are for who asks for them.
+        // Sakinah is for who asks for it; Jira and Gmail need a sign-in.
         if !on {
             Store.api-on = false;
             Store.sakinah-on = false;
             Store.jira-on = false;
+            Store.mail-on = false;
         }
         // Nothing to show without a calendar.
         Store.calendar-on = on && Store.calendars.length > 0;
@@ -3115,7 +3185,7 @@ export component FeaturesInspector inherits VerticalLayout {
         }
         Rectangle { height: 8px; }
         Text {
-            text: "App notifications, Sakinah and Jira stay off until you turn them on yourself.";
+            text: "App notifications, Sakinah, Jira and Gmail stay off until you turn them on yourself.";
             font-size: 12.5px;
             color: Theme.text2;
             wrap: word-wrap;
@@ -3322,6 +3392,202 @@ export component JiraInspector inherits VerticalLayout {
             Toggle {
                 checked <=> Store.jira-focus-log;
                 toggled => { Ui.changed(); }
+            }
+        }
+    }
+}
+
+// ================================================================== 14 Gmail
+/// A labelled box to type in; `secret` shows dots.
+component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> secret;
+    in-out property <string> value <=> input.text;
+    callback accepted;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-bottom: 10px;
+    spacing: 5px;
+    Text {
+        text: root.label;
+        font-size: 13px;
+        color: Theme.text2;
+    }
+    Rectangle {
+        height: 36px;
+        border-radius: 8px;
+        background: Theme.field;
+        border-width: 1px;
+        border-color: input.has-focus ? Theme.acc : hover.has-hover ? Theme.text3 : Theme.field-edge;
+        hover := TouchArea {
+            mouse-cursor: text;
+            clicked => { input.focus(); }
+        }
+        if input.text == "": Text {
+            x: 12px;
+            width: parent.width - 24px;
+            height: parent.height;
+            text: root.hint;
+            font-size: 14px;
+            color: Theme.text3;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        input := TextInput {
+            x: 12px;
+            width: parent.width - 24px;
+            height: parent.height;
+            font-size: 14px;
+            color: Theme.strong;
+            vertical-alignment: center;
+            single-line: true;
+            input-type: root.secret ? InputType.password : InputType.text;
+            accepted => { root.accepted(); }
+        }
+    }
+}
+
+component Say inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> color: Theme.text2;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-bottom: 12px;
+    Text {
+        text: root.text;
+        font-size: 13px;
+        color: root.color;
+        wrap: word-wrap;
+    }
+}
+
+/// The account: signing in with an app password, or the one signed in.
+export component MailBody inherits VerticalLayout {
+    alignment: start;
+    H4 {
+        title: "Account";
+        count: Store.mail-address != "" ? Store.mail-status : "not signed in";
+    }
+    if Store.mail-address != "": LRow {
+        title: Store.mail-address;
+        sub: "";
+        lead: 1;
+        glyph: "\u{E715}";
+        IconButton {
+            glyph: "\u{E711}";
+            tip: "Sign out";
+            clicked => { Store.action("mail-disconnect"); }
+        }
+    }
+    if Store.mail-address != "": Say {
+        text: "Pebbly only reads your inbox: it never sends, deletes or marks anything as read. After signing out here, delete the app password in your Google account too: it opens the whole mailbox to whoever has it.";
+    }
+    if Store.mail-address == "": VerticalLayout {
+        alignment: start;
+        function connect() {
+            if !Store.mail-busy {
+                Store.mail-connect(address.value, password.value);
+            }
+        }
+        Say { text: "Google gives apps like Pebbly a password of their own: 16 letters, made in your Google account. It needs 2-Step Verification to be on. Most work and school accounts don't allow it."; }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-bottom: 14px;
+            WideButton {
+                text: "1. Create an app password at Google";
+                clicked => { Store.action("app-passwords"); }
+            }
+        }
+        address := Field {
+            label: "2. Your Gmail address";
+            hint: "you@gmail.com";
+            accepted => { connect(); }
+        }
+        password := Field {
+            label: "3. The app password";
+            hint: "abcd efgh ijkl mnop";
+            secret: true;
+            accepted => { connect(); }
+        }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-top: 4px;
+            padding-bottom: 12px;
+            WideButton {
+                text: Store.mail-busy ? "Signing in…" : "Sign in";
+                clicked => { connect(); }
+            }
+        }
+        if Store.mail-error != "": Say {
+            text: Store.mail-error;
+            color: Theme.strong;
+        }
+        Say { text: "The password is kept encrypted on this PC and goes only to Gmail."; }
+    }
+    Tail { }
+}
+
+export component MailInspector inherits VerticalLayout {
+    alignment: start;
+    ISection {
+        title: "Gmail";
+        first: true;
+        IRow {
+            label: "New messages";
+            note: Store.mail-address != "" ? "In the pill as they come" : "Sign in first";
+            Toggle {
+                checked <=> Store.mail-on;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.mail-on ? 1 : 0.4;
+            label: "Primary tab only";
+            note: "No promotions or social";
+            Toggle {
+                checked <=> Store.mail-primary;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.mail-on ? 1 : 0.4;
+            label: "Sender and subject";
+            note: Store.mail-details ? "Shown in the pill" : "Only that there is new mail";
+            Toggle {
+                checked <=> Store.mail-details;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.mail-on ? 1 : 0.4;
+            label: "Show in Now Brief";
+            note: "The unread mail";
+            Toggle {
+                checked <=> Store.mail-in-brief;
+                toggled => { Ui.changed(); }
+            }
+        }
+        IRow {
+            opacity: Store.mail-on ? 1 : 0.4;
+            label: "Sound";
+            HorizontalLayout {
+                spacing: 4px;
+                IconButton {
+                    glyph: "\u{E768}";
+                    clicked => { Store.preview-sound(Store.mail-sound); }
+                }
+                Select {
+                    options: Store.goal-sounds;
+                    current-text: Store.mail-sound;
+                    box-width: 112px;
+                    picked(i) => {
+                        Store.mail-sound = Store.goal-sounds[i];
+                        Ui.changed();
+                    }
+                }
             }
         }
     }

@@ -69,7 +69,7 @@ impl Profile {
             Profile::Gaming => &["brief", "away", "weather", "shelf", "transfer", "question", "jira"],
             Profile::Minimal => &[
                 "spotify", "lyrics", "weather", "brief", "away", "match", "games_downloads", "games_playtime", "island", "shelf", "capture", "transfer", "question", "live",
-                "power", "buds", "headsets", "jira",
+                "power", "buds", "headsets", "jira", "mail",
             ],
         }
     }
@@ -99,7 +99,7 @@ impl PillGroup {
 /// The features' main switches by name, as a profile keeps them. App notifications aren't here:
 /// only the user turns those on. A profile saved before a feature came leaves it as it is.
 type Switch = (&'static str, fn(&mut Settings) -> &mut bool);
-const SWITCHES: [Switch; 28] = [
+const SWITCHES: [Switch; 29] = [
     ("media", |s| &mut s.media_enabled),
     ("spotify", |s| &mut s.spotify_on),
     ("lyrics", |s| &mut s.media_lyrics),
@@ -128,6 +128,7 @@ const SWITCHES: [Switch; 28] = [
     ("sakinah", |s| &mut s.sakinah_on),
     ("calendar", |s| &mut s.calendar_on),
     ("jira", |s| &mut s.jira_on),
+    ("mail", |s| &mut s.mail_on),
 ];
 
 /// What a long press on the Buds does when their touch and hold is the PC's.
@@ -228,6 +229,29 @@ pub enum PrayerText {
     Quran,
     Hadith,
     None,
+}
+
+/// How often a short dhikr shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DhikrPace {
+    /// Every three hours.
+    #[default]
+    Light,
+    /// Every hour.
+    Moderate,
+    /// Every half hour.
+    Frequent,
+}
+
+impl DhikrPace {
+    pub fn minutes(self) -> u32 {
+        match self {
+            DhikrPace::Light => 180,
+            DhikrPace::Moderate => 60,
+            DhikrPace::Frequent => 30,
+        }
+    }
 }
 
 /// A place picked for the weather (Open-Meteo's geocoding).
@@ -525,6 +549,27 @@ pub struct Settings {
     /// When the settings window last signed in (UTC seconds), 0 signed out: the app looks again
     /// when it changes. The sign-in itself is in jira_worker's encrypted file, never here.
     pub jira_signed_in: i64,
+    // Gmail
+    /// New mail in the pill; nobody gets it without signing in.
+    pub mail_on: bool,
+    /// The account signed in, "" for none (its app password is in mail.bin, encrypted).
+    pub mail_address: String,
+    /// Only the inbox's Primary tab: no promotions, social or updates.
+    pub mail_primary: bool,
+    /// The pill says who wrote and the subject; off, only that there is new mail.
+    pub mail_details: bool,
+    /// Now Brief has a row for the unread mail.
+    pub mail_in_brief: bool,
+    /// A sound in C:\Windows\Media without ".wav", or "none".
+    pub mail_sound: String,
+    /// The morning's adhkar, this many minutes after Fajr comes in, and the evening's after Asr.
+    pub sakinah_morning: bool,
+    pub sakinah_morning_min: u32,
+    pub sakinah_evening: bool,
+    pub sakinah_evening_min: u32,
+    /// A short dhikr in the pill now and then.
+    pub sakinah_dhikr: bool,
+    pub sakinah_dhikr_pace: DhikrPace,
     // About
     /// Ask GitHub once a day whether a newer release is out.
     pub update_check: bool,
@@ -682,6 +727,18 @@ impl Default for Settings {
             jira_focus_log: true,
             jira_in_brief: true,
             jira_signed_in: 0,
+            mail_on: false,
+            mail_address: String::new(),
+            mail_primary: false,
+            mail_details: true,
+            mail_in_brief: true,
+            mail_sound: "none".into(),
+            sakinah_morning: true,
+            sakinah_morning_min: 15,
+            sakinah_evening: true,
+            sakinah_evening_min: 15,
+            sakinah_dhikr: true,
+            sakinah_dhikr_pace: DhikrPace::Light,
             update_check: true,
             fullscreen_hide: true,
             fullscreen_exceptions: Vec::new(),
@@ -737,6 +794,8 @@ impl Settings {
         self.calendar_before_min = self.calendar_before_min.min(60);
         self.calendars.retain(|c| !c.link.is_empty());
         self.calendars.truncate(8);
+        self.sakinah_morning_min = self.sakinah_morning_min.min(120);
+        self.sakinah_evening_min = self.sakinah_evening_min.min(120);
         self.wellbeing_limits.retain(|l| l.minutes > 0 && !l.exe.trim().is_empty());
         for l in &mut self.wellbeing_limits {
             l.minutes = l.minutes.min(24 * 60);
@@ -1174,6 +1233,13 @@ mod tests {
         let s = parse(r#"{"sakinah_on": true, "sakinah_language": "arabic", "sakinah_method": "umm_al_qura", "sakinah_adjust_min": [0, 90, 0, -2, 0], "sakinah_before_min": 0}"#);
         assert_eq!((s.sakinah_language, s.sakinah_method), (SakinahLanguage::Arabic, PrayerMethod::UmmAlQura));
         assert_eq!((s.sakinah_adjust_min, s.sakinah_before_min), ([0, 30, 0, -2, 0], 1));
+    }
+
+    #[test]
+    fn gmail_waits_for_a_sign_in() {
+        let old = parse(r#"{"enabled": true}"#);
+        assert!(!old.mail_on && old.mail_address.is_empty(), "an update brings it to nobody");
+        assert!(old.mail_details && !old.mail_primary);
     }
 
     #[test]
