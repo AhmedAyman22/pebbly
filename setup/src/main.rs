@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::winit_030::WinitWindowAccessor;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use windows::core::HSTRING;
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST};
@@ -25,7 +25,7 @@ use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, MessageBoxW, SetForegroundWindow, MB_ICONERROR, MB_OK};
 
-use install::Options;
+use install::{Feature, Options};
 use plan::{kind, short_path, Kind};
 use system::Places;
 
@@ -80,7 +80,7 @@ fn main() {
             uninstall::run(&places, false, |_, _| {}).is_ok()
         } else {
             // The API as it was (off on a first install): nobody was asked.
-            let opts = Options { autostart: true, claude: places.claude.is_some(), desktop: false, api: None, launch };
+            let opts = Options { autostart: true, claude: places.claude.is_some(), desktop: false, api: None, features: Vec::new(), launch };
             install::run(&places, &opts, PAYLOAD, VERSION, |_, _| {}).is_ok()
         };
         if from.is_some() {
@@ -118,7 +118,7 @@ fn bridge(mut places: Places, me: &Path, no_launch: bool) {
         pebbly::legacy::wait_gone(Duration::from_secs(30));
     }
     let now = set_up_now(&places);
-    let opts = Options { autostart: now.autostart, claude: now.claude, desktop: now.desktop, api: None, launch: !no_launch && !places.sandbox };
+    let opts = Options { autostart: now.autostart, claude: now.claude, desktop: now.desktop, api: None, features: Vec::new(), launch: !no_launch && !places.sandbox };
     let result = install::run(&places, &opts, PAYLOAD, VERSION, |_, _| {});
     if !places.sandbox {
         pebbly::platform::log::log(&match &result {
@@ -201,6 +201,12 @@ fn describe(ui: &SetupWindow, places: &Places, uninstalling: bool) {
     };
     ui.set_subtitle(subtitle.into());
     ui.set_primary(primary.into());
+    if installed.is_none() {
+        // A first install asks what to show. Settings left by an earlier one say how it was.
+        let s = pebbly::settings::try_load_from(&places.roaming.join("settings.json")).unwrap_or_default();
+        let rows: Vec<FeatureChoice> = Feature::ALL.iter().map(|f| FeatureChoice { name: f.name().into(), on: f.is_on(&s), was_on: f.is_on(&s) }).collect();
+        ui.set_features(ModelRc::new(VecModel::from(rows)));
+    }
     if installed.is_some() {
         // As it is set up now; the folder stays (Now Bar's moves beside itself).
         let now = set_up_now(places);
@@ -307,13 +313,18 @@ fn window(places: Places, uninstalling: bool, launch: bool) -> Result<(), slint:
     slint::run_event_loop()
 }
 
+/// The features changed on the first install's page.
+fn picked(ui: &SetupWindow) -> Vec<(Feature, bool)> {
+    Feature::ALL.into_iter().zip(ui.get_features().iter()).filter(|(_, c)| c.on != c.was_on).map(|(f, c)| (f, c.on)).collect()
+}
+
 /// Runs the install or uninstall on a worker thread; the window follows its steps.
 fn start(ui: &SetupWindow, places: Places, uninstalling: bool, launch: bool) {
     ui.set_phase("working".into());
     ui.set_progress(0.0);
     ui.set_step("Getting ready".into());
     let weak = ui.as_weak();
-    let opts = Options { autostart: ui.get_autostart(), claude: ui.get_claude() && places.claude.is_some(), desktop: ui.get_desktop(), api: Some(ui.get_api()), launch };
+    let opts = Options { autostart: ui.get_autostart(), claude: ui.get_claude() && places.claude.is_some(), desktop: ui.get_desktop(), api: Some(ui.get_api()), features: picked(ui), launch };
     let wipe = ui.get_wipe();
     std::thread::spawn(move || {
         unsafe {
@@ -382,7 +393,11 @@ fn shoot(ui: &SetupWindow, dir: &str) -> Result<(), slint::PlatformError> {
     type SetUp = Box<dyn Fn(&SetupWindow)>;
     let states: Vec<(&str, SetUp)> = vec![
         ("1-install", Box::new(|_| {})),
-        ("2-install-no-claude", Box::new(|ui| ui.set_claude_available(false))),
+        ("1b-features", Box::new(|ui| ui.set_picking(true))),
+        ("2-install-no-claude", Box::new(|ui| {
+            ui.set_picking(false);
+            ui.set_claude_available(false);
+        })),
         ("3-installing", Box::new(|ui| {
             ui.set_claude_available(true);
             ui.set_phase("working".into());
